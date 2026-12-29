@@ -9,6 +9,10 @@ pub enum PostFx {
     Grain(f32)
     Chroma(f32)
     Glow { radius: f32, intensity: f32 }
+    Pixel(blood_motion.fx.PixelOp)
+    PixelTrack { op: blood_motion.fx.PixelOp, amount: blood_motion.track.Track }
+    LumaMatte { layer: blood_motion.layer.Layer, strength: f32 }
+    AlphaMatte { layer: blood_motion.layer.Layer, strength: f32 }
 }
 
 pub struct Scene {
@@ -101,6 +105,9 @@ fn draw_pass(mut frame: Vec<u8>, body: str, defs: str, m: Option<blood_motion.la
         if f is .Blur(r) { buf = blood_motion.fx.blurred(buf, w, h, r) }
     }
     for f in fx_list {
+        if f is .Pixel(op) { buf = blood_motion.fx.apply_pixel(buf, w, h, op, t, t.to_u64()) }
+    }
+    for f in fx_list {
         if f is .Shadow(s) {
             let sil = blood_motion.fx.tinted(blood_motion.fx.blurred(buf.clone(), w, h, s.blur), s.color.r, s.color.g, s.color.b)
             let shifted = blood_motion.fx.shifted(sil, w, h, s.dx.to_i64(), s.dy.to_i64())
@@ -148,6 +155,22 @@ pub fn render_frame(sc: Scene, fonts: blood_motion.layer.FontBook, frame: u64) -
             .Grain(amount) => blood_motion.fx.grain(mut frame_buf, w, h, frame, amount)
             .Chroma(px) => blood_motion.fx.chroma_split(mut frame_buf, w, h, px.to_i64())
             .Glow { radius, intensity } => blood_motion.fx.glow_overlay(mut frame_buf, w, h, radius, intensity)
+            .Pixel(op) => frame_buf = blood_motion.fx.apply_pixel(frame_buf, w, h, op, t, frame)
+            .PixelTrack { op, amount } => {
+                let k = amount.sample(t)
+                let op2 = blood_motion.fx.scale_pixel_op(op, k)
+                frame_buf = blood_motion.fx.apply_pixel(frame_buf, w, h, op2, t, frame)
+            }
+            .LumaMatte { layer, strength } => {
+                let frag = blood_motion.layer.emit(layer, fonts, t, mut defs)
+                let mb = raster(frag, defs.body, w, h)
+                frame_buf = blood_motion.fx.luma_matte(frame_buf, mb, w, h, strength)
+            }
+            .AlphaMatte { layer, strength } => {
+                let frag = blood_motion.layer.emit(layer, fonts, t, mut defs)
+                let mb = raster(frag, defs.body, w, h)
+                frame_buf = blood_motion.fx.alpha_matte(frame_buf, mb, w, h, strength)
+            }
         }
     }
     frame_buf

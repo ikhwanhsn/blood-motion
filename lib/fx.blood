@@ -354,3 +354,1475 @@ pub fn zoom_buf(src: Vec<u8>, w: u64, h: u64, zoom: f32) -> Vec<u8> {
     }
     out
 }
+
+// ---------------------------------------------------------------------------------------------
+// Wave 2 pixel effect stack. Every op runs on a straight-alpha RGBA8 buffer and is a pure
+// function of (pixels, t, frame); time-evolving parameters (ripple phase, glitch seed, grain,
+// dot-matrix drift) read `t` / `frame` so a static PostFx stays deterministic per frame.
+
+pub struct ColorMatrix {
+    pub r0: f32 = 1.0
+    pub r1: f32 = 0.0
+    pub r2: f32 = 0.0
+    pub r3: f32 = 0.0
+    pub g0: f32 = 0.0
+    pub g1: f32 = 1.0
+    pub g2: f32 = 0.0
+    pub g3: f32 = 0.0
+    pub b0: f32 = 0.0
+    pub b1: f32 = 0.0
+    pub b2: f32 = 1.0
+    pub b3: f32 = 0.0
+}
+
+pub fn identity_matrix() -> ColorMatrix { ColorMatrix { r0: 1.0, r1: 0.0, r2: 0.0, r3: 0.0, g0: 0.0, g1: 1.0, g2: 0.0, g3: 0.0, b0: 0.0, b1: 0.0, b2: 1.0, b3: 0.0 } }
+
+pub enum PixelOp {
+    MotionBlur { angle: f32, length: f32, samples: u64 }
+    ZoomBlur { amount: f32, samples: u64 }
+    RadialBlur { amount: f32, samples: u64 }
+    BoxBlur(f32)
+    GaussianBlur(f32)
+    FrostedGlass { radius: f32, grain: f32 }
+    NoiseDissolve { amount: f32, scale: f32, seed: u64 }
+    ParticleDissolve { amount: f32, size: f32, seed: u64 }
+    Displace { amount: f32, scale: f32, seed: u64 }
+    Ripple { amp: f32, wavelength: f32, speed: f32 }
+    Wave { amp: f32, wavelength: f32, speed: f32 }
+    Pixelate { cell: f32 }
+    Posterize { levels: f32 }
+    Threshold { level: f32 }
+    Duotone { dark: blood_motion.color.Rgba, light: blood_motion.color.Rgba }
+    Tritone { dark: blood_motion.color.Rgba, mid: blood_motion.color.Rgba, light: blood_motion.color.Rgba }
+    Levels { black: f32, white: f32, gamma: f32 }
+    Curves { amount: f32 }
+    HueShift { degrees: f32 }
+    Saturation { amount: f32 }
+    Brightness { amount: f32 }
+    Contrast { amount: f32 }
+    ColorMatrix(ColorMatrix)
+    InnerShadow { dx: f32, dy: f32, blur: f32, opacity: f32 }
+    Bevel { size: f32, depth: f32, angle: f32 }
+    Emboss { amount: f32 }
+    ExposureFlash { amount: f32, color: blood_motion.color.Rgba }
+    Scanlines { spacing: f32, thickness: f32, opacity: f32 }
+    Glitch { rgbSplit: f32, rowShift: f32, streak: f32, seed: u64 }
+    VhsWobble { amount: f32, wavelength: f32, speed: f32 }
+    Halftone { cell: f32, angle: f32 }
+    HalftoneLine { cell: f32, angle: f32 }
+    HalftoneCMYK { cell: f32 }
+    DotMatrix { cell: f32, dot: f32, opacity: f32, seed: u64, drift: f32 }
+    FilmGrain { amount: f32, size: f32 }
+    SoftVignette { strength: f32, radius: f32, softness: f32, color: blood_motion.color.Rgba }
+    ChromaRadial { amount: f32 }
+    ChromaDirectional { angle: f32, amount: f32 }
+    Bloom { radius: f32, intensity: f32, threshold: f32 }
+    LightLeak { x: f32, y: f32, radius: f32, color: blood_motion.color.Rgba, intensity: f32 }
+    Sharpen { amount: f32 }
+    EdgeDetect { amount: f32 }
+    SoftShadow { dx: f32, dy: f32, blur: f32, opacity: f32 }
+}
+
+fn pclamp(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+fn pluma(r: f32, g: f32, b: f32) -> f32 { r * 0.2126 + g * 0.7152 + b * 0.0722 }
+
+fn bilinear(src: [u8], w: u64, h: u64, sx: f32, sy: f32) -> (f32, f32, f32, f32) {
+    let xf = std.num.max(0.0, std.num.min(w.to_f32() - 1.0, sx))
+    let yf = std.num.max(0.0, std.num.min(h.to_f32() - 1.0, sy))
+    let x0 = xf.floor().to_u64()
+    let y0 = yf.floor().to_u64()
+    let x1 = if x0 + 1u64 < w { x0 + 1u64 } else { x0 }
+    let y1 = if y0 + 1u64 < h { y0 + 1u64 } else { y0 }
+    let fx = xf - x0.to_f32()
+    let fy = yf - y0.to_f32()
+    let p00 = (y0 * w + x0) * 4u64
+    let p10 = (y0 * w + x1) * 4u64
+    let p01 = (y1 * w + x0) * 4u64
+    let p11 = (y1 * w + x1) * 4u64
+    let r = bilerp(src[p00], src[p10], src[p01], src[p11], fx, fy)
+    let g = bilerp(src[p00 + 1u64], src[p10 + 1u64], src[p01 + 1u64], src[p11 + 1u64], fx, fy)
+    let b = bilerp(src[p00 + 2u64], src[p10 + 2u64], src[p01 + 2u64], src[p11 + 2u64], fx, fy)
+    let a = bilerp(src[p00 + 3u64], src[p10 + 3u64], src[p01 + 3u64], src[p11 + 3u64], fx, fy)
+    (r, g, b, a)
+}
+
+fn bilerp(c00: u8, c10: u8, c01: u8, c11: u8, fx: f32, fy: f32) -> f32 {
+    let top = cf(c00) * (1.0 - fx) + cf(c10) * fx
+    let bot = cf(c01) * (1.0 - fx) + cf(c11) * fx
+    top * (1.0 - fy) + bot * fy
+}
+
+fn put_premul(mut out: Vec<u8>, o: u64, rp: f32, gp: f32, bp: f32, a: f32) {
+    if a > 0.0005 {
+        out[o] = to_byte(rp / a)
+        out[o + 1u64] = to_byte(gp / a)
+        out[o + 2u64] = to_byte(bp / a)
+        out[o + 3u64] = to_byte(a)
+    } else {
+        out[o] = 0u8
+        out[o + 1u64] = 0u8
+        out[o + 2u64] = 0u8
+        out[o + 3u64] = 0u8
+    }
+}
+
+fn hgrid(x: i64, y: i64, seed: u64) -> f32 {
+    let xi = (x + 32768i64).to_u64()
+    let yi = (y + 32768i64).to_u64()
+    (hash2(xi, yi, seed) & 65535u64).to_f32() / 65535.0
+}
+
+fn vnoise(x: f32, y: f32, seed: u64) -> f32 {
+    let xf = x.floor()
+    let yf = y.floor()
+    let x0 = xf.to_i64()
+    let y0 = yf.to_i64()
+    let fx = x - xf
+    let fy = y - yf
+    let ux = fx * fx * (3.0 - 2.0 * fx)
+    let uy = fy * fy * (3.0 - 2.0 * fy)
+    let a = hgrid(x0, y0, seed)
+    let b = hgrid(x0 + 1i64, y0, seed)
+    let c = hgrid(x0, y0 + 1i64, seed)
+    let d = hgrid(x0 + 1i64, y0 + 1i64, seed)
+    let top = a + (b - a) * ux
+    let bot = c + (d - c) * ux
+    top + (bot - top) * uy
+}
+
+fn cidx(i: i64, n: u64) -> u64 {
+    if i < 0i64 { 0u64 } else if i.to_u64() >= n { n - 1u64 } else { i.to_u64() }
+}
+
+fn blur_box_h_clamped(src: [f32], mut dst: Vec<f32>, w: u64, h: u64, r: u64) {
+    let inv = 1.0 / (2u64 * r + 1u64).to_f32()
+    let ri = r.to_i64()
+    let y: u64 = 0u64
+    while y < h {
+        let row = y * w * 4u64
+        let mut_sr: f32 = 0.0
+        let mut_sg: f32 = 0.0
+        let mut_sb: f32 = 0.0
+        let mut_sa: f32 = 0.0
+        let k: i64 = -ri
+        while k <= ri {
+            let xx = cidx(k, w)
+            let p = row + xx * 4u64
+            mut_sr += src[p]
+            mut_sg += src[p + 1u64]
+            mut_sb += src[p + 2u64]
+            mut_sa += src[p + 3u64]
+            k += 1i64
+        }
+        let x: u64 = 0u64
+        while x < w {
+            let o = row + x * 4u64
+            dst[o] = mut_sr * inv
+            dst[o + 1u64] = mut_sg * inv
+            dst[o + 2u64] = mut_sb * inv
+            dst[o + 3u64] = mut_sa * inv
+            let pr = row + cidx(x.to_i64() - ri, w) * 4u64
+            let pa = row + cidx(x.to_i64() + ri + 1i64, w) * 4u64
+            mut_sr += src[pa] - src[pr]
+            mut_sg += src[pa + 1u64] - src[pr + 1u64]
+            mut_sb += src[pa + 2u64] - src[pr + 2u64]
+            mut_sa += src[pa + 3u64] - src[pr + 3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+fn blur_box_v_clamped(src: [f32], mut dst: Vec<f32>, w: u64, h: u64, r: u64) {
+    let inv = 1.0 / (2u64 * r + 1u64).to_f32()
+    let ri = r.to_i64()
+    let x: u64 = 0u64
+    while x < w {
+        let mut_sr: f32 = 0.0
+        let mut_sg: f32 = 0.0
+        let mut_sb: f32 = 0.0
+        let mut_sa: f32 = 0.0
+        let k: i64 = -ri
+        while k <= ri {
+            let yy = cidx(k, h)
+            let p = (yy * w + x) * 4u64
+            mut_sr += src[p]
+            mut_sg += src[p + 1u64]
+            mut_sb += src[p + 2u64]
+            mut_sa += src[p + 3u64]
+            k += 1i64
+        }
+        let y: u64 = 0u64
+        while y < h {
+            let o = (y * w + x) * 4u64
+            dst[o] = mut_sr * inv
+            dst[o + 1u64] = mut_sg * inv
+            dst[o + 2u64] = mut_sb * inv
+            dst[o + 3u64] = mut_sa * inv
+            let pr = (cidx(y.to_i64() - ri, h) * w + x) * 4u64
+            let pa = (cidx(y.to_i64() + ri + 1i64, h) * w + x) * 4u64
+            mut_sr += src[pa] - src[pr]
+            mut_sg += src[pa + 1u64] - src[pr + 1u64]
+            mut_sb += src[pa + 2u64] - src[pr + 2u64]
+            mut_sa += src[pa + 3u64] - src[pr + 3u64]
+            y += 1u64
+        }
+        x += 1u64
+    }
+}
+
+fn blur_passes(src: Vec<u8>, w: u64, h: u64, radius: f32, passes: u64) -> Vec<u8> {
+    let r: u64 = if radius < 1.0 { 1u64 } else { radius.to_u64() }
+    let n = w * h * 4u64
+    let mut_a: Vec<f32> = Vec.with_capacity<f32>(n)
+    let mut_b: Vec<f32> = Vec.with_capacity<f32>(n)
+    let i: u64 = 0u64
+    while i + 3u64 < src.len() {
+        let a = cf(src[i + 3u64])
+        mut_a.push(cf(src[i]) * a)
+        mut_a.push(cf(src[i + 1u64]) * a)
+        mut_a.push(cf(src[i + 2u64]) * a)
+        mut_a.push(a)
+        mut_b.push(0.0)
+        mut_b.push(0.0)
+        mut_b.push(0.0)
+        mut_b.push(0.0)
+        i += 4u64
+    }
+    let rr = if passes <= 1u64 { r } else { std.num.max(1u64, (r.to_f32() / 3.0 + 0.5).to_u64()) }
+    let p: u64 = 0u64
+    while p < passes {
+        blur_box_h_clamped(mut_a.view_of(), mut mut_b, w, h, rr)
+        blur_box_v_clamped(mut_b.view_of(), mut mut_a, w, h, rr)
+        p += 1u64
+    }
+    let out: Vec<u8> = Vec.with_capacity<u8>(n)
+    let j: u64 = 0u64
+    while j + 3u64 < n {
+        let a = mut_a[j + 3u64]
+        if a > 0.001 {
+            out.push(to_byte(mut_a[j] / a))
+            out.push(to_byte(mut_a[j + 1u64] / a))
+            out.push(to_byte(mut_a[j + 2u64] / a))
+            out.push(to_byte(a))
+        } else {
+            out.push(0u8)
+            out.push(0u8)
+            out.push(0u8)
+            out.push(0u8)
+        }
+        j += 4u64
+    }
+    out
+}
+
+/// True single-pass box blur of radius `radius` pixels.
+pub fn box_blur(src: Vec<u8>, w: u64, h: u64, radius: f32) -> Vec<u8> {
+    blur_passes(src, w, h, radius, 1u64)
+}
+
+fn op_motion_blur(src: Vec<u8>, w: u64, h: u64, angle: f32, length: f32, samples: u64) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let rad = angle * 0.017453292
+    let dx = std.f32.cos(rad)
+    let dy = std.f32.sin(rad)
+    let s = if samples < 1u64 { 1u64 } else { samples }
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let mut_sr: f32 = 0.0
+            let mut_sg: f32 = 0.0
+            let mut_sb: f32 = 0.0
+            let mut_sa: f32 = 0.0
+            let i: u64 = 0u64
+            while i < s {
+                let k = if s > 1u64 { i.to_f32() / (s - 1u64).to_f32() - 0.5 } else { 0.0 }
+                let (r, g, b, a) = bilinear(sv, w, h, x.to_f32() + dx * k * length, y.to_f32() + dy * k * length)
+                mut_sr += r * a
+                mut_sg += g * a
+                mut_sb += b * a
+                mut_sa += a
+                i += 1u64
+            }
+            let inv = 1.0 / s.to_f32()
+            put_premul(mut out, (y * w + x) * 4u64, mut_sr * inv, mut_sg * inv, mut_sb * inv, mut_sa * inv)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_zoom_blur(src: Vec<u8>, w: u64, h: u64, amount: f32, samples: u64) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let s = if samples < 1u64 { 1u64 } else { samples }
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let mut_sr: f32 = 0.0
+            let mut_sg: f32 = 0.0
+            let mut_sb: f32 = 0.0
+            let mut_sa: f32 = 0.0
+            let i: u64 = 0u64
+            while i < s {
+                let k = if s > 1u64 { i.to_f32() / (s - 1u64).to_f32() - 0.5 } else { 0.0 }
+                let z = 1.0 + amount * k
+                let sx = cx + (x.to_f32() - cx) * z
+                let sy = cy + (y.to_f32() - cy) * z
+                let (r, g, b, a) = bilinear(sv, w, h, sx, sy)
+                mut_sr += r * a
+                mut_sg += g * a
+                mut_sb += b * a
+                mut_sa += a
+                i += 1u64
+            }
+            let inv = 1.0 / s.to_f32()
+            put_premul(mut out, (y * w + x) * 4u64, mut_sr * inv, mut_sg * inv, mut_sb * inv, mut_sa * inv)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_radial_blur(src: Vec<u8>, w: u64, h: u64, amount: f32, samples: u64) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let spread = amount * 0.017453292
+    let s = if samples < 1u64 { 1u64 } else { samples }
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let dy = y.to_f32() - cy
+            let mut_sr: f32 = 0.0
+            let mut_sg: f32 = 0.0
+            let mut_sb: f32 = 0.0
+            let mut_sa: f32 = 0.0
+            let i: u64 = 0u64
+            while i < s {
+                let k = if s > 1u64 { i.to_f32() / (s - 1u64).to_f32() - 0.5 } else { 0.0 }
+                let ang = spread * k
+                let ca = std.f32.cos(ang)
+                let sa = std.f32.sin(ang)
+                let sx = cx + dx * ca - dy * sa
+                let sy = cy + dx * sa + dy * ca
+                let (r, g, b, a) = bilinear(sv, w, h, sx, sy)
+                mut_sr += r * a
+                mut_sg += g * a
+                mut_sb += b * a
+                mut_sa += a
+                i += 1u64
+            }
+            let inv = 1.0 / s.to_f32()
+            put_premul(mut out, (y * w + x) * 4u64, mut_sr * inv, mut_sg * inv, mut_sb * inv, mut_sa * inv)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_frosted_glass(src: Vec<u8>, w: u64, h: u64, radius: f32, grain_amt: f32, frame: u64) -> Vec<u8> {
+    let out = blur_passes(src, w, h, radius, 3u64)
+    if grain_amt > 0.0 {
+        let amp = grain_amt * 255.0
+        let y: u64 = 0u64
+        while y < h {
+            let x: u64 = 0u64
+            while x < w {
+                let hsh = hash2(x, y, frame + 31u64)
+                let n = ((hsh & 1023u64).to_f32() / 1023.0 - 0.5) * amp
+                let o = (y * w + x) * 4u64
+                out[o] = to_byte(pclamp(cf(out[o]) + n / 255.0))
+                out[o + 1u64] = to_byte(pclamp(cf(out[o + 1u64]) + n / 255.0))
+                out[o + 2u64] = to_byte(pclamp(cf(out[o + 2u64]) + n / 255.0))
+                x += 1u64
+            }
+            y += 1u64
+        }
+    }
+    out
+}
+
+fn op_noise_dissolve(src: Vec<u8>, w: u64, h: u64, amount: f32, scale: f32, seed: u64, frame: u64) -> Vec<u8> {
+    let out = src.clone()
+    let sc = if scale < 1.0 { 1.0 } else { scale }
+    let thr = pclamp(amount)
+    if thr <= 0.0 { return out }
+    let s = seed + frame * 3u64
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let n = vnoise(x.to_f32() / sc, y.to_f32() / sc, s)
+            let fine = hgrid(x.to_i64(), y.to_i64(), s + 101u64)
+            let v = n * 0.8 + fine * 0.2
+            if v < thr {
+                let o = (y * w + x) * 4u64
+                out[o] = 0u8
+                out[o + 1u64] = 0u8
+                out[o + 2u64] = 0u8
+                out[o + 3u64] = 0u8
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_particle_dissolve(src: Vec<u8>, w: u64, h: u64, amount: f32, size: f32, seed: u64, frame: u64) -> Vec<u8> {
+    let out = src.clone()
+    let cell = if size < 2.0 { 2.0 } else { size }
+    let thr = pclamp(amount)
+    if thr <= 0.0 { return out }
+    let s = seed + frame * 3u64
+    let y: u64 = 0u64
+    while y < h {
+        let cy = (y.to_f32() / cell).floor().to_i64()
+        let x: u64 = 0u64
+        while x < w {
+            let cx = (x.to_f32() / cell).floor().to_i64()
+            let n = hgrid(cx, cy, s)
+            if n < thr {
+                let o = (y * w + x) * 4u64
+                out[o] = 0u8
+                out[o + 1u64] = 0u8
+                out[o + 2u64] = 0u8
+                out[o + 3u64] = 0u8
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_displace(src: Vec<u8>, w: u64, h: u64, amount: f32, scale: f32, seed: u64) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let sc = if scale < 1.0 { 1.0 } else { scale }
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let nx = vnoise(x.to_f32() / sc, y.to_f32() / sc, seed) - 0.5
+            let ny = vnoise(x.to_f32() / sc, y.to_f32() / sc, seed + 53u64) - 0.5
+            let (r, g, b, a) = bilinear(sv, w, h, x.to_f32() + nx * 2.0 * amount, y.to_f32() + ny * 2.0 * amount)
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(r)
+            out[o + 1u64] = to_byte(g)
+            out[o + 2u64] = to_byte(b)
+            out[o + 3u64] = to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_ripple(src: Vec<u8>, w: u64, h: u64, amp: f32, wavelength: f32, speed: f32, t: f32) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let wl = if wavelength < 1.0 { 1.0 } else { wavelength }
+    let phase = t * speed * 6.2831853
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let dy = y.to_f32() - cy
+            let rr = std.f32.sqrt(dx * dx + dy * dy)
+            let wave = std.f32.sin(rr / wl * 6.2831853 - phase) * amp
+            let inv = if rr > 0.001 { wave / rr } else { 0.0 }
+            let (r, g, b, a) = bilinear(sv, w, h, x.to_f32() + dx * inv, y.to_f32() + dy * inv)
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(r)
+            out[o + 1u64] = to_byte(g)
+            out[o + 2u64] = to_byte(b)
+            out[o + 3u64] = to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_wave(src: Vec<u8>, w: u64, h: u64, amp: f32, wavelength: f32, speed: f32, t: f32) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let wl = if wavelength < 1.0 { 1.0 } else { wavelength }
+    let phase = t * speed * 6.2831853
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let off = std.f32.sin(x.to_f32() / wl * 6.2831853 + phase) * amp
+            let (r, g, b, a) = bilinear(sv, w, h, x.to_f32(), y.to_f32() + off)
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(r)
+            out[o + 1u64] = to_byte(g)
+            out[o + 2u64] = to_byte(b)
+            out[o + 3u64] = to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_pixelate(src: Vec<u8>, w: u64, h: u64, cell: f32) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let c = if cell < 1.0 { 1.0 } else { cell }
+    let y: u64 = 0u64
+    while y < h {
+        let cy = ((y.to_f32() / c).floor() + 0.5) * c
+        let x: u64 = 0u64
+        while x < w {
+            let cx = ((x.to_f32() / c).floor() + 0.5) * c
+            let px = std.num.min(w - 1u64, cx.floor().to_u64())
+            let py = std.num.min(h - 1u64, cy.floor().to_u64())
+            let s = (py * w + px) * 4u64
+            let o = (y * w + x) * 4u64
+            out[o] = src[s]
+            out[o + 1u64] = src[s + 1u64]
+            out[o + 2u64] = src[s + 2u64]
+            out[o + 3u64] = src[s + 3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_posterize(src: Vec<u8>, w: u64, h: u64, levels: f32) -> Vec<u8> {
+    let out = src.clone()
+    let lv = if levels < 2.0 { 2.0 } else { levels }
+    let steps = lv - 1.0
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        out[i] = to_byte((cf(src[i]) * steps).round() / steps)
+        out[i + 1u64] = to_byte((cf(src[i + 1u64]) * steps).round() / steps)
+        out[i + 2u64] = to_byte((cf(src[i + 2u64]) * steps).round() / steps)
+        i += 4u64
+    }
+    out
+}
+
+fn op_threshold(src: Vec<u8>, w: u64, h: u64, level: f32) -> Vec<u8> {
+    let out = src.clone()
+    let thr = pclamp(level)
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let lum = pluma(cf(src[i]), cf(src[i + 1u64]), cf(src[i + 2u64]))
+        let v: u8 = if lum >= thr { 255u8 } else { 0u8 }
+        out[i] = v
+        out[i + 1u64] = v
+        out[i + 2u64] = v
+        i += 4u64
+    }
+    out
+}
+
+fn op_duotone(src: Vec<u8>, w: u64, h: u64, dark: blood_motion.color.Rgba, light: blood_motion.color.Rgba) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let lum = pclamp(pluma(cf(src[i]), cf(src[i + 1u64]), cf(src[i + 2u64])))
+        out[i] = to_byte(dark.r + (light.r - dark.r) * lum)
+        out[i + 1u64] = to_byte(dark.g + (light.g - dark.g) * lum)
+        out[i + 2u64] = to_byte(dark.b + (light.b - dark.b) * lum)
+        i += 4u64
+    }
+    out
+}
+
+fn op_tritone(src: Vec<u8>, w: u64, h: u64, dark: blood_motion.color.Rgba, mid: blood_motion.color.Rgba, light: blood_motion.color.Rgba) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let lum = pclamp(pluma(cf(src[i]), cf(src[i + 1u64]), cf(src[i + 2u64])))
+        let (mut_cr, mut_cg, mut_cb) = if lum < 0.5 {
+            let k = lum * 2.0
+            (dark.r + (mid.r - dark.r) * k, dark.g + (mid.g - dark.g) * k, dark.b + (mid.b - dark.b) * k)
+        } else {
+            let k = (lum - 0.5) * 2.0
+            (mid.r + (light.r - mid.r) * k, mid.g + (light.g - mid.g) * k, mid.b + (light.b - mid.b) * k)
+        }
+        out[i] = to_byte(pclamp(mut_cr))
+        out[i + 1u64] = to_byte(pclamp(mut_cg))
+        out[i + 2u64] = to_byte(pclamp(mut_cb))
+        i += 4u64
+    }
+    out
+}
+
+fn op_levels(src: Vec<u8>, w: u64, h: u64, black: f32, white: f32, gamma: f32) -> Vec<u8> {
+    let out = src.clone()
+    let b = pclamp(black)
+    let wh = std.num.max(b + 0.001, pclamp(white))
+    let g = if gamma < 0.05 { 0.05 } else { gamma }
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        for c in 0..3u64 {
+            let v = pclamp((cf(src[i + c]) - b) / (wh - b))
+            let cg = std.f32.pow(v, 1.0 / g)
+            out[i + c] = to_byte(pclamp(cg))
+        }
+        i += 4u64
+    }
+    out
+}
+
+fn op_curves(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let k = amount
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        for c in 0..3u64 {
+            let x = cf(src[i + c])
+            let s = x * x * (3.0 - 2.0 * x)
+            out[i + c] = to_byte(pclamp(x + (s - x) * k))
+        }
+        i += 4u64
+    }
+    out
+}
+
+fn op_hue_shift(src: Vec<u8>, w: u64, h: u64, degrees: f32) -> Vec<u8> {
+    let out = src.clone()
+    let rad = degrees * 0.017453292
+    let cs = std.f32.cos(rad)
+    let sn = std.f32.sin(rad)
+    let m00 = 0.213 + cs * 0.787 - sn * 0.213
+    let m01 = 0.715 - cs * 0.715 - sn * 0.715
+    let m02 = 0.072 - cs * 0.072 + sn * 0.928
+    let m10 = 0.213 - cs * 0.213 + sn * 0.143
+    let m11 = 0.715 + cs * 0.285 + sn * 0.140
+    let m12 = 0.072 - cs * 0.072 - sn * 0.283
+    let m20 = 0.213 - cs * 0.213 - sn * 0.787
+    let m21 = 0.715 - cs * 0.715 + sn * 0.715
+    let m22 = 0.072 + cs * 0.928 + sn * 0.072
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let r = cf(src[i])
+        let g = cf(src[i + 1u64])
+        let b = cf(src[i + 2u64])
+        out[i] = to_byte(pclamp(r * m00 + g * m01 + b * m02))
+        out[i + 1u64] = to_byte(pclamp(r * m10 + g * m11 + b * m12))
+        out[i + 2u64] = to_byte(pclamp(r * m20 + g * m21 + b * m22))
+        i += 4u64
+    }
+    out
+}
+
+fn op_saturation(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let r = cf(src[i])
+        let g = cf(src[i + 1u64])
+        let b = cf(src[i + 2u64])
+        let lum = pluma(r, g, b)
+        out[i] = to_byte(pclamp(lum + (r - lum) * amount))
+        out[i + 1u64] = to_byte(pclamp(lum + (g - lum) * amount))
+        out[i + 2u64] = to_byte(pclamp(lum + (b - lum) * amount))
+        i += 4u64
+    }
+    out
+}
+
+fn op_brightness(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        for c in 0..3u64 {
+            out[i + c] = to_byte(pclamp(cf(src[i + c]) + amount))
+        }
+        i += 4u64
+    }
+    out
+}
+
+fn op_contrast(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        for c in 0..3u64 {
+            out[i + c] = to_byte(pclamp((cf(src[i + c]) - 0.5) * amount + 0.5))
+        }
+        i += 4u64
+    }
+    out
+}
+
+fn op_color_matrix(src: Vec<u8>, w: u64, h: u64, m: ColorMatrix) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let r = cf(src[i])
+        let g = cf(src[i + 1u64])
+        let b = cf(src[i + 2u64])
+        out[i] = to_byte(pclamp(r * m.r0 + g * m.r1 + b * m.r2 + m.r3))
+        out[i + 1u64] = to_byte(pclamp(r * m.g0 + g * m.g1 + b * m.g2 + m.g3))
+        out[i + 2u64] = to_byte(pclamp(r * m.b0 + g * m.b1 + b * m.b2 + m.b3))
+        i += 4u64
+    }
+    out
+}
+
+fn op_inner_shadow(src: Vec<u8>, w: u64, h: u64, dx: f32, dy: f32, blur: f32, opacity: f32) -> Vec<u8> {
+    let sil = Vec.filled(src.len(), 0u8)
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        sil[i] = 255u8
+        sil[i + 1u64] = 255u8
+        sil[i + 2u64] = 255u8
+        sil[i + 3u64] = src[i + 3u64]
+        i += 4u64
+    }
+    let soft = blur_passes(sil, w, h, std.num.max(1.0, blur), 3u64)
+    let out = src.clone()
+    let sv = soft.view_of()
+    let op = pclamp(opacity)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let (_, _, _, sa) = bilinear(sv, w, h, x.to_f32() - dx, y.to_f32() - dy)
+            let o = (y * w + x) * 4u64
+            let a = cf(src[o + 3u64])
+            let shade = pclamp((1.0 - sa) * op) * a
+            let k = 1.0 - shade
+            out[o] = to_byte(cf(src[o]) * k)
+            out[o + 1u64] = to_byte(cf(src[o + 1u64]) * k)
+            out[o + 2u64] = to_byte(cf(src[o + 2u64]) * k)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_bevel(src: Vec<u8>, w: u64, h: u64, size: f32, depth: f32, angle: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let rad = angle * 0.017453292
+    let lx = std.f32.cos(rad) * size
+    let ly = std.f32.sin(rad) * size
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let (r1, g1, b1, a1) = bilinear(sv, w, h, x.to_f32() - lx, y.to_f32() - ly)
+            let (r2, g2, b2, a2) = bilinear(sv, w, h, x.to_f32() + lx, y.to_f32() + ly)
+            let h1 = pluma(r1, g1, b1) * a1
+            let h2 = pluma(r2, g2, b2) * a2
+            let diff = (h1 - h2) * depth
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(pclamp(cf(src[o]) + diff))
+            out[o + 1u64] = to_byte(pclamp(cf(src[o + 1u64]) + diff))
+            out[o + 2u64] = to_byte(pclamp(cf(src[o + 2u64]) + diff))
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_emboss(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let (r1, g1, b1, _) = bilinear(sv, w, h, x.to_f32() - 1.0, y.to_f32() - 1.0)
+            let (r2, g2, b2, _) = bilinear(sv, w, h, x.to_f32() + 1.0, y.to_f32() + 1.0)
+            let d = pluma(r1, g1, b1) - pluma(r2, g2, b2)
+            let v = to_byte(pclamp(0.5 + d * amount))
+            let o = (y * w + x) * 4u64
+            out[o] = v
+            out[o + 1u64] = v
+            out[o + 2u64] = v
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_exposure_flash(src: Vec<u8>, w: u64, h: u64, amount: f32, color: blood_motion.color.Rgba) -> Vec<u8> {
+    let out = src.clone()
+    let k = pclamp(amount)
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        out[i] = to_byte(pclamp(cf(src[i]) * (1.0 - k) + color.r * k))
+        out[i + 1u64] = to_byte(pclamp(cf(src[i + 1u64]) * (1.0 - k) + color.g * k))
+        out[i + 2u64] = to_byte(pclamp(cf(src[i + 2u64]) * (1.0 - k) + color.b * k))
+        i += 4u64
+    }
+    out
+}
+
+fn op_scanlines(src: Vec<u8>, w: u64, h: u64, spacing: f32, thickness: f32, opacity: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sp = if spacing < 2.0 { 2.0 } else { spacing }
+    let op = pclamp(opacity)
+    let y: u64 = 0u64
+    while y < h {
+        let phase = y.to_f32() % sp
+        if phase < thickness {
+            let x: u64 = 0u64
+            while x < w {
+                let o = (y * w + x) * 4u64
+                out[o] = to_byte(cf(src[o]) * (1.0 - op))
+                out[o + 1u64] = to_byte(cf(src[o + 1u64]) * (1.0 - op))
+                out[o + 2u64] = to_byte(cf(src[o + 2u64]) * (1.0 - op))
+                x += 1u64
+            }
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_glitch(src: Vec<u8>, w: u64, h: u64, rgb_split: f32, row_shift: f32, streak: f32, seed0: u64, frame: u64) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let seed = seed0 * 31u64 + frame * 17u64
+    let band_h: u64 = 14u64
+    let y: u64 = 0u64
+    while y < h {
+        let bidx = y / band_h
+        let rh = hash2(11u64, bidx, seed)
+        let mut_shift: f32 = 0.0
+        if (rh & 31u64) < 5u64 {
+            let mag = ((rh >> 9u64) & 255u64).to_f32() / 255.0 - 0.5
+            mut_shift = mag * row_shift * 2.0
+        }
+        let is_streak = (hash2(5u64, y, seed + 3u64) & 255u64).to_f32() / 255.0 < streak * 0.15
+        let y_mix = if is_streak && y > 2u64 { y - 2u64 } else { y }
+        let x: u64 = 0u64
+        while x < w {
+            let blk = x / 32u64
+            let bh = hash2(blk, bidx, seed + 29u64)
+            let blk_split: f32 = if (bh & 15u64) < 4u64 {
+                (((bh >> 4u64) & 63u64).to_f32() / 63.0 - 0.5) * rgb_split * 2.0
+            } else {
+                0.0
+            }
+            let base_x = x.to_f32() - mut_shift
+            let (r, _, _, _) = bilinear(sv, w, h, base_x - rgb_split * 0.5 + blk_split, y_mix.to_f32())
+            let (_, g, _, a) = bilinear(sv, w, h, base_x, y.to_f32())
+            let (_, _, b, _) = bilinear(sv, w, h, base_x + rgb_split * 0.5 + blk_split, y_mix.to_f32())
+            let o = (y * w + x) * 4u64
+            if is_streak {
+                out[o] = to_byte(pclamp(r + 0.18))
+                out[o + 1u64] = to_byte(pclamp(g + 0.18))
+                out[o + 2u64] = to_byte(pclamp(b + 0.18))
+                out[o + 3u64] = to_byte(a)
+            } else {
+                out[o] = to_byte(r)
+                out[o + 1u64] = to_byte(g)
+                out[o + 2u64] = to_byte(b)
+                out[o + 3u64] = to_byte(a)
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_vhs_wobble(src: Vec<u8>, w: u64, h: u64, amount: f32, wavelength: f32, speed: f32, t: f32, frame: u64) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let wl = if wavelength < 2.0 { 2.0 } else { wavelength }
+    let phase = t * speed * 6.2831853
+    let y: u64 = 0u64
+    while y < h {
+        let line_noise = hgrid(3i64, y.to_i64(), 71u64 + frame)
+        let mut_off = std.f32.sin(y.to_f32() / wl * 6.2831853 + phase) * amount
+        if line_noise > 0.965 { mut_off += (line_noise - 0.965) * 200.0 }
+        let x: u64 = 0u64
+        while x < w {
+            let sx = x.to_f32() + mut_off
+            let (r, _, _, a) = bilinear(sv, w, h, sx - amount * 0.15, y.to_f32())
+            let (_, g, _, _) = bilinear(sv, w, h, sx, y.to_f32())
+            let (_, _, b, _) = bilinear(sv, w, h, sx + amount * 0.15, y.to_f32())
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(r)
+            out[o + 1u64] = to_byte(g)
+            out[o + 2u64] = to_byte(b)
+            out[o + 3u64] = to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_halftone(src: Vec<u8>, w: u64, h: u64, cell: f32, angle: f32) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let c = if cell < 2.0 { 2.0 } else { cell }
+    let a = angle * 0.017453292
+    let ca = std.f32.cos(a)
+    let sa = std.f32.sin(a)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let xr = x.to_f32() * ca + y.to_f32() * sa
+            let yr = -x.to_f32() * sa + y.to_f32() * ca
+            let gx = (xr / c).floor() * c + c * 0.5
+            let gy = (yr / c).floor() * c + c * 0.5
+            let sx = gx * ca - gy * sa
+            let sy = gx * sa + gy * ca
+            let (r, g, b, _) = bilinear(sv, w, h, sx, sy)
+            let lum = pluma(r, g, b)
+            let ddx = xr - gx
+            let ddy = yr - gy
+            let d = std.f32.sqrt(ddx * ddx + ddy * ddy)
+            let rad = std.f32.sqrt(pclamp(1.0 - lum)) * c * 0.72
+            let v: u8 = if d <= rad { 0u8 } else { 255u8 }
+            let o = (y * w + x) * 4u64
+            out[o] = v
+            out[o + 1u64] = v
+            out[o + 2u64] = v
+            out[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_halftone_line(src: Vec<u8>, w: u64, h: u64, cell: f32, angle: f32) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let c = if cell < 2.0 { 2.0 } else { cell }
+    let a = angle * 0.017453292
+    let ca = std.f32.cos(a)
+    let sa = std.f32.sin(a)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let xr = x.to_f32() * ca + y.to_f32() * sa
+            let yr = -x.to_f32() * sa + y.to_f32() * ca
+            let gy = (yr / c).floor() * c + c * 0.5
+            let gx = (xr / c).floor() * c + c * 0.5
+            let sx = gx * ca - gy * sa
+            let sy = gx * sa + gy * ca
+            let (r, g, b, _) = bilinear(sv, w, h, sx, sy)
+            let lum = pluma(r, g, b)
+            let d = std.f32.abs(yr - gy)
+            let thick = (1.0 - lum) * c * 0.5
+            let v: u8 = if d <= thick { 0u8 } else { 255u8 }
+            let o = (y * w + x) * 4u64
+            out[o] = v
+            out[o + 1u64] = v
+            out[o + 2u64] = v
+            out[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn halftone_dot(sv: [u8], w: u64, h: u64, x: f32, y: f32, cell: f32, angle: f32, channel: u64) -> f32 {
+    let a = angle * 0.017453292
+    let ca = std.f32.cos(a)
+    let sa = std.f32.sin(a)
+    let xr = x * ca + y * sa
+    let yr = -x * sa + y * ca
+    let gx = (xr / cell).floor() * cell + cell * 0.5
+    let gy = (yr / cell).floor() * cell + cell * 0.5
+    let sx = gx * ca - gy * sa
+    let sy = gx * sa + gy * ca
+    let (r, g, b, _) = bilinear(sv, w, h, sx, sy)
+    let ink = match channel {
+        0u64 => 1.0 - r
+        1u64 => 1.0 - g
+        2u64 => 1.0 - b
+        _ => 1.0 - std.num.max(r, std.num.max(g, b))
+    }
+    let ddx = xr - gx
+    let ddy = yr - gy
+    let d = std.f32.sqrt(ddx * ddx + ddy * ddy)
+    let rad = std.f32.sqrt(pclamp(ink)) * cell * 0.72
+    if d <= rad { pclamp(ink) } else { 0.0 }
+}
+
+fn op_halftone_cmyk(src: Vec<u8>, w: u64, h: u64, cell: f32) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let c = if cell < 2.0 { 2.0 } else { cell }
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let ci = halftone_dot(sv, w, h, x.to_f32(), y.to_f32(), c, 15.0, 0u64)
+            let mi = halftone_dot(sv, w, h, x.to_f32(), y.to_f32(), c, 75.0, 1u64)
+            let yi = halftone_dot(sv, w, h, x.to_f32(), y.to_f32(), c, 0.0, 2u64)
+            let ki = halftone_dot(sv, w, h, x.to_f32(), y.to_f32(), c, 45.0, 3u64)
+            let r = (1.0 - ci) * (1.0 - ki)
+            let g = (1.0 - mi) * (1.0 - ki)
+            let b = (1.0 - yi) * (1.0 - ki)
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(pclamp(r))
+            out[o + 1u64] = to_byte(pclamp(g))
+            out[o + 2u64] = to_byte(pclamp(b))
+            out[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_dot_matrix(src: Vec<u8>, w: u64, h: u64, cell: f32, dot: f32, opacity: f32, seed: u64, drift: f32, t: f32) -> Vec<u8> {
+    let out = src.clone()
+    let c = if cell < 2.0 { 2.0 } else { cell }
+    let macro = c * 4.0
+    let op = pclamp(opacity)
+    let mut_ox = t * drift
+    mut_ox = mut_ox % macro
+    if mut_ox < 0.0 { mut_ox += macro }
+    let y: u64 = 0u64
+    while y < h {
+        let my = (y.to_f32() / macro).floor().to_i64()
+        let ly = (y.to_f32() % macro) % c - c * 0.5
+        let x: u64 = 0u64
+        while x < w {
+            let xx = x.to_f32() + mut_ox
+            let mx = (xx / macro).floor().to_i64()
+            let active = hgrid(mx, my, seed) < 0.38
+            if active {
+                let lx = (xx % macro) % c - c * 0.5
+                if lx * lx + ly * ly <= dot * dot {
+                    let o = (y * w + x) * 4u64
+                    out[o] = to_byte(cf(src[o]) * (1.0 - op))
+                    out[o + 1u64] = to_byte(cf(src[o + 1u64]) * (1.0 - op))
+                    out[o + 2u64] = to_byte(cf(src[o + 2u64]) * (1.0 - op))
+                }
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_film_grain(src: Vec<u8>, w: u64, h: u64, amount: f32, size: f32, frame: u64) -> Vec<u8> {
+    let out = src.clone()
+    let amp = pclamp(amount) * 0.5
+    let sz = if size < 1.0 { 1.0 } else { size }
+    let y: u64 = 0u64
+    while y < h {
+        let gy = (y.to_f32() / sz).floor().to_i64()
+        let x: u64 = 0u64
+        while x < w {
+            let gx = (x.to_f32() / sz).floor().to_i64()
+            let l = (hgrid(gx, gy, frame + 411u64) - 0.5) * 2.0 * amp
+            let cr = (hgrid(gx, gy, frame + 977u64) - 0.5) * 2.0 * amp * 0.5
+            let cb = (hgrid(gx, gy, frame + 1543u64) - 0.5) * 2.0 * amp * 0.5
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(pclamp(cf(src[o]) + l + cr))
+            out[o + 1u64] = to_byte(pclamp(cf(src[o + 1u64]) + l))
+            out[o + 2u64] = to_byte(pclamp(cf(src[o + 2u64]) + l + cb))
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_soft_vignette(src: Vec<u8>, w: u64, h: u64, strength: f32, radius: f32, softness: f32, color: blood_motion.color.Rgba) -> Vec<u8> {
+    let out = src.clone()
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let maxd = std.f32.sqrt(cx * cx + cy * cy)
+    let st = pclamp(strength)
+    let r0 = std.num.max(0.0, radius)
+    let sf = std.num.max(0.001, softness)
+    let y: u64 = 0u64
+    while y < h {
+        let dy = y.to_f32() - cy
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let d = std.f32.sqrt(dx * dx + dy * dy) / maxd
+            let k = pclamp((d - r0) / sf) * st
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(cf(src[o]) * (1.0 - k) + color.r * cf(src[o]) * k)
+            out[o + 1u64] = to_byte(cf(src[o + 1u64]) * (1.0 - k) + color.g * cf(src[o + 1u64]) * k)
+            out[o + 2u64] = to_byte(cf(src[o + 2u64]) * (1.0 - k) + color.b * cf(src[o + 2u64]) * k)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_chroma_radial(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let dy = y.to_f32() - cy
+            let (r, _, _, _) = bilinear(sv, w, h, cx + dx * (1.0 + amount), cy + dy * (1.0 + amount))
+            let (_, g, _, a) = bilinear(sv, w, h, x.to_f32(), y.to_f32())
+            let (_, _, b, _) = bilinear(sv, w, h, cx + dx * (1.0 - amount), cy + dy * (1.0 - amount))
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(r)
+            out[o + 1u64] = to_byte(g)
+            out[o + 2u64] = to_byte(b)
+            out[o + 3u64] = to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_chroma_directional(src: Vec<u8>, w: u64, h: u64, angle: f32, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let rad = angle * 0.017453292
+    let dx = std.f32.cos(rad) * amount
+    let dy = std.f32.sin(rad) * amount
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let (r, _, _, _) = bilinear(sv, w, h, x.to_f32() - dx, y.to_f32() - dy)
+            let (_, g, _, a) = bilinear(sv, w, h, x.to_f32(), y.to_f32())
+            let (_, _, b, _) = bilinear(sv, w, h, x.to_f32() + dx, y.to_f32() + dy)
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(r)
+            out[o + 1u64] = to_byte(g)
+            out[o + 2u64] = to_byte(b)
+            out[o + 3u64] = to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_bloom(src: Vec<u8>, w: u64, h: u64, radius: f32, intensity: f32, threshold: f32) -> Vec<u8> {
+    let bright = Vec.filled(src.len(), 0u8)
+    let thr = pclamp(threshold)
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let r = cf(src[i])
+        let g = cf(src[i + 1u64])
+        let b = cf(src[i + 2u64])
+        let lum = pluma(r, g, b)
+        if lum > thr {
+            let k = (lum - thr) / std.num.max(0.001, 1.0 - thr)
+            bright[i] = to_byte(pclamp(r * k))
+            bright[i + 1u64] = to_byte(pclamp(g * k))
+            bright[i + 2u64] = to_byte(pclamp(b * k))
+            bright[i + 3u64] = 255u8
+        }
+        i += 4u64
+    }
+    let halo = blur_passes(bright, w, h, std.num.max(1.0, radius), 3u64)
+    let out = src.clone()
+    let it = pclamp(intensity)
+    let j: u64 = 0u64
+    while j + 3u64 < n {
+        for c in 0..3u64 {
+            let s = cf(src[j + c])
+            let bl = cf(halo[j + c]) * it
+            out[j + c] = to_byte(pclamp(1.0 - (1.0 - s) * (1.0 - bl)))
+        }
+        j += 4u64
+    }
+    out
+}
+
+fn op_light_leak(src: Vec<u8>, w: u64, h: u64, x0: f32, y0: f32, radius: f32, color: blood_motion.color.Rgba, intensity: f32) -> Vec<u8> {
+    let out = src.clone()
+    let cx = w.to_f32() * x0
+    let cy = h.to_f32() * y0
+    let diag = std.f32.sqrt(w.to_f32() * w.to_f32() + h.to_f32() * h.to_f32())
+    let rr = std.num.max(1.0, radius * diag)
+    let it = pclamp(intensity)
+    let y: u64 = 0u64
+    while y < h {
+        let dy = y.to_f32() - cy
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let d = std.f32.sqrt(dx * dx + dy * dy) / rr
+            let g = std.f32.exp(-d * d * 3.0) * it
+            let o = (y * w + x) * 4u64
+            out[o] = to_byte(pclamp(cf(src[o]) + color.r * g))
+            out[o + 1u64] = to_byte(pclamp(cf(src[o + 1u64]) + color.g * g))
+            out[o + 2u64] = to_byte(pclamp(cf(src[o + 2u64]) + color.b * g))
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_sharpen(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let soft = blur_passes(src, w, h, 2.0, 3u64)
+    let out = src.clone()
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        for c in 0..3u64 {
+            let s = cf(src[i + c])
+            let bl = cf(soft[i + c])
+            out[i + c] = to_byte(pclamp(s + (s - bl) * amount))
+        }
+        i += 4u64
+    }
+    out
+}
+
+fn op_edge_detect(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let sv = src.view_of()
+    let out = src.clone()
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let xm = if x > 0u64 { x - 1u64 } else { 0u64 }
+            let xp = if x + 1u64 < w { x + 1u64 } else { w - 1u64 }
+            let ym = if y > 0u64 { y - 1u64 } else { 0u64 }
+            let yp = if y + 1u64 < h { y + 1u64 } else { h - 1u64 }
+            let p00 = (ym * w + xm) * 4u64
+            let p10 = (ym * w + x) * 4u64
+            let p20 = (ym * w + xp) * 4u64
+            let p01 = (y * w + xm) * 4u64
+            let p21 = (y * w + xp) * 4u64
+            let p02 = (yp * w + xm) * 4u64
+            let p12 = (yp * w + x) * 4u64
+            let p22 = (yp * w + xp) * 4u64
+            let l00 = pluma(cf(sv[p00]), cf(sv[p00 + 1u64]), cf(sv[p00 + 2u64]))
+            let l10 = pluma(cf(sv[p10]), cf(sv[p10 + 1u64]), cf(sv[p10 + 2u64]))
+            let l20 = pluma(cf(sv[p20]), cf(sv[p20 + 1u64]), cf(sv[p20 + 2u64]))
+            let l01 = pluma(cf(sv[p01]), cf(sv[p01 + 1u64]), cf(sv[p01 + 2u64]))
+            let l21 = pluma(cf(sv[p21]), cf(sv[p21 + 1u64]), cf(sv[p21 + 2u64]))
+            let l02 = pluma(cf(sv[p02]), cf(sv[p02 + 1u64]), cf(sv[p02 + 2u64]))
+            let l12 = pluma(cf(sv[p12]), cf(sv[p12 + 1u64]), cf(sv[p12 + 2u64]))
+            let l22 = pluma(cf(sv[p22]), cf(sv[p22 + 1u64]), cf(sv[p22 + 2u64]))
+            let gx = (l20 + 2.0 * l21 + l22) - (l00 + 2.0 * l01 + l02)
+            let gy = (l02 + 2.0 * l12 + l22) - (l00 + 2.0 * l10 + l20)
+            let mag = std.f32.sqrt(gx * gx + gy * gy) * amount
+            let v = to_byte(pclamp(mag))
+            let o = (y * w + x) * 4u64
+            out[o] = v
+            out[o + 1u64] = v
+            out[o + 2u64] = v
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn op_soft_shadow(src: Vec<u8>, w: u64, h: u64, dx: f32, dy: f32, blur: f32, opacity: f32) -> Vec<u8> {
+    let sil = Vec.filled(src.len(), 0u8)
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        sil[i] = 0u8
+        sil[i + 1u64] = 0u8
+        sil[i + 2u64] = 0u8
+        sil[i + 3u64] = src[i + 3u64]
+        i += 4u64
+    }
+    let soft = blur_passes(sil, w, h, std.num.max(1.0, blur), 3u64)
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = soft.view_of()
+    let op = pclamp(opacity)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let (_, _, _, sh) = bilinear(sv, w, h, x.to_f32() - dx, y.to_f32() - dy)
+            let sa = sh * op
+            let o = (y * w + x) * 4u64
+            let a = cf(src[o + 3u64])
+            let out_a = a + sa * (1.0 - a)
+            if out_a > 0.0005 {
+                out[o] = to_byte(cf(src[o]) * a / out_a)
+                out[o + 1u64] = to_byte(cf(src[o + 1u64]) * a / out_a)
+                out[o + 2u64] = to_byte(cf(src[o + 2u64]) * a / out_a)
+                out[o + 3u64] = to_byte(out_a)
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+/// Applies one pixel op to a straight-alpha RGBA8 buffer. `t` (seconds) and `frame` drive the
+/// time-evolving ops; all other ops are frame-independent.
+pub fn apply_pixel(src: Vec<u8>, w: u64, h: u64, op: PixelOp, t: f32, frame: u64) -> Vec<u8> {
+    if src.len() != w * h * 4u64 { return src.clone() }
+    match op {
+        .MotionBlur { angle, length, samples } => op_motion_blur(src, w, h, angle, length, samples)
+        .ZoomBlur { amount, samples } => op_zoom_blur(src, w, h, amount, samples)
+        .RadialBlur { amount, samples } => op_radial_blur(src, w, h, amount, samples)
+        .BoxBlur(radius) => blur_passes(src, w, h, radius, 1u64)
+        .GaussianBlur(radius) => blur_passes(src, w, h, radius, 3u64)
+        .FrostedGlass { radius, grain } => op_frosted_glass(src, w, h, radius, grain, frame)
+        .NoiseDissolve { amount, scale, seed } => op_noise_dissolve(src, w, h, amount, scale, seed, frame)
+        .ParticleDissolve { amount, size, seed } => op_particle_dissolve(src, w, h, amount, size, seed, frame)
+        .Displace { amount, scale, seed } => op_displace(src, w, h, amount, scale, seed)
+        .Ripple { amp, wavelength, speed } => op_ripple(src, w, h, amp, wavelength, speed, t)
+        .Wave { amp, wavelength, speed } => op_wave(src, w, h, amp, wavelength, speed, t)
+        .Pixelate { cell } => op_pixelate(src, w, h, cell)
+        .Posterize { levels } => op_posterize(src, w, h, levels)
+        .Threshold { level } => op_threshold(src, w, h, level)
+        .Duotone { dark, light } => op_duotone(src, w, h, dark, light)
+        .Tritone { dark, mid, light } => op_tritone(src, w, h, dark, mid, light)
+        .Levels { black, white, gamma } => op_levels(src, w, h, black, white, gamma)
+        .Curves { amount } => op_curves(src, w, h, amount)
+        .HueShift { degrees } => op_hue_shift(src, w, h, degrees)
+        .Saturation { amount } => op_saturation(src, w, h, amount)
+        .Brightness { amount } => op_brightness(src, w, h, amount)
+        .Contrast { amount } => op_contrast(src, w, h, amount)
+        .ColorMatrix(m) => op_color_matrix(src, w, h, m)
+        .InnerShadow { dx, dy, blur, opacity } => op_inner_shadow(src, w, h, dx, dy, blur, opacity)
+        .Bevel { size, depth, angle } => op_bevel(src, w, h, size, depth, angle)
+        .Emboss { amount } => op_emboss(src, w, h, amount)
+        .ExposureFlash { amount, color } => op_exposure_flash(src, w, h, amount, color)
+        .Scanlines { spacing, thickness, opacity } => op_scanlines(src, w, h, spacing, thickness, opacity)
+        .Glitch { rgbSplit, rowShift, streak, seed } => op_glitch(src, w, h, rgbSplit, rowShift, streak, seed, frame)
+        .VhsWobble { amount, wavelength, speed } => op_vhs_wobble(src, w, h, amount, wavelength, speed, t, frame)
+        .Halftone { cell, angle } => op_halftone(src, w, h, cell, angle)
+        .HalftoneLine { cell, angle } => op_halftone_line(src, w, h, cell, angle)
+        .HalftoneCMYK { cell } => op_halftone_cmyk(src, w, h, cell)
+        .DotMatrix { cell, dot, opacity, seed, drift } => op_dot_matrix(src, w, h, cell, dot, opacity, seed, drift, t)
+        .FilmGrain { amount, size } => op_film_grain(src, w, h, amount, size, frame)
+        .SoftVignette { strength, radius, softness, color } => op_soft_vignette(src, w, h, strength, radius, softness, color)
+        .ChromaRadial { amount } => op_chroma_radial(src, w, h, amount)
+        .ChromaDirectional { angle, amount } => op_chroma_directional(src, w, h, angle, amount)
+        .Bloom { radius, intensity, threshold } => op_bloom(src, w, h, radius, intensity, threshold)
+        .LightLeak { x, y, radius, color, intensity } => op_light_leak(src, w, h, x, y, radius, color, intensity)
+        .Sharpen { amount } => op_sharpen(src, w, h, amount)
+        .EdgeDetect { amount } => op_edge_detect(src, w, h, amount)
+        .SoftShadow { dx, dy, blur, opacity } => op_soft_shadow(src, w, h, dx, dy, blur, opacity)
+    }
+}
+
+/// Scales the primary strength parameter of an op (used by keyframed PostFx.PixelTrack).
+pub fn scale_pixel_op(op: PixelOp, k: f32) -> PixelOp {
+    match op {
+        .MotionBlur { angle, length, samples } => .MotionBlur { angle, length: length * k, samples }
+        .ZoomBlur { amount, samples } => .ZoomBlur { amount: amount * k, samples }
+        .RadialBlur { amount, samples } => .RadialBlur { amount: amount * k, samples }
+        .FrostedGlass { radius, grain } => .FrostedGlass { radius: radius * k, grain }
+        .NoiseDissolve { amount, scale, seed } => .NoiseDissolve { amount: amount * k, scale, seed }
+        .ParticleDissolve { amount, size, seed } => .ParticleDissolve { amount: amount * k, size, seed }
+        .Displace { amount, scale, seed } => .Displace { amount: amount * k, scale, seed }
+        .Ripple { amp, wavelength, speed } => .Ripple { amp: amp * k, wavelength, speed }
+        .Wave { amp, wavelength, speed } => .Wave { amp: amp * k, wavelength, speed }
+        .Pixelate { cell } => .Pixelate { cell: cell * k }
+        .Posterize { levels } => .Posterize { levels: levels * k }
+        .Threshold { level } => .Threshold { level: level * k }
+        .Levels { black, white, gamma } => .Levels { black, white, gamma: gamma * k }
+        .Curves { amount } => .Curves { amount: amount * k }
+        .HueShift { degrees } => .HueShift { degrees: degrees * k }
+        .Saturation { amount } => .Saturation { amount: amount * k }
+        .Brightness { amount } => .Brightness { amount: amount * k }
+        .Contrast { amount } => .Contrast { amount: (amount - 1.0) * k + 1.0 }
+        .InnerShadow { dx, dy, blur, opacity } => .InnerShadow { dx, dy, blur, opacity: opacity * k }
+        .Bevel { size, depth, angle } => .Bevel { size, depth: depth * k, angle }
+        .Emboss { amount } => .Emboss { amount: amount * k }
+        .ExposureFlash { amount, color } => .ExposureFlash { amount: amount * k, color }
+        .Scanlines { spacing, thickness, opacity } => .Scanlines { spacing, thickness, opacity: opacity * k }
+        .Glitch { rgbSplit, rowShift, streak, seed } => .Glitch { rgbSplit: rgbSplit * k, rowShift: rowShift * k, streak: streak * k, seed }
+        .VhsWobble { amount, wavelength, speed } => .VhsWobble { amount: amount * k, wavelength, speed }
+        .DotMatrix { cell, dot, opacity, seed, drift } => .DotMatrix { cell, dot, opacity: opacity * k, seed, drift }
+        .FilmGrain { amount, size } => .FilmGrain { amount: amount * k, size }
+        .SoftVignette { strength, radius, softness, color } => .SoftVignette { strength: strength * k, radius, softness, color }
+        .ChromaRadial { amount } => .ChromaRadial { amount: amount * k }
+        .ChromaDirectional { angle, amount } => .ChromaDirectional { angle, amount: amount * k }
+        .Bloom { radius, intensity, threshold } => .Bloom { radius: radius * k, intensity, threshold }
+        .LightLeak { x, y, radius, color, intensity } => .LightLeak { x, y, radius, color, intensity: intensity * k }
+        .Sharpen { amount } => .Sharpen { amount: amount * k }
+        .EdgeDetect { amount } => .EdgeDetect { amount: amount * k }
+        .SoftShadow { dx, dy, blur, opacity } => .SoftShadow { dx, dy, blur, opacity: opacity * k }
+        other => other
+    }
+}
+
+/// Multiplies a buffer's alpha by a matte's luminance (luma matte). `strength` blends between
+/// the original buffer (0) and the full matte (1).
+pub fn luma_matte(src: Vec<u8>, matte: Vec<u8>, w: u64, h: u64, strength: f32) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let k = pclamp(strength)
+    if matte.len() != n { return out }
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let lum = pclamp(pluma(cf(matte[i]), cf(matte[i + 1u64]), cf(matte[i + 2u64])))
+        let m = lum * cf(matte[i + 3u64])
+        let a = cf(src[i + 3u64]) * (1.0 - k + k * m)
+        out[i + 3u64] = to_byte(a)
+        i += 4u64
+    }
+    out
+}
+
+/// Multiplies a buffer's alpha by a matte's alpha (alpha matte), truncated with `strength`.
+pub fn alpha_matte(src: Vec<u8>, matte: Vec<u8>, w: u64, h: u64, strength: f32) -> Vec<u8> {
+    let out = src.clone()
+    let n = src.len()
+    let k = pclamp(strength)
+    if matte.len() != n { return out }
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let m = cf(matte[i + 3u64])
+        let a = cf(src[i + 3u64]) * (1.0 - k + k * m)
+        out[i + 3u64] = to_byte(a)
+        i += 4u64
+    }
+    out
+}

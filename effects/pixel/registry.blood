@@ -1,0 +1,27 @@
+/// The pixel effect registry: every named effect shipped by `effects.pixel`, plus a
+/// name → PixelOp resolver mirroring the core `blood_motion.registry.post_by_name` table.
+namespace effects.pixel.registry
+
+pub fn names() -> Vec<str> { [
+    "motionBlur", "zoomBlur", "radialBlur", "boxBlur", "gaussianBlur", "frostedGlass", "noiseDissolve", "particleDissolve", "displace", "ripple", "wave", "pixelate", "posterize", "threshold", "duotone", "tritone", "levels", "curves", "hueShift", "saturation", "brightness", "contrast", "colorMatrix", "innerShadow", "bevel", "emboss", "exposureFlash", "scanlines", "glitch", "vhsWobble", "halftone", "halftoneLine", "halftoneCMYK", "dotMatrix", "filmGrain", "softVignette", "chromaRadial", "chromaDirectional", "bloom", "lightLeak", "sharpen", "edgeDetect", "softShadow", "lumaMatte", "alphaMatte"
+] }
+
+fn includes(list: Vec<str>, name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in list.view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}
+
+pub fn has(name: str) -> bool { includes(names(), name) }
+
+pub fn op_by_name(name: str, param: f32) -> Option<blood_motion.fx.PixelOp> {
+    match blood_motion.registry.post_by_name(name, param) {
+        .Some(post) => match post {
+            .Pixel(op) => .Some(op)
+            _ => .None
+        }
+        .None => .None
+    }
+}

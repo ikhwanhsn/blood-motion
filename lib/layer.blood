@@ -65,6 +65,7 @@ pub enum Fx {
     Shadow(Shadow)
     Glow(Glow)
     Blur(f32)
+    Pixel(blood_motion.fx.PixelOp)
 }
 
 pub fn shadow(dx: f32, dy: f32, blur: f32, opacity: f32) -> Fx {
@@ -76,6 +77,9 @@ pub fn glow(radius: f32, intensity: f32) -> Fx {
 }
 
 pub fn blur_fx(radius: f32) -> Fx { Fx.Blur(radius) }
+
+/// Wraps any pixel op as a per-layer effect (the layer's raster pass is processed before compositing).
+pub fn pixel_fx(op: blood_motion.fx.PixelOp) -> Fx { Fx.Pixel(op.clone()) }
 
 pub struct Mask {
     pub shape: blood_motion.shapes.Shape
