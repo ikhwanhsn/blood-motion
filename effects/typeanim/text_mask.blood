@@ -1,0 +1,45 @@
+/// `text_mask`: text-as-mask look — the glyphs hold a colour field (two-tone gradient) with a
+/// second, brighter field sweeping across inside the letterforms. Masks are in frame
+/// coordinates, so pass absolute `(cx, cy)`.
+namespace effects.typeanim.text_mask
+
+pub fn text_mask(content: str, px: f32, font: str, a: blood_motion.color.Rgba, b: blood_motion.color.Rgba, field: blood_motion.color.Rgba, cx: f32, cy: f32, at: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let tw = effects.typeanim.common.text_width(blood_motion.layer.FontBook.new(), font.clone(), content.clone(), px, 0.0)
+    let base = blood_motion.layer.text(content.clone(), px, font.clone())
+    base.move_to(cx, cy)
+    base.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(a, b).angle(15.0)))
+    base.start_at(at)
+    out.push(base)
+    let bw = px * 2.4
+    let bh = px * 2.6
+    let skew = px * 0.5
+    let coords: Vec<f32> = Vec.with_capacity<f32>(8)
+    coords.push(-bw * 0.5 + skew); coords.push(-bh * 0.5)
+    coords.push(bw * 0.5 + skew); coords.push(-bh * 0.5)
+    coords.push(bw * 0.5 - skew); coords.push(bh * 0.5)
+    coords.push(-bw * 0.5 - skew); coords.push(bh * 0.5)
+    let fixed = cx - tw * 0.5 - bw
+    let surface = blood_motion.layer.text(content, px, font)
+    surface.move_to(cx, cy)
+    surface.fill(field)
+    surface.set_blend(.Screen)
+    surface.start_at(at)
+    surface.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.3, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    let m = blood_motion.layer.mask(blood_motion.shapes.polygon(coords))
+    m.x = fixed
+    m.y = cy
+    let p = std.num.max(0.2, period)
+    m.anims = [blood_motion.layer.anim(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, fixed),
+        blood_motion.track.ke(p * 0.5, cx, blood_motion.ease.IN_OUT_SINE),
+        blood_motion.track.ke(p, cx + tw * 0.5 + bw, blood_motion.ease.IN_OUT_SINE),
+        blood_motion.track.k(p * 2.0, cx),
+    ]))]
+    surface.set_mask(m)
+    out.push(surface)
+    out
+}

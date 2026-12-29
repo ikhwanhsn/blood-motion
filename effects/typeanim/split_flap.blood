@@ -1,0 +1,89 @@
+/// `split_flap`: split-flap / departure-board letter flip. Each character cell is a tiled
+/// board cell whose glyph cycles through deterministic scrambled letters on Hold keys before
+/// snapping to the real character, with a slight flip squash on each cell.
+namespace effects.typeanim.split_flap
+
+const CHARSET: str = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
+
+fn cs_len() -> u64 {
+    let n: u64 = 0u64
+    for _c in CHARSET.chars() { n += 1u64 }
+    n
+}
+
+pub fn split_flap(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, cell_w: f32, cell_h: f32, tile: blood_motion.color.Rgba, ink: blood_motion.color.Rgba, at: f32, steps: u64, step: f32) -> Vec<blood_motion.layer.Layer> {
+    let _ = fonts
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(content.len() * (steps + 2u64))
+    let n = content.len()
+    if n == 0u64 { return out }
+    let total = cell_w * n.to_f32()
+    let cs = cs_len()
+    let st = std.num.max(1u64, steps)
+    let dt = std.num.max(0.05, step)
+    let i: u64 = 0u64
+    while i < n {
+        let ch = effects.typeanim.common.pick(content, i)
+        let cx = -total * 0.5 + cell_w * i.to_f32() + cell_w * 0.5
+        let local_at = at + i.to_f32() * 0.035
+        if ch != " " {
+            let t = blood_motion.layer.round_rect(cell_w - 6.0, cell_h - 6.0, cell_w * 0.12)
+            t.move_to(cx, 0.0)
+            t.fill(tile)
+            t.stroke(blood_motion.color.mix(tile, blood_motion.color.BLACK, 0.35), 2.0)
+            t.start_at(local_at)
+            t.animate(.Scale, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.7, blood_motion.ease.OUT_BACK),
+                blood_motion.track.k(0.35, 1.0),
+            ]))
+            t.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.12, 1.0)]))
+            out.push(t)
+            let hinge = blood_motion.layer.rect(cell_w - 8.0, 2.0)
+            hinge.move_to(cx, 0.0)
+            hinge.fill(blood_motion.color.mix(tile, blood_motion.color.BLACK, 0.45))
+            hinge.start_at(local_at)
+            hinge.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.2, 0.8)]))
+            out.push(hinge)
+            let k: u64 = 0u64
+            while k <= st {
+                let glyph = if k >= st {
+                    ch.clone()
+                } else {
+                    let r = effects.typeanim.common.hash01((i + 1u64) * 3571u64 + k * 1013u64 + 17u64)
+                    effects.typeanim.common.pick(CHARSET, (r * cs.to_f32()).to_u64() % cs)
+                }
+                let l = blood_motion.layer.text(glyph, px, font.clone())
+                l.move_to(cx, 0.0)
+                l.fill(ink)
+                l.start_at(local_at)
+                if k >= st {
+                    l.animate(.Opacity, blood_motion.track.Track.of([
+                        blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                        blood_motion.track.k(st.to_f32() * dt, 1.0),
+                    ]))
+                    l.animate(.Scale, blood_motion.track.Track.of([
+                        blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD),
+                        blood_motion.track.k(st.to_f32() * dt, 1.0),
+                        blood_motion.track.ke(st.to_f32() * dt, 0.9, blood_motion.ease.OUT_BACK),
+                        blood_motion.track.k(st.to_f32() * dt + 0.22, 1.0),
+                    ]))
+                } else if k == 0u64 {
+                    l.animate(.Opacity, blood_motion.track.Track.of([
+                        blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD),
+                        blood_motion.track.k(dt, 0.0),
+                    ]))
+                } else {
+                    l.animate(.Opacity, blood_motion.track.Track.of([
+                        blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                        blood_motion.track.k(k.to_f32() * dt, 1.0),
+                        blood_motion.track.ke(k.to_f32() * dt, 1.0, blood_motion.ease.HOLD),
+                        blood_motion.track.k((k + 1u64).to_f32() * dt, 0.0),
+                    ]))
+                }
+                out.push(l)
+                k += 1u64
+            }
+        }
+        i += 1u64
+    }
+    out
+}

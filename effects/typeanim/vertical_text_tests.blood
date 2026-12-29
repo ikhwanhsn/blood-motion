@@ -1,0 +1,10 @@
+namespace effects.typeanim.vertical_text_tests
+
+test "vertical text stacks glyphs downward" {
+    let fb = blood_motion.layer.FontBook.new()
+    let layers = effects.typeanim.vertical_text.vertical_text(fb, "VERT", 48.0, "bold", blood_motion.color.WHITE, 10.0, 0.05)
+    assert layers.len() == 4u64
+    assert layers[1u64].y > layers[0u64].y
+    assert std.f32.abs(layers[0u64].y + layers[3u64].y) < 0.01
+    assert layers[2u64].from > layers[0u64].from
+}

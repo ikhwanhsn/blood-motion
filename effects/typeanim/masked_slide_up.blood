@@ -1,0 +1,41 @@
+/// `masked_slide_up`: masked slide-up word reveal — each word rises through a clipping window
+/// at its final position. Masks are in frame coordinates, so pass absolute `(cx, cy)`.
+namespace effects.typeanim.masked_slide_up
+
+pub fn masked_slide_up(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, cx: f32, cy: f32, at: f32, stagger: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let words = effects.typeanim.common.split_words(content)
+    let nw = words.len()
+    if nw == 0u64 { return out }
+    let gap = px * 0.26
+    let total: f32 = 0.0
+    let i0: u64 = 0u64
+    while i0 < nw {
+        total += effects.typeanim.common.text_width(fonts.clone(), font.clone(), words[i0].clone(), px, 0.0)
+        if i0 + 1u64 < nw { total += gap }
+        i0 += 1u64
+    }
+    let cursor: f32 = 0.0
+    let i: u64 = 0u64
+    while i < nw {
+        let w = words[i].clone()
+        let ww = effects.typeanim.common.text_width(fonts.clone(), font.clone(), w.clone(), px, 0.0)
+        let wx = cx - total * 0.5 + cursor + ww * 0.5
+        let l = blood_motion.layer.text(w.clone(), px, font.clone())
+        l.move_to(wx, cy)
+        l.fill(fill)
+        l.start_at(at + i.to_f32() * stagger)
+        l.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, cy + px * 1.45, blood_motion.ease.OUT_EXPO),
+            blood_motion.track.k(dur, cy),
+        ]))
+        let m = blood_motion.layer.mask(blood_motion.shapes.rect(ww + px * 0.24, px * 1.42, 0.0))
+        m.x = wx
+        m.y = cy
+        l.set_mask(m)
+        out.push(l)
+        cursor += ww + gap
+        i += 1u64
+    }
+    out
+}

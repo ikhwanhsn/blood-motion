@@ -1,0 +1,73 @@
+/// Shared helpers for the typeanim package: deterministic hashing, string selection,
+/// and font-aware text measurement with a deterministic fallback when no font is loaded.
+namespace effects.typeanim.common
+
+pub fn clamp01(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+pub fn hash01(n: u64) -> f32 {
+    let x = (n % 9973u64) * 7919u64 + 104729u64
+    let y = (x * 37u64 + (x >> 7u64) * 13u64) % 100000u64
+    y.to_f32() / 100000.0
+}
+
+/// Picks the `idx`-th character of `s` (or "" when out of range).
+pub fn pick(s: str, idx: u64) -> str {
+    let out = ""
+    let n = s.len()
+    if idx < n { out = s[idx..idx + 1u64].clone() }
+    out
+}
+
+pub fn char_count(s: str) -> u64 {
+    let n: u64 = 0u64
+    for _ch in s.chars() { n += 1u64 }
+    n
+}
+
+fn fallback_width(content: str, px: f32, tracking: f32) -> f32 {
+    let n = char_count(content).to_f32()
+    if n <= 0.0 { 0.0 } else { n * (px * 0.56 + tracking) - tracking }
+}
+
+/// Measures a single line in px using the FontBook face when available, else a fixed
+/// deterministic estimate (so builders and tests work without font files).
+pub fn text_width(fonts: blood_motion.layer.FontBook, font: str, content: str, px: f32, tracking: f32) -> f32 {
+    let out = fallback_width(content, px, tracking)
+    let done = false
+    for e in fonts.entries.view_of() {
+        if !done && e.name == font {
+            let lay = blood_motion.text.layout_line(e.bytes.view_of(), content, px, tracking) ?? blood_motion.text.Layout { glyphs: [], width: out, height: px, px }
+            out = lay.width
+            done = true
+        }
+    }
+    out
+}
+
+/// Splits on single spaces (empty tokens dropped).
+pub fn split_words(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(8)
+    let cur = ""
+    let i: u64 = 0u64
+    let n = s.len()
+    while i < n {
+        let c = pick(s, i)
+        if c == " " {
+            if cur.len() > 0u64 { out.push(cur.clone()); cur = "" }
+        } else {
+            cur.push(c.clone())
+        }
+        i += 1u64
+    }
+    if cur.len() > 0u64 { out.push(cur.clone()) }
+    out
+}
+
+/// A fade-in / pop-in entrance on the layer's local time, starting at `local_at`.
+pub fn enter_pop_at(mut l: blood_motion.layer.Layer, local_at: f32, from_scale: f32, sp: blood_motion.ease.Spring) {
+    l.animate(.Scale, blood_motion.track.spring_track(local_at, from_scale, 1.0, sp))
+    l.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(local_at, 0.0),
+        blood_motion.track.k(local_at + 0.08, 1.0),
+    ]))
+}

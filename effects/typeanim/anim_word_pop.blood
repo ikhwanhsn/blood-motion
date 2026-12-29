@@ -1,0 +1,17 @@
+/// `anim_word_pop`: per-word scale spring for word-by-word scale springs.
+namespace effects.typeanim.anim_word_pop
+
+pub fn anim_word_pop(stagger: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Word,
+        stagger,
+        x: .None,
+        y: .None,
+        scale: .Some(blood_motion.track.spring_track(0.0, from_scale, 1.0, sp)),
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.06, 1.0),
+        ])),
+    }
+}

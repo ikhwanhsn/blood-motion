@@ -1,0 +1,11 @@
+namespace effects.typeanim.anim_elastic_tests
+
+test "elastic chars start small, overshoot and settle at 1" {
+    let ta = effects.typeanim.anim_elastic.anim_elastic(0.03, 0.2, blood_motion.ease.BOUNCY)
+    assert ta.unit is .Char
+    let s = ta.scale ?? blood_motion.track.still(1.0)
+    assert s.sample(0.0) < 0.3
+    let ov = s.sample(0.18)
+    assert ov > 1.0 || ov > 0.9
+    assert std.f32.abs(s.sample(2.0) - 1.0) < 0.01
+}

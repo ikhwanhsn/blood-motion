@@ -1,0 +1,12 @@
+namespace effects.typeanim.anim_drop_in_tests
+
+test "drop-in chars start above, rotated and hidden, then land" {
+    let ta = effects.typeanim.anim_drop_in.anim_drop_in(0.03, 60.0, 0.8)
+    let y = ta.y ?? blood_motion.track.still(0.0)
+    let r = ta.rotate ?? blood_motion.track.still(0.0)
+    let o = ta.opacity ?? blood_motion.track.still(1.0)
+    assert y.sample(0.0) < -55.0
+    assert r.sample(0.0) < -15.0
+    assert o.sample(0.0) < 0.01
+    assert std.f32.abs(y.sample(0.8)) < 0.01
+}

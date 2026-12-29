@@ -1,0 +1,87 @@
+/// `tracking_in` and `tracking_out`: letter-spacing animation built from per-glyph layers.
+/// `tracking_in` starts wide and tightens to natural spacing; `tracking_out` starts tight and
+/// lets the letters spread out to natural spacing.
+namespace effects.typeanim.tracking
+
+fn char_layers(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, spread: f32, stagger: f32, sign: f32, enter_spread: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(content.len())
+    let n = effects.typeanim.common.char_count(content)
+    if n == 0u64 { return out }
+    let total = effects.typeanim.common.text_width(fonts.clone(), font.clone(), content, px, 0.0)
+    let center = (n - 1u64).to_f32() * 0.5
+    let cum: f32 = 0.0
+    let i: u64 = 0u64
+    while i < n {
+        let cs = effects.typeanim.common.pick(content, i)
+        let adv = effects.typeanim.common.text_width(fonts.clone(), font.clone(), cs.clone(), px, 0.0)
+        let rest_x = cum + adv * 0.5 - total * 0.5
+        if cs != " " {
+            let l = blood_motion.layer.text(cs, px, font.clone())
+            l.move_to(rest_x, 0.0)
+            l.fill(fill)
+            l.start_at(i.to_f32() * stagger)
+            let off = (i.to_f32() - center) * spread
+            if enter_spread {
+                l.animate(.X, blood_motion.track.Track.of([
+                    blood_motion.track.ke(0.0, rest_x + off * sign, blood_motion.ease.OUT_EXPO),
+                    blood_motion.track.k(0.55, rest_x),
+                ]))
+            } else {
+                l.animate(.X, blood_motion.track.Track.of([
+                    blood_motion.track.k(0.0, rest_x - off * sign),
+                    blood_motion.track.ke(0.55, rest_x + off * sign, blood_motion.ease.OUT_EXPO),
+                    blood_motion.track.k(0.01, rest_x - off * sign),
+                ]))
+            }
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.ke(0.2, 1.0, blood_motion.ease.OUT_CUBIC),
+            ]))
+            out.push(l)
+        }
+        cum += adv
+        i += 1u64
+    }
+    out
+}
+
+/// Wide-to-normal letter spacing: each glyph slides inward to its natural position.
+pub fn tracking_in(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, spread: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    char_layers(fonts, content, px, font, fill, spread, stagger, 1.0, true)
+}
+
+/// Normal-to-wide letter spacing: each glyph drifts outward from tight spacing.
+pub fn tracking_out(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, spread: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(content.len())
+    let n = effects.typeanim.common.char_count(content)
+    if n == 0u64 { return out }
+    let total = effects.typeanim.common.text_width(fonts.clone(), font.clone(), content, px, 0.0)
+    let center = (n - 1u64).to_f32() * 0.5
+    let cum: f32 = 0.0
+    let i: u64 = 0u64
+    while i < n {
+        let cs = effects.typeanim.common.pick(content, i)
+        let adv = effects.typeanim.common.text_width(fonts.clone(), font.clone(), cs.clone(), px, 0.0)
+        let rest_x = cum + adv * 0.5 - total * 0.5
+        if cs != " " {
+            let l = blood_motion.layer.text(cs, px, font.clone())
+            l.move_to(rest_x, 0.0)
+            l.fill(fill)
+            l.start_at(i.to_f32() * stagger)
+            let off = (i.to_f32() - center) * spread
+            l.animate(.X, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, rest_x - off * 0.35, blood_motion.ease.OUT_CUBIC),
+                blood_motion.track.ke(0.5, rest_x + off, blood_motion.ease.OUT_EXPO),
+                blood_motion.track.k(1.2, rest_x + off),
+            ]))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.ke(0.2, 1.0, blood_motion.ease.OUT_CUBIC),
+            ]))
+            out.push(l)
+        }
+        cum += adv
+        i += 1u64
+    }
+    out
+}

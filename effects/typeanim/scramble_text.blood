@@ -1,0 +1,65 @@
+/// `scramble_text`: decode / scramble glyph reveal — each time slot shows a deterministic
+/// pseudo-random glyph until that character's slot resolves to the real character. Pure:
+/// driven by a seeded integer hash and Hold keys, no clock or RNG state.
+namespace effects.typeanim.scramble_text
+
+const CHARSET: str = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@$"
+
+fn charset_len() -> u64 {
+    let n: u64 = 0u64
+    for _c in CHARSET.chars() { n += 1u64 }
+    n
+}
+
+pub fn scramble_text(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, at: f32, dur: f32, steps: u64, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let _ = fonts
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(steps + 2u64)
+    let n = std.num.max(1u64, content.len())
+    let st = std.num.max(1u64, steps)
+    let cs = charset_len()
+    let dt = dur / st.to_f32()
+    let k: u64 = 0u64
+    while k <= st {
+        let s = ""
+        let i: u64 = 0u64
+        while i < n {
+            let c = effects.typeanim.common.pick(content, i)
+            if c == " " {
+                s.push(c)
+            } else {
+                let resolve_at = (i * st) / n
+                if k >= resolve_at {
+                    s.push(c)
+                } else {
+                    let r = effects.typeanim.common.hash01(seed + i * 131u64 + k * 977u64)
+                    s.push(effects.typeanim.common.pick(CHARSET, (r * cs.to_f32()).to_u64() % cs))
+                }
+            }
+            i += 1u64
+        }
+        let l = blood_motion.layer.text(s, px, font.clone())
+        l.fill(fill)
+        l.start_at(at)
+        if k >= st {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(dur, 1.0),
+            ]))
+        } else if k == 0u64 {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(dt, 0.0),
+            ]))
+        } else {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(k.to_f32() * dt, 1.0),
+                blood_motion.track.ke(k.to_f32() * dt, 1.0, blood_motion.ease.HOLD),
+                blood_motion.track.k((k + 1u64).to_f32() * dt, 0.0),
+            ]))
+        }
+        out.push(l)
+        k += 1u64
+    }
+    out
+}

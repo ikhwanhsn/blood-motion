@@ -1,0 +1,30 @@
+/// `outline_text`: stroke-only text that fades in, then a solid fill layer fades into the same
+/// glyphs to complete the lockup.
+namespace effects.typeanim.outline_text
+
+pub fn outline_text(content: str, px: f32, font: str, line: blood_motion.color.Rgba, width: f32, fill: blood_motion.color.Rgba, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let stroke = blood_motion.layer.text(content.clone(), px, font.clone())
+    stroke.fill_paint(blood_motion.color.Paint.None)
+    stroke.stroke(line, width)
+    stroke.start_at(at)
+    stroke.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.4, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    stroke.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, 1.08, blood_motion.ease.OUT_EXPO),
+        blood_motion.track.k(0.5, 1.0),
+    ]))
+    out.push(stroke)
+    let solid = blood_motion.layer.text(content, px, font)
+    solid.fill(fill)
+    solid.start_at(at)
+    solid.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.45, 0.0),
+        blood_motion.track.ke(0.75, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    out.push(solid)
+    out
+}

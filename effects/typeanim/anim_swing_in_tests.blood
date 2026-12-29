@@ -1,0 +1,9 @@
+namespace effects.typeanim.anim_swing_in_tests
+
+test "swing-in chars rotate into place" {
+    let ta = effects.typeanim.anim_swing_in.anim_swing_in(0.025, -70.0, 0.6)
+    let r = ta.rotate ?? blood_motion.track.still(0.0)
+    assert r.sample(0.0) < -65.0
+    assert std.f32.abs(r.sample(0.6)) < 0.01
+    assert r.sample(0.25) > r.sample(0.0)
+}

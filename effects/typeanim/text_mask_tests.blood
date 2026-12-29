@@ -1,0 +1,11 @@
+namespace effects.typeanim.text_mask_tests
+
+test "text mask uses a gradient glyph layer and a screened sweeping field" {
+    let lay = effects.typeanim.text_mask.text_mask("MASK", 96.0, "black", blood_motion.color.hex("#4f46e5"), blood_motion.color.hex("#ec4899"), blood_motion.color.WHITE, 640.0, 360.0, 0.0, 2.0)
+    assert lay.len() == 2u64
+    assert lay[0u64].fill is .Gradient
+    let m = lay[1u64].mask ?? blood_motion.layer.mask(blood_motion.shapes.rect(1.0, 1.0, 0.0))
+    let xt = m.anims[0u64].track
+    assert xt.sample(1.0) > xt.sample(0.0)
+    assert xt.sample(2.0) > xt.sample(1.0)
+}

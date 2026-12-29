@@ -1,0 +1,21 @@
+namespace effects.typeanim.tracking_tests
+
+test "tracking-in glyphs start wide and converge to natural spacing" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.tracking.tracking_in(fb, "TRACK", 40.0, "bold", blood_motion.color.WHITE, 30.0, 0.02)
+    assert lay.len() == 5u64
+    let first = lay[0u64]
+    let last = lay[4u64]
+    assert last.x > first.x
+    let xt = first.anims[0u64].track
+    assert xt.sample(0.0) < xt.sample(0.6)
+    assert std.f32.abs(xt.sample(0.6) - first.x) < 0.01
+}
+
+test "tracking-out glyphs spread outward from tight spacing" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.tracking.tracking_out(fb, "SPREAD", 40.0, "bold", blood_motion.color.WHITE, 20.0, 0.02)
+    let first = lay[0u64]
+    let xt = first.anims[0u64].track
+    assert xt.sample(1.2) < xt.sample(0.0)
+}
