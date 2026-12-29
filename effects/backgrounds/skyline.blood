@@ -1,0 +1,80 @@
+/// City skyline silhouette — three depth rows of buildings (far, mid, near) with lit window
+/// grids, a moon glow behind and slow parallax drift; a subset of windows flickers.
+namespace effects.backgrounds.skyline
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    out.push(effects.backgrounds.common.wash(p, 92.0))
+    let pal = p.palette
+    let seed = p.seed
+    let moon_x = p.w * 0.76
+    let moon_y = p.h * 0.26
+    let moon_r = std.num.min(p.w, p.h) * 0.085
+    effects.backgrounds.common.push_blob(mut out, moon_x, moon_y, moon_r * 3.6, pal.b, 0.40 * p.intensity, 8u64)
+    let moon = blood_motion.layer.circle(moon_r)
+    moon.move_to(moon_x, moon_y)
+    moon.fill(pal.ink.with_alpha(0.9))
+    if p.speed > 0.001 {
+        moon.animate(.Y, effects.backgrounds.common.osc(moon_y, 8.0, effects.backgrounds.common.period_of(p, 10.0), 0.0, 3u64))
+    }
+    out.push(moon)
+    let n_layers = effects.backgrounds.common.count_of(p, 3.0, 1u64, 4u64)
+    for row in 0..n_layers {
+        let f = row.to_f32() / std.num.max(1.0, n_layers.to_f32() - 1.0)
+        let base_y = p.h * (0.78 + 0.22 * f)
+        let max_h = p.h * (0.20 + 0.34 * f)
+        let col = if row == 0u64 { blood_motion.color.mix(pal.bg2, pal.d, 0.75) } else if row + 1u64 == n_layers { pal.ink } else { pal.d }
+        let buildings: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(24)
+        let x: f32 = -40.0
+        let mut_i: u64 = 0u64
+        while x < p.w + 40.0 && mut_i < 40u64 {
+            let h1 = effects.backgrounds.common.hash01(seed + 3u64, row * 97u64 + mut_i * 7u64)
+            let h2 = effects.backgrounds.common.hash01(seed + 5u64, row * 97u64 + mut_i * 11u64)
+            let bw = std.num.max(18.0, p.w * (0.028 + 0.035 * h1) * (0.7 + 0.5 * f))
+            let bh = max_h * (0.35 + 0.65 * h2)
+            let b = blood_motion.layer.rect(bw, bh)
+            b.move_to(x + bw * 0.5, base_y - bh * 0.5)
+            b.fill(col.with_alpha(if row + 1u64 == n_layers { 0.96 } else { 0.82 }))
+            buildings.push(b)
+            // roof block / spire
+            if h1 > 0.45 {
+                let cap = blood_motion.layer.rect(bw * 0.42, bh * 0.08)
+                cap.move_to(x + bw * 0.5, base_y - bh - bh * 0.04)
+                cap.fill(col.with_alpha(0.9))
+                buildings.push(cap)
+            }
+            // windows on the nearer rows
+            if row > 0u64 {
+                let cols = (bw / 11.0).to_u64()
+                let rows = (bh / 15.0).to_u64()
+                for wj in 0..rows {
+                    for wi in 0..cols {
+                        let wl = effects.backgrounds.common.hash01(seed + 11u64, row * 131u64 + mut_i * 53u64 + wj * 7u64 + wi)
+                        if wl > 0.55 {
+                            let win = blood_motion.layer.rect(4.5, 6.0)
+                            win.move_to(x + 6.0 + wi.to_f32() * 11.0, base_y - bh + 8.0 + wj.to_f32() * 15.0)
+                            let wc = if wl > 0.86 { pal.b } else { pal.c }
+                            let wa = (0.35 + 0.5 * wl) * std.num.min(1.0, p.intensity)
+                            win.fill(wc.with_alpha(wa))
+                            if p.speed > 0.001 && wl > 0.80 {
+                                let per = effects.backgrounds.common.period_of(p, 1.6 + 2.0 * wl)
+                                win.animate(.Opacity, effects.backgrounds.common.osc(wa, wa * 0.6, per, wl * 6.0, 3u64))
+                            }
+                            buildings.push(win)
+                        }
+                    }
+                }
+            }
+            x += bw + std.num.max(0.0, (h1 - 0.5) * 10.0)
+            mut_i += 1u64
+        }
+        let g = blood_motion.layer.group(buildings)
+        g.move_to(0.0, 0.0)
+        if p.speed > 0.001 {
+            let per = effects.backgrounds.common.period_of(p, 14.0 - 4.0 * row.to_f32())
+            g.animate(.X, effects.backgrounds.common.osc(0.0, 8.0 + 16.0 * f, per, 0.7 * row.to_f32(), 3u64))
+        }
+        out.push(g)
+    }
+    out
+}

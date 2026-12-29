@@ -1,0 +1,49 @@
+/// Dot grid — a clean regular dot lattice whose dot size falls off radially from the centre,
+/// with periodic accent dots. The lattice drifts diagonally and wraps seamlessly (the pattern
+/// is periodic, so the loop point is invisible).
+namespace effects.backgrounds.dot_grid
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    out.push(effects.backgrounds.common.wash(p, 120.0))
+    let pal = p.palette
+    let spacing = std.num.max(10.0, 34.0 / std.f32.sqrt(std.num.max(0.08, p.density)))
+    let cols = (p.w / spacing).to_u64() + 2u64
+    let rows = (p.h / spacing).to_u64() + 2u64
+    let cx = p.w * 0.5
+    let cy = p.h * 0.5
+    let far = std.f32.sqrt(cx * cx + cy * cy)
+    let seed = p.seed
+    let dots: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(cols * rows)
+    for j in 0..rows {
+        for i in 0..cols {
+            let idx = j * cols + i
+            let x = i.to_f32() * spacing
+            let y = j.to_f32() * spacing
+            let dx = x - cx
+            let dy = y - cy
+            let d = std.f32.sqrt(dx * dx + dy * dy) / far
+            let accent = effects.backgrounds.common.hash01(seed + 3u64, idx) > 0.93
+            let r = if accent { 3.6 * std.num.max(0.4, p.intensity) } else { (2.6 - 1.3 * effects.backgrounds.common.clamp01(d)) * std.num.max(0.4, p.intensity) }
+            if r > 0.5 {
+                let dot = blood_motion.layer.circle(r)
+                dot.move_to(x, y)
+                if accent {
+                    dot.fill(pal.a.with_alpha(0.75))
+                } else {
+                    dot.fill(pal.ink.with_alpha(0.46 - 0.24 * effects.backgrounds.common.clamp01(d)))
+                }
+                dots.push(dot)
+            }
+        }
+    }
+    let g = blood_motion.layer.group(dots)
+    g.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 7.0)
+        g.animate(.X, effects.backgrounds.common.loop_ramp(0.0, -spacing, per, 24u64))
+        g.animate(.Y, effects.backgrounds.common.loop_ramp(0.0, -spacing, per * 1.6, 24u64))
+    }
+    out.push(g)
+    out
+}

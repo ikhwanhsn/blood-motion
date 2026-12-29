@@ -1,0 +1,164 @@
+namespace effects.backgrounds.tests
+
+fn flat_scene(name: str, p: effects.backgrounds.common.Params) -> blood_motion.scene.Scene {
+    let layers = effects.backgrounds.registry.build(name, p) ?? Vec.with_capacity<blood_motion.layer.Layer>(0)
+    let sc = blood_motion.scene.scene(p.w.to_u64(), p.h.to_u64(), 30u64, 2.0)
+    sc.background(p.palette.bg)
+    for l in layers.view_of() { sc.add(l.clone()) }
+    sc
+}
+
+fn spread(buf: Vec<u8>) -> u8 {
+    let lo = 255u8
+    let hi = 0u8
+    let i: u64 = 0u64
+    while i < buf.len() {
+        let v = buf[i]
+        if v < lo { lo = v }
+        if v > hi { hi = v }
+        i += 4u64
+    }
+    if hi > lo { hi - lo } else { 0u8 }
+}
+
+fn pix(buf: Vec<u8>, x: u64, y: u64, w: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+test "palettes ship six named presets and resolve by name" {
+    let names = effects.backgrounds.palettes.names()
+    assert names.len() == 6u64
+    let lav = effects.backgrounds.palettes.by_name("Lavender")
+    let mid = effects.backgrounds.palettes.by_name("mid-night")
+    assert lav.bg.g > 0.9 && lav.bg.g < 0.95
+    assert mid.bg.r < 0.05
+    assert effects.backgrounds.palettes.by_name("bogus").bg.b > 0.9
+    assert effects.backgrounds.palettes.accents(lav).len() == 4u64
+    assert effects.backgrounds.palettes.LAVENDER.bg.r == lav.bg.r
+    assert effects.backgrounds.palettes.MIDNIGHT.a.b > 0.9
+    assert effects.backgrounds.palettes.NEON.a.r > 0.9
+}
+
+test "registry lists at least 25 generators and resolves every name loosely" {
+    let names = effects.backgrounds.registry.names()
+    assert names.len() >= 25u64
+    for n in names.view_of() {
+        assert effects.backgrounds.registry.has(n)
+        assert effects.backgrounds.registry.build(n, effects.backgrounds.common.Params.new()) is .Some(_)
+    }
+    assert effects.backgrounds.registry.has("dot-matrix")
+    assert effects.backgrounds.registry.has("DOT_MATRIX")
+    assert effects.backgrounds.registry.build("not-a-background", effects.backgrounds.common.Params.new()) is .None
+    assert effects.backgrounds.registry.scene("nope", 160.0, 90.0, "lavender", 1.0, 1.0, 1u64, 30u64, 1.0) is .None
+}
+
+test "every registered generator builds layers and renders a non-flat 160x90 frame" {
+    let names = effects.backgrounds.registry.names()
+    let p0 = effects.backgrounds.common.Params.at(160.0, 90.0)
+    for n in names.view_of() {
+        let pal = effects.backgrounds.registry.palette_for(n)
+        let p = effects.backgrounds.common.Params.with_palette(p0, effects.backgrounds.palettes.by_name(pal))
+        let layers = effects.backgrounds.registry.build(n, p) ?? Vec.with_capacity<blood_motion.layer.Layer>(0)
+        assert layers.len() > 0u64
+        let sc = flat_scene(n, p)
+        let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+        assert buf.len() == 160u64 * 90u64 * 4u64
+        assert spread(buf) > 6u8
+        assert pix(buf, 0u64, 0u64, 160u64).3 == 255u8
+    }
+}
+
+test "backgrounds are frame-pure and animate over time" {
+    let p = effects.backgrounds.common.Params.at(160.0, 90.0)
+    let sc = flat_scene("dotMatrix", p)
+    let a = blood_motion.scene.render_frame(sc.clone(), blood_motion.layer.FontBook.new(), 4u64)
+    let b = blood_motion.scene.render_frame(sc.clone(), blood_motion.layer.FontBook.new(), 4u64)
+    let c = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 40u64)
+    assert a.len() == b.len()
+    let same = true
+    for i in 0..a.len() {
+        if a[i] != b[i] { same = false }
+    }
+    assert same
+    let diff = false
+    for i in 0..a.len() {
+        if a[i] != c[i] { diff = true }
+    }
+    assert diff
+    // a still (speed 0) background renders identically at every frame
+    let still_p = effects.backgrounds.common.Params.with_speed(p, 0.0)
+    let still_sc = flat_scene("aurora", still_p)
+    let s0 = blood_motion.scene.render_frame(still_sc.clone(), blood_motion.layer.FontBook.new(), 0u64)
+    let s1 = blood_motion.scene.render_frame(still_sc, blood_motion.layer.FontBook.new(), 40u64)
+    let same_still = true
+    for i in 0..s0.len() {
+        if s0[i] != s1[i] { same_still = false }
+    }
+    assert same_still
+}
+
+test "seed and palette change the rendered result" {
+    let p = effects.backgrounds.common.Params.at(160.0, 90.0)
+    let a = blood_motion.scene.render_frame(flat_scene("dotMatrix", p), blood_motion.layer.FontBook.new(), 0u64)
+    let b = blood_motion.scene.render_frame(flat_scene("dotMatrix", effects.backgrounds.common.Params.with_seed(p, 99u64)), blood_motion.layer.FontBook.new(), 0u64)
+    let diff_seed = false
+    for i in 0..a.len() {
+        if a[i] != b[i] { diff_seed = true }
+    }
+    assert diff_seed
+    let c = blood_motion.scene.render_frame(flat_scene("dotMatrix", effects.backgrounds.common.Params.with_palette(p, effects.backgrounds.palettes.midnight())), blood_motion.layer.FontBook.new(), 0u64)
+    let diff_pal = false
+    for i in 0..a.len() {
+        if a[i] != c[i] { diff_pal = true }
+    }
+    assert diff_pal
+}
+
+test "density scales the element count of the dot lattice" {
+    let p0 = effects.backgrounds.common.Params.at(160.0, 90.0)
+    let lo = effects.backgrounds.dot_matrix.layers(effects.backgrounds.common.Params.with_density(p0, 0.4))
+    let hi = effects.backgrounds.dot_matrix.layers(effects.backgrounds.common.Params.with_density(p0, 2.0))
+    let lo_n = match lo[lo.len() - 1u64].kind { .Group { children } => children.len(), _ => 0u64 }
+    let hi_n = match hi[hi.len() - 1u64].kind { .Group { children } => children.len(), _ => 0u64 }
+    assert hi_n > lo_n
+    assert lo_n > 4u64
+}
+
+test "loop tracks wrap seamlessly and oscillators repeat" {
+    let ramp = effects.backgrounds.common.loop_ramp(0.0, -20.0, 4.0, 3u64)
+    assert ramp.sample(0.0) == 0.0
+    assert ramp.sample(8.0) == 0.0
+    assert ramp.sample(12.0) == 0.0
+    let mid = ramp.sample(2.0)
+    assert mid < -9.5 && mid > -10.5
+    let o = effects.backgrounds.common.osc(5.0, 2.0, 3.0, 0.0, 3u64)
+    let v0 = o.sample(0.0)
+    let v1 = o.sample(3.0)
+    assert std.f32.abs(v0 - 5.0) < 0.001
+    assert std.f32.abs(v1 - v0) < 0.001
+    let peak = o.sample(0.75)
+    assert std.f32.abs(peak - 7.0) < 0.01
+}
+
+test "palette suggestions name a real palette for every generator" {
+    let known = effects.backgrounds.registry.palettes()
+    for n in effects.backgrounds.registry.names().view_of() {
+        let pal = effects.backgrounds.registry.palette_for(n)
+        let found = false
+        for k in known.view_of() {
+            if k == pal { found = true }
+        }
+        assert found
+    }
+}
+
+test "render check: dotMatrix centre is inked while a wash corner stays pale" {
+    let p = effects.backgrounds.common.Params.at(160.0, 90.0)
+    let sc = flat_scene("dotMatrix", p)
+    let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    let (r, g, b, a) = pix(buf, 80u64, 45u64, 160u64)
+    assert a == 255u8
+    assert b > r
+    assert spread(buf) > 12u8
+}

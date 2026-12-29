@@ -1,0 +1,42 @@
+/// Soft bokeh — out-of-focus discs of varied radius, brightness and colour floating on slow
+/// independent orbits; a third of them are hollow rings with a bright rim.
+namespace effects.backgrounds.bokeh
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    out.push(effects.backgrounds.common.wash(p, 130.0))
+    let pal = p.palette
+    let seed = p.seed
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.2, p.h * 0.3, std.num.min(p.w, p.h) * 0.55, pal.a, 0.28, 7u64)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.8, p.h * 0.7, std.num.min(p.w, p.h) * 0.5, pal.b, 0.24, 7u64)
+    let cols = [pal.a, pal.b, pal.c, pal.ink]
+    let n = effects.backgrounds.common.count_of(p, 24.0, 6u64, 48u64)
+    let maxr = std.num.min(p.w, p.h)
+    for i in 0..n {
+        let h1 = effects.backgrounds.common.hash01(seed + 3u64, i * 7u64)
+        let h2 = effects.backgrounds.common.hash01(seed + 5u64, i * 11u64)
+        let h3 = effects.backgrounds.common.hash01(seed + 7u64, i * 13u64)
+        let h4 = effects.backgrounds.common.hash01(seed + 9u64, i * 17u64)
+        let r = maxr * (0.025 + 0.12 * h3)
+        let c = cols[i % 4u64]
+        let ring = h4 > 0.66
+        let disc = blood_motion.layer.circle(r)
+        if ring {
+            disc.stroke(c.with_alpha((0.15 + 0.35 * h4) * p.intensity), std.num.max(1.5, r * 0.08))
+            disc.fill(c.with_alpha(0.04 * p.intensity))
+        } else {
+            disc.fill(c.with_alpha((0.07 + 0.24 * h4) * p.intensity))
+        }
+        let x = p.w * (0.06 + 0.88 * h1)
+        let y = p.h * (0.06 + 0.88 * h2)
+        disc.move_to(x, y)
+        if p.speed > 0.001 {
+            let per = effects.backgrounds.common.period_of(p, 6.0 + 5.0 * h3)
+            let ph = 6.2831853 * h1
+            disc.animate(.X, effects.backgrounds.common.osc(x, 24.0 + 46.0 * h2, per, ph, 3u64))
+            disc.animate(.Y, effects.backgrounds.common.osc(y, 18.0 + 34.0 * h4, per * 1.25, ph + 1.7, 3u64))
+        }
+        out.push(disc)
+    }
+    out
+}

@@ -1,0 +1,47 @@
+/// Checkerboard — two-tone square tiles that scroll continuously and wrap seamlessly (the
+/// pattern repeats every two tiles), with a soft accent glow floating over the board.
+namespace effects.backgrounds.checkerboard
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    out.push(effects.backgrounds.common.flat(p, p.palette.bg, 1.0))
+    let pal = p.palette
+    let cell = std.num.max(8.0, 42.0 / std.f32.sqrt(std.num.max(0.08, p.density)))
+    let cols = (p.w / cell).to_u64() + 4u64
+    let rows = (p.h / cell).to_u64() + 2u64
+    let a = pal.d.with_alpha(std.num.min(0.95, 0.72 * p.intensity))
+    let b = pal.bg2.with_alpha(std.num.min(0.95, 0.85 * p.intensity))
+    let tiles: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>((cols * rows) / 2u64 + 8u64)
+    // Two tile colours in a checker read as ONE replicated pattern every 2 cells; build an
+    // underlay for the "off" parity so the seamless scroll can move the "on" parity freely.
+    let under = blood_motion.layer.rect(p.w + cell * 4.0, p.h + cell * 2.0)
+    under.move_to(p.w * 0.5, p.h * 0.5)
+    under.fill(b)
+    out.push(under)
+    for j in 0..rows {
+        for i in 0..cols {
+            if (i + j) % 2u64 == 0u64 {
+                let t = blood_motion.layer.rect(cell + 0.6, cell + 0.6)
+                t.move_to(i.to_f32() * cell, j.to_f32() * cell)
+                t.fill(a)
+                tiles.push(t)
+            }
+        }
+    }
+    let g = blood_motion.layer.group(tiles)
+    g.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 5.0)
+        g.animate(.X, effects.backgrounds.common.loop_ramp(0.0, -cell * 2.0, per, 24u64))
+        g.animate(.Y, effects.backgrounds.common.loop_ramp(0.0, -cell * 2.0, per * 1.4, 24u64))
+    }
+    out.push(g)
+    let glow = effects.backgrounds.common.blob_group(p.w * 0.3, p.h * 0.35, std.num.min(p.w, p.h) * 0.55, pal.c, 0.30, 8u64)
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 9.0)
+        glow.animate(.X, effects.backgrounds.common.osc(p.w * 0.3, p.w * 0.25, per, 0.0, 3u64))
+        glow.animate(.Y, effects.backgrounds.common.osc(p.h * 0.35, p.h * 0.22, per * 1.2, 1.0, 3u64))
+    }
+    out.push(glow)
+    out
+}

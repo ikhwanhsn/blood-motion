@@ -1,0 +1,36 @@
+/// Diagonal stripes — a rotated stripe pattern in two accent tones that scrolls across the
+/// grain direction and wraps seamlessly (one two-stripe period per loop).
+namespace effects.backgrounds.diagonal_stripes
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    out.push(effects.backgrounds.common.wash(p, 135.0))
+    let pal = p.palette
+    let sw = std.num.max(6.0, 30.0 / std.num.max(0.08, p.density))
+    let gap = sw * 0.9
+    let period = sw + gap
+    let cx = p.w * 0.5
+    let cy = p.h * 0.5
+    let l = std.f32.sqrt(p.w * p.w + p.h * p.h) + period * 4.0
+    let n = (l / period).to_u64() + 2u64
+    let stripes: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    for i in 0..n {
+        let y = -l * 0.5 + i.to_f32() * period
+        let s = blood_motion.layer.rect(l * 1.1, sw)
+        s.move_to(0.0, y)
+        let col = if i % 2u64 == 0u64 { pal.a } else { pal.c }
+        s.fill(col.with_alpha(std.num.min(0.7, 0.42 * p.intensity)))
+        stripes.push(s)
+    }
+    let inner = blood_motion.layer.group(stripes)
+    inner.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        inner.animate(.Y, effects.backgrounds.common.loop_ramp(0.0, -period, effects.backgrounds.common.period_of(p, 6.0), 24u64))
+    }
+    let outer = blood_motion.layer.group([inner])
+    outer.move_to(cx, cy)
+    outer.rotate_to(32.0)
+    out.push(outer)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.75, p.h * 0.2, std.num.min(p.w, p.h) * 0.45, pal.b, 0.22, 6u64)
+    out
+}

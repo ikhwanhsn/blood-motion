@@ -1,0 +1,99 @@
+/// The background library's name registry: every generator resolves by name (case- and
+/// separator-insensitive) through `build`, and `scene` wraps one in a ready `Scene`.
+namespace effects.backgrounds.registry
+
+/// Every background name the library ships.
+pub fn names() -> Vec<str> {
+    [
+        "dotMatrix", "dotGrid", "blueprintGrid", "grain", "topo", "meshGradient",
+        "aurora", "conicRays", "gradientWaves", "bokeh", "starfield", "lightLeaks",
+        "halftone", "hexGrid", "checkerboard", "diagonalStripes", "mountains", "skyline",
+        "glassPanel", "paper", "scanlines", "sunburst", "spiral", "confetti",
+        "particleDust", "silk", "auroraGlass", "vignette"
+    ]
+}
+
+/// Palette names the library ships (re-exported for by-name callers).
+pub fn palettes() -> Vec<str> { effects.backgrounds.palettes.names() }
+
+/// True when `name` resolves to a background generator.
+pub fn has(name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in names().view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}
+
+/// Primary palette recommended for each generator, used by the gallery.
+fn suggested_palette(n: str) -> str {
+    match n {
+        "dotmatrix" | "dotgrid" | "blueprintgrid" | "halftone" | "hexgrid" | "checkerboard" | "paper" => "lavender"
+        "grain" | "topo" | "meshgradient" | "gradientwaves" | "silk" => "pastel"
+        "aurora" | "starfield" | "auroraglass" | "particledust" | "glasspanel" | "scanlines" | "spiral" | "vignette" | "bokeh" => "midnight"
+        "sunburst" | "mountains" | "skyline" | "lightleaks" | "conicrays" => "sunset"
+        "diagonalstripes" | "confetti" => "neon"
+        _ => "lavender"
+    }
+}
+
+pub fn palette_for(name: str) -> str { suggested_palette(blood_motion.textutil.normalize(name)) }
+
+/// Builds the layers of one named background. Returns `.None` for an unknown name.
+pub fn build(name: str, p: effects.backgrounds.common.Params) -> Option<Vec<blood_motion.layer.Layer>> {
+    match blood_motion.textutil.normalize(name) {
+        "dotmatrix" => .Some(effects.backgrounds.dot_matrix.layers(p))
+        "dotgrid" => .Some(effects.backgrounds.dot_grid.layers(p))
+        "blueprintgrid" => .Some(effects.backgrounds.blueprint_grid.layers(p))
+        "grain" => .Some(effects.backgrounds.grain.layers(p))
+        "topo" => .Some(effects.backgrounds.topo.layers(p))
+        "meshgradient" => .Some(effects.backgrounds.mesh_gradient.layers(p))
+        "aurora" => .Some(effects.backgrounds.aurora.layers(p))
+        "conicrays" => .Some(effects.backgrounds.conic_rays.layers(p))
+        "gradientwaves" => .Some(effects.backgrounds.gradient_waves.layers(p))
+        "bokeh" => .Some(effects.backgrounds.bokeh.layers(p))
+        "starfield" => .Some(effects.backgrounds.starfield.layers(p))
+        "lightleaks" => .Some(effects.backgrounds.light_leaks.layers(p))
+        "halftone" => .Some(effects.backgrounds.halftone.layers(p))
+        "hexgrid" => .Some(effects.backgrounds.hex_grid.layers(p))
+        "checkerboard" => .Some(effects.backgrounds.checkerboard.layers(p))
+        "diagonalstripes" => .Some(effects.backgrounds.diagonal_stripes.layers(p))
+        "mountains" => .Some(effects.backgrounds.mountains.layers(p))
+        "skyline" => .Some(effects.backgrounds.skyline.layers(p))
+        "glasspanel" => .Some(effects.backgrounds.glass_panel.layers(p))
+        "paper" => .Some(effects.backgrounds.paper.layers(p))
+        "scanlines" => .Some(effects.backgrounds.scanlines.layers(p))
+        "sunburst" => .Some(effects.backgrounds.sunburst.layers(p))
+        "spiral" => .Some(effects.backgrounds.spiral.layers(p))
+        "confetti" => .Some(effects.backgrounds.confetti.layers(p))
+        "particledust" => .Some(effects.backgrounds.particle_dust.layers(p))
+        "silk" => .Some(effects.backgrounds.silk.layers(p))
+        "auroraglass" => .Some(effects.backgrounds.aurora_glass.layers(p))
+        "vignette" => .Some(effects.backgrounds.vignette.layers(p))
+        _ => .None
+    }
+}
+
+/// Builds a named background with the common knobs unpacked.
+pub fn build_named(name: str, w: f32, h: f32, palette: str, density: f32, speed: f32, seed: u64, intensity: f32) -> Option<Vec<blood_motion.layer.Layer>> {
+    let p = effects.backgrounds.common.Params {
+        w, h,
+        palette: effects.backgrounds.palettes.by_name(palette),
+        density, speed, seed, intensity
+    }
+    build(name, p)
+}
+
+/// A ready scene for a named background (1280×720 unless given), with the palette background
+/// colour set. Returns `.None` for an unknown name.
+pub fn scene(name: str, w: f32, h: f32, palette: str, density: f32, speed: f32, seed: u64, fps: u64, duration: f32) -> Option<blood_motion.scene.Scene> {
+    match build_named(name, w, h, palette, density, speed, seed, 1.0) {
+        .Some(layers) => {
+            let sc = blood_motion.scene.scene(w.to_u64(), h.to_u64(), fps, duration)
+            sc.background(effects.backgrounds.palettes.by_name(palette).bg)
+            for l in layers.view_of() { sc.add(l.clone()) }
+            .Some(sc)
+        }
+        .None => .None
+    }
+}

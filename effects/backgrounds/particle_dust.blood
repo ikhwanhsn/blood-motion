@@ -1,0 +1,46 @@
+/// Particle dust — fine motes of light drifting slowly upward with own phases, each a soft
+/// disc (or a tiny ring) in the palette accents; reads as dust caught in a light beam.
+namespace effects.backgrounds.particle_dust
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    out.push(effects.backgrounds.common.wash(p, 120.0))
+    let pal = p.palette
+    let seed = p.seed
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.6, p.h * 0.3, std.num.min(p.w, p.h) * 0.55, pal.a, 0.28, 7u64)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.2, p.h * 0.75, std.num.min(p.w, p.h) * 0.5, pal.c, 0.2, 6u64)
+    let cols = [pal.ink, pal.c, pal.b, pal.d]
+    let n = effects.backgrounds.common.count_of(p, 80.0, 16u64, 200u64)
+    for i in 0..n {
+        let h1 = effects.backgrounds.common.hash01(seed + 3u64, i * 7u64)
+        let h2 = effects.backgrounds.common.hash01(seed + 5u64, i * 11u64)
+        let h3 = effects.backgrounds.common.hash01(seed + 7u64, i * 13u64)
+        let h4 = effects.backgrounds.common.hash01(seed + 9u64, i * 17u64)
+        let x = p.w * h1
+        let y = p.h * h2
+        let r = 1.0 + 3.2 * h3 * h3 * std.num.max(0.4, p.intensity)
+        let c = cols[i % 4u64]
+        let a = (0.18 + 0.55 * h4) * std.num.min(1.0, p.intensity)
+        let mote = blood_motion.layer.circle(r)
+        mote.move_to(x, y)
+        mote.fill(c.with_alpha(a))
+        if r > 2.4 {
+            // soft halo for the larger motes
+            let halo = blood_motion.layer.circle(r * 2.6)
+            halo.move_to(x, y)
+            halo.fill(c.with_alpha(a * 0.22))
+            out.push(halo)
+        }
+        if p.speed > 0.001 {
+            let per = effects.backgrounds.common.period_of(p, 4.0 + 4.0 * h4)
+            let ph = 6.2831853 * h1
+            mote.animate(.Y, effects.backgrounds.common.osc(y, 16.0 + 34.0 * h3, per, ph, 3u64))
+            mote.animate(.X, effects.backgrounds.common.osc(x, 10.0 + 20.0 * h2, per * 1.3, ph + 1.5, 3u64))
+            if h4 < 0.6 {
+                mote.animate(.Opacity, effects.backgrounds.common.osc(a, a * 0.5, per * 0.7, ph + 0.6, 4u64))
+            }
+        }
+        out.push(mote)
+    }
+    out
+}
