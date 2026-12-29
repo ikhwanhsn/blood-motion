@@ -1,0 +1,7 @@
+/// Gradient sweep: a soft, smoothstepped directional sweep with a white sheen band.
+namespace effects.transitions.gradient_sweep
+
+/// 135-degree diagonal gradient sweep with a 22% soft edge.
+pub fn gradient_sweep(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.gradient_sweep(duration, 135.0, 0.22).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

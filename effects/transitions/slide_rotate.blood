@@ -1,0 +1,8 @@
+/// Slide + rotate: the incoming shot flies in rotated and settles flat while the outgoing
+/// shot counter-rotates and recedes.
+namespace effects.transitions.slide_rotate
+
+/// Incoming slides in from the right, rotating -7 degrees into place.
+pub fn slide_rotate(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.slide_rotate(duration, 0.0, -7.0).with_ease(blood_motion.ease.OUT_CUBIC)
+}

@@ -1,0 +1,32 @@
+/// Hard cut and the simple existing-kind presets (blur dissolve, flash, dips, cover push).
+namespace effects.transitions.cut
+
+/// No overlap: a clean hard cut on the beat.
+pub fn hard_cut() -> blood_motion.timeline.Transition {
+    blood_motion.timeline.fade(0.0)
+}
+
+/// Blur cross-dissolve; `amount` is the blur radius in pixels at the midpoint.
+pub fn blur_dissolve(duration: f32, amount: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.blur(duration, amount)
+}
+
+/// White flash peaking mid-dissolve.
+pub fn flash_white(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.flash(duration, blood_motion.color.WHITE)
+}
+
+/// Dip through white.
+pub fn dip_white(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.dip(duration, blood_motion.color.WHITE)
+}
+
+/// Dip through black.
+pub fn dip_black(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.dip(duration, blood_motion.color.BLACK)
+}
+
+/// Classic push where both shots move together (zero parallax).
+pub fn cover_push(duration: f32, angle: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.slide(duration, angle, true)
+}

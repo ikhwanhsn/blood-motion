@@ -19,6 +19,43 @@ pub enum Kind {
     Blur { amount: f32 }
     /// Cross-dissolve with a full-frame flash peaking mid-transition.
     Flash(blood_motion.color.Rgba)
+    /// Defocus zoom: outgoing zooms in and blurs while incoming settles from larger.
+    ZoomBlur { amount: f32, blur: f32 }
+    /// Incoming/outgoing shrink toward the centre point into `fill`, then the next shot arrives.
+    CollapseDot { fill: blood_motion.color.Rgba }
+    /// Blur cross-dissolve that blooms through `color` at the peak.
+    BlurWhite { blur: f32, color: blood_motion.color.Rgba }
+    /// Cross-dissolve with a blurred halo bloom peaking mid-transition.
+    Bloom { radius: f32, intensity: f32, color: blood_motion.color.Rgba }
+    /// Brightness-threshold dissolve driven by a deterministic value-noise matte.
+    Luma { soft: f32, seed: u64 }
+    /// Shape-driven reveal: 0 iris, 1 diamond, 2 stripes, 3 checkerboard, 4 diagonal,
+    /// 5 barndoors, 6 clock, 7 star, 8 box.
+    ShapeWipe { shape: u64, soft: f32, angle: f32 }
+    /// Directional push where the outgoing shot trails at `parallax` speed.
+    Push { angle: f32, parallax: f32 }
+    /// Fast pan with directional motion blur.
+    WhipPan { angle: f32, blur: f32 }
+    /// Incoming slides in while rotating into place.
+    SlideRotate { angle: f32, spin: f32 }
+    /// Block-band glitch dissolve with horizontal jitter and RGB split.
+    Glitch { block: f32 }
+    /// Mosaic block dissolve: square cells flip in a deterministic order.
+    PixelDissolve { cells: u64, seed: u64 }
+    /// Two panels retracting from the centre (fabric-feathered), horizontal or vertical.
+    Curtain { vertical: bool, soft: f32 }
+    /// Page flip from the right edge with a folded edge and cast shadow.
+    PageFlip { fold: f32 }
+    /// Radial ripple wavefront reveal.
+    RippleWipe { waves: f32, soft: f32 }
+    /// Directional wipe with a warm light-leak band at the leading edge.
+    LightLeak { color: blood_motion.color.Rgba, angle: f32 }
+    /// Scale up and cut: outgoing zooms through, incoming settles in.
+    ZoomThrough { amount: f32, blur: f32 }
+    /// Spiral sweep from the centre.
+    Spiral { turns: f32, soft: f32 }
+    /// Soft gradient sweep with a white sheen band.
+    GradientSweep { angle: f32, soft: f32 }
 }
 
 pub struct Transition {
@@ -42,6 +79,42 @@ pub fn zoom(duration: f32, amount: f32) -> Transition { tr(.Zoom { amount }, dur
 pub fn blur(duration: f32, amount: f32) -> Transition { tr(.Blur { amount }, duration) }
 
 pub fn flash(duration: f32, color: blood_motion.color.Rgba) -> Transition { tr(.Flash(color), duration) }
+
+pub fn zoom_blur(duration: f32, amount: f32, blur: f32) -> Transition { tr(.ZoomBlur { amount, blur }, duration) }
+
+pub fn collapse_dot(duration: f32, fill: blood_motion.color.Rgba) -> Transition { tr(.CollapseDot { fill }, duration) }
+
+pub fn blur_white(duration: f32, blur: f32, color: blood_motion.color.Rgba) -> Transition { tr(.BlurWhite { blur, color }, duration) }
+
+pub fn bloom(duration: f32, radius: f32, intensity: f32, color: blood_motion.color.Rgba) -> Transition { tr(.Bloom { radius, intensity, color }, duration) }
+
+pub fn luma_wipe(duration: f32, soft: f32, seed: u64) -> Transition { tr(.Luma { soft, seed }, duration) }
+
+pub fn shape_wipe(duration: f32, shape: u64, soft: f32, angle: f32) -> Transition { tr(.ShapeWipe { shape, soft, angle }, duration) }
+
+pub fn push(duration: f32, angle: f32, parallax: f32) -> Transition { tr(.Push { angle, parallax }, duration) }
+
+pub fn whip_pan(duration: f32, angle: f32, blur: f32) -> Transition { tr(.WhipPan { angle, blur }, duration) }
+
+pub fn slide_rotate(duration: f32, angle: f32, spin: f32) -> Transition { tr(.SlideRotate { angle, spin }, duration) }
+
+pub fn glitch(duration: f32, block: f32) -> Transition { tr(.Glitch { block }, duration) }
+
+pub fn pixel_dissolve(duration: f32, cells: u64, seed: u64) -> Transition { tr(.PixelDissolve { cells, seed }, duration) }
+
+pub fn curtain(duration: f32, vertical: bool, soft: f32) -> Transition { tr(.Curtain { vertical, soft }, duration) }
+
+pub fn page_flip(duration: f32, fold: f32) -> Transition { tr(.PageFlip { fold }, duration) }
+
+pub fn ripple_wipe(duration: f32, waves: f32, soft: f32) -> Transition { tr(.RippleWipe { waves, soft }, duration) }
+
+pub fn light_leak(duration: f32, color: blood_motion.color.Rgba, angle: f32) -> Transition { tr(.LightLeak { color, angle }, duration) }
+
+pub fn zoom_through(duration: f32, amount: f32, blur: f32) -> Transition { tr(.ZoomThrough { amount, blur }, duration) }
+
+pub fn spiral(duration: f32, turns: f32, soft: f32) -> Transition { tr(.Spiral { turns, soft }, duration) }
+
+pub fn gradient_sweep(duration: f32, angle: f32, soft: f32) -> Transition { tr(.GradientSweep { angle, soft }, duration) }
 
 pub fn Transition.with_ease(t: Transition, e: blood_motion.ease.Ease) -> Transition {
     Transition { kind: t.kind.clone(), duration: t.duration, ease: e }
@@ -240,6 +313,336 @@ fn tint_toward(mut buf: Vec<u8>, c: blood_motion.color.Rgba, k: f32) {
     }
 }
 
+fn tclamp(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+fn thash(x: u64, y: u64, seed: u64) -> f32 {
+    let h = x.wrapping_mul(0x9E3779B97F4A7C15u64).wrapping_add(y.wrapping_mul(0xC2B2AE3D27D4EB4Fu64)).wrapping_add(seed.wrapping_mul(0x165667B19E3779F9u64))
+    let k = h ^ (h >> 29u64)
+    let v = k.wrapping_mul(0xBF58476D1CE4E5B9u64)
+    ((v >> 40u64) & 0xFFFFFFu64).to_f32() / 16777215.0
+}
+
+fn solid_buf(w: u64, h: u64, c: blood_motion.color.Rgba) -> Vec<u8> {
+    let (r, g, b, a) = c.to_rgba8()
+    let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let n = w * h
+    let i: u64 = 0u64
+    while i < n {
+        out.push(r); out.push(g); out.push(b); out.push(a)
+        i += 1u64
+    }
+    out
+}
+
+fn lerp_buf(a: Vec<u8>, b: Vec<u8>, k: f32) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(a.len())
+    let n = a.len()
+    let inv = 1.0 - k
+    let i: u64 = 0u64
+    while i < n {
+        out.push((a[i].to_f32() * inv + b[i].to_f32() * k + 0.5).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+fn tbox_h(src: Vec<f32>, mut dst: Vec<f32>, w: u64, h: u64, r: u64) {
+    let inv = 1.0 / (2u64 * r + 1u64).to_f32()
+    let y: u64 = 0u64
+    while y < h {
+        let row = y * w * 4u64
+        let mut_sr: f32 = 0.0
+        let mut_sg: f32 = 0.0
+        let mut_sb: f32 = 0.0
+        let mut_sa: f32 = 0.0
+        for k in 0..=2u64 * r {
+            let xi = if k >= r { std.num.min(k - r, w - 1u64) } else { 0u64 }
+            let p = row + xi * 4u64
+            mut_sr += src[p]
+            mut_sg += src[p + 1u64]
+            mut_sb += src[p + 2u64]
+            mut_sa += src[p + 3u64]
+        }
+        let x: u64 = 0u64
+        while x < w {
+            let o = row + x * 4u64
+            dst[o] = mut_sr * inv
+            dst[o + 1u64] = mut_sg * inv
+            dst[o + 2u64] = mut_sb * inv
+            dst[o + 3u64] = mut_sa * inv
+            let add = std.num.min(x + r + 1u64, w - 1u64)
+            let rem = if x >= r { x - r } else { 0u64 }
+            let pa = row + add * 4u64
+            let pr = row + rem * 4u64
+            mut_sr += src[pa] - src[pr]
+            mut_sg += src[pa + 1u64] - src[pr + 1u64]
+            mut_sb += src[pa + 2u64] - src[pr + 2u64]
+            mut_sa += src[pa + 3u64] - src[pr + 3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+fn tbox_v(src: Vec<f32>, mut dst: Vec<f32>, w: u64, h: u64, r: u64) {
+    let inv = 1.0 / (2u64 * r + 1u64).to_f32()
+    let x: u64 = 0u64
+    while x < w {
+        let mut_sr: f32 = 0.0
+        let mut_sg: f32 = 0.0
+        let mut_sb: f32 = 0.0
+        let mut_sa: f32 = 0.0
+        for k in 0..=2u64 * r {
+            let yi = if k >= r { std.num.min(k - r, h - 1u64) } else { 0u64 }
+            let p = (yi * w + x) * 4u64
+            mut_sr += src[p]
+            mut_sg += src[p + 1u64]
+            mut_sb += src[p + 2u64]
+            mut_sa += src[p + 3u64]
+        }
+        let y: u64 = 0u64
+        while y < h {
+            let o = (y * w + x) * 4u64
+            dst[o] = mut_sr * inv
+            dst[o + 1u64] = mut_sg * inv
+            dst[o + 2u64] = mut_sb * inv
+            dst[o + 3u64] = mut_sa * inv
+            let add = std.num.min(y + r + 1u64, h - 1u64)
+            let rem = if y >= r { y - r } else { 0u64 }
+            let pa = (add * w + x) * 4u64
+            let pr = (rem * w + x) * 4u64
+            mut_sr += src[pa] - src[pr]
+            mut_sg += src[pa + 1u64] - src[pr + 1u64]
+            mut_sb += src[pa + 2u64] - src[pr + 2u64]
+            mut_sa += src[pa + 3u64] - src[pr + 3u64]
+            y += 1u64
+        }
+        x += 1u64
+    }
+}
+
+/// Separable triple-box Gaussian approximation on straight RGBA8, edge-clamped.
+fn tblur(src: Vec<u8>, w: u64, h: u64, radius: f32) -> Vec<u8> {
+    if radius < 0.75 { return src.clone() }
+    let r: u64 = radius.to_u64()
+    let n = w * h * 4u64
+    let mut_a: Vec<f32> = Vec.with_capacity<f32>(n)
+    let mut_b: Vec<f32> = Vec.with_capacity<f32>(n)
+    let i: u64 = 0u64
+    while i < n {
+        mut_a.push(src[i].to_f32())
+        mut_b.push(0.0)
+        i += 1u64
+    }
+    let rr = std.num.max(1u64, (r.to_f32() / 3.0 + 0.5).to_u64())
+    for _ in 0..3u64 {
+        tbox_h(mut_a, mut mut_b, w, h, rr)
+        tbox_v(mut_b, mut mut_a, w, h, rr)
+    }
+    let out: Vec<u8> = Vec.with_capacity<u8>(n)
+    let j: u64 = 0u64
+    while j < n {
+        let v = mut_a[j]
+        out.push(if v <= 0.0 { 0u8 } else if v >= 255.0 { 255u8 } else { (v + 0.5).to_u8() })
+        j += 1u64
+    }
+    out
+}
+
+fn soft_blur(buf: Vec<u8>, w: u64, h: u64, radius: f32) -> Vec<u8> {
+    if radius < 0.75 { buf } else { tblur(buf, w, h, radius) }
+}
+
+fn sample_rgba(src: [u8], w: u64, h: u64, sx: f32, sy: f32) -> (u8, u8, u8, u8) {
+    if sx < -0.5 || sy < -0.5 || sx > w.to_f32() - 0.5 || sy > h.to_f32() - 0.5 {
+        return (0u8, 0u8, 0u8, 0u8)
+    }
+    let x = std.num.max(0.0, std.num.min(w.to_f32() - 1.0, sx))
+    let y = std.num.max(0.0, std.num.min(h.to_f32() - 1.0, sy))
+    let x0 = std.num.min(w - 2u64, x.floor().to_u64())
+    let y0 = std.num.min(h - 2u64, y.floor().to_u64())
+    let x1 = x0 + 1u64
+    let y1 = y0 + 1u64
+    let fx = x - x0.to_f32()
+    let fy = y - y0.to_f32()
+    let p00 = (y0 * w + x0) * 4u64
+    let p10 = (y0 * w + x1) * 4u64
+    let p01 = (y1 * w + x0) * 4u64
+    let p11 = (y1 * w + x1) * 4u64
+    let r0 = src[p00].to_f32() * (1.0 - fx) + src[p10].to_f32() * fx
+    let r1 = src[p01].to_f32() * (1.0 - fx) + src[p11].to_f32() * fx
+    let g0 = src[p00 + 1u64].to_f32() * (1.0 - fx) + src[p10 + 1u64].to_f32() * fx
+    let g1 = src[p01 + 1u64].to_f32() * (1.0 - fx) + src[p11 + 1u64].to_f32() * fx
+    let b0 = src[p00 + 2u64].to_f32() * (1.0 - fx) + src[p10 + 2u64].to_f32() * fx
+    let b1 = src[p01 + 2u64].to_f32() * (1.0 - fx) + src[p11 + 2u64].to_f32() * fx
+    let a0 = src[p00 + 3u64].to_f32() * (1.0 - fx) + src[p10 + 3u64].to_f32() * fx
+    let a1 = src[p01 + 3u64].to_f32() * (1.0 - fx) + src[p11 + 3u64].to_f32() * fx
+    (
+        (r0 * (1.0 - fy) + r1 * fy + 0.5).to_u8(),
+        (g0 * (1.0 - fy) + g1 * fy + 0.5).to_u8(),
+        (b0 * (1.0 - fy) + b1 * fy + 0.5).to_u8(),
+        (a0 * (1.0 - fy) + a1 * fy + 0.5).to_u8()
+    )
+}
+
+fn samp_clamped(src: [u8], w: u64, h: u64, xi: i64, yi: i64) -> (u8, u8, u8, u8) {
+    let x = if xi < 0i64 { 0u64 } else if xi >= w.to_i64() { w - 1u64 } else { xi.to_u64() }
+    let y = if yi < 0i64 { 0u64 } else if yi >= h.to_i64() { h - 1u64 } else { yi.to_u64() }
+    let s = (y * w + x) * 4u64
+    (src[s], src[s + 1u64], src[s + 2u64], src[s + 3u64])
+}
+
+fn transform_buf(src: [u8], w: u64, h: u64, zoom: f32, rot_deg: f32, dx: f32, dy: f32) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let ang = rot_deg * 0.017453292
+    let ca = std.f32.cos(ang)
+    let sa = std.f32.sin(ang)
+    let z = std.num.max(0.0001, zoom)
+    let y: u64 = 0u64
+    while y < h {
+        let ry0 = y.to_f32() - cy - dy
+        let x: u64 = 0u64
+        while x < w {
+            let rx0 = x.to_f32() - cx - dx
+            let rx = rx0 * ca + ry0 * sa
+            let ry = -rx0 * sa + ry0 * ca
+            let (r, g, b, a) = sample_rgba(src, w, h, cx + rx / z, cy + ry / z)
+            out.push(r); out.push(g); out.push(b); out.push(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn shift_clamped(src: [u8], w: u64, h: u64, dx: i64, dy: i64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let sy = std.num.max(0i64, std.num.min(h.to_i64() - 1i64, y.to_i64() - dy)).to_u64()
+        let x: u64 = 0u64
+        while x < w {
+            let sx = std.num.max(0i64, std.num.min(w.to_i64() - 1i64, x.to_i64() - dx)).to_u64()
+            let s = (sy * w + sx) * 4u64
+            out.push(src[s]); out.push(src[s + 1u64]); out.push(src[s + 2u64]); out.push(src[s + 3u64])
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn blur_axis(src: [u8], w: u64, h: u64, ux: f32, uy: f32, radius: f32) -> Vec<u8> {
+    if radius < 0.5 { return src.to_vec() }
+    let taps = 7u64
+    let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let mut_sr: f32 = 0.0
+            let mut_sg: f32 = 0.0
+            let mut_sb: f32 = 0.0
+            let mut_sa: f32 = 0.0
+            for k in 0..taps {
+                let t = (k.to_f32() / (taps - 1u64).to_f32() - 0.5) * 2.0
+                let ox = (t * radius * ux).to_i64()
+                let oy = (t * radius * uy).to_i64()
+                let (r, g, b, al) = samp_clamped(src, w, h, x.to_i64() + ox, y.to_i64() + oy)
+                mut_sr += r.to_f32()
+                mut_sg += g.to_f32()
+                mut_sb += b.to_f32()
+                mut_sa += al.to_f32()
+            }
+            let inv = 1.0 / taps.to_f32()
+            out.push((mut_sr * inv + 0.5).to_u8())
+            out.push((mut_sg * inv + 0.5).to_u8())
+            out.push((mut_sb * inv + 0.5).to_u8())
+            out.push((mut_sa * inv + 0.5).to_u8())
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+fn vnoise(x: f32, y: f32, cell: f32, seed: u64) -> f32 {
+    let gx = x / cell
+    let gy = y / cell
+    let ix = gx.floor().to_u64()
+    let iy = gy.floor().to_u64()
+    let fx = gx - ix.to_f32()
+    let fy = gy - iy.to_f32()
+    let sx = fx * fx * (3.0 - 2.0 * fx)
+    let sy = fy * fy * (3.0 - 2.0 * fy)
+    let a = thash(ix, iy, seed)
+    let b = thash(ix + 1u64, iy, seed)
+    let c = thash(ix, iy + 1u64, seed)
+    let d = thash(ix + 1u64, iy + 1u64, seed)
+    let top = a + (b - a) * sx
+    let bot = c + (d - c) * sx
+    top + (bot - top) * sy
+}
+
+fn shape_dist(shape: u64, x: f32, y: f32, w: u64, h: u64, angle: f32) -> f32 {
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let dx = x - cx
+    let dy = y - cy
+    let ndx = dx / cx
+    let ndy = dy / cy
+    let dist = std.f32.hypot(dx, dy) / std.f32.hypot(cx, cy)
+    if shape == 0u64 { return dist }
+    if shape == 1u64 { return (std.f32.abs(ndx) + std.f32.abs(ndy)) * 0.5 }
+    if shape == 2u64 {
+        let band = ((y / h.to_f32()) * 8.0).floor()
+        let fx = x / w.to_f32()
+        let ff = if (band % 2.0) == 0.0 { fx } else { 1.0 - fx }
+        return (band + ff) / 8.0
+    }
+    if shape == 3u64 {
+        let cols = 10.0
+        let rows = 10.0 * h.to_f32() / w.to_f32()
+        let cxi = ((x / w.to_f32()) * cols).floor()
+        let cyi = ((y / h.to_f32()) * rows).floor()
+        let rnd = thash(cxi.to_u64(), cyi.to_u64(), 5u64)
+        let odd = (cxi + cyi) % 2.0
+        if odd == 0.0 { return rnd * 0.45 }
+        return 0.55 + rnd * 0.45
+    }
+    if shape == 4u64 {
+        let ang = (45.0 + angle) * 0.017453292
+        let ca = std.f32.cos(ang)
+        let sa = std.f32.sin(ang)
+        let range = std.f32.abs(ca) * cx + std.f32.abs(sa) * cy
+        return ((dx * ca + dy * sa) / range + 1.0) * 0.5
+    }
+    if shape == 5u64 { return std.f32.abs(ndx) }
+    if shape == 6u64 {
+        let mut_ang = std.f32.atan2(dx, -dy)
+        if mut_ang < 0.0 { mut_ang += 6.2831853 }
+        return mut_ang / 6.2831853
+    }
+    if shape == 7u64 {
+        let theta = std.f32.atan2(dy, dx)
+        let lobe = (std.f32.cos(theta * 5.0 + 1.5707963) + 1.0) * 0.5
+        return dist / (0.45 + 0.55 * lobe) * 0.45
+    }
+    std.num.max(std.f32.abs(ndx), std.f32.abs(ndy))
+}
+
+fn glitch_px(src: [u8], w: u64, h: u64, x: u64, y: u64, jitter: i64, chroma: i64) -> (u8, u8, u8, u8) {
+    let xi = x.to_i64() + jitter
+    let (r0, _g0, _b0, _a0) = samp_clamped(src, w, h, xi + chroma, y.to_i64())
+    let (_r1, g1, _b1, a1) = samp_clamped(src, w, h, xi, y.to_i64())
+    let (_r2, _g2, b2, _a2) = samp_clamped(src, w, h, xi - chroma, y.to_i64())
+    (r0, g1, b2, a1)
+}
+
 fn blend_shot(a: Vec<u8>, b: Vec<u8>, kind: Kind, p: f32, w: u64, h: u64) -> Vec<u8> {
     match kind {
         .Fade => crossfade(a, b, p),
@@ -287,9 +690,399 @@ fn blend_shot(a: Vec<u8>, b: Vec<u8>, kind: Kind, p: f32, w: u64, h: u64) -> Vec
         }
         .Blur { amount } => {
             let k = std.f32.sin(3.14159265 * p)
-            let ba = blood_motion.fx.blurred(a.clone(), w, h, amount * k)
-            let bb = blood_motion.fx.blurred(b.clone(), w, h, amount * k)
+            let ba = tblur(a.clone(), w, h, amount * k)
+            let bb = tblur(b.clone(), w, h, amount * k)
             crossfade(ba, bb, p)
+        }
+        .ZoomBlur { amount, blur } => {
+            let q = tclamp(p)
+            let k = std.f32.sin(3.14159265 * q)
+            let za = transform_buf(a.view_of(), w, h, 1.0 + amount * q, 0.0, 0.0, 0.0)
+            let zb = transform_buf(b.view_of(), w, h, 1.0 + amount * (1.0 - q), 0.0, 0.0, 0.0)
+            let ba = soft_blur(za, w, h, blur * k)
+            let bb = soft_blur(zb, w, h, blur * k)
+            crossfade(ba, bb, q)
+        }
+        .CollapseDot { fill } => {
+            let q = tclamp(p)
+            let s = 1.0 - 0.92 * q
+            let scaled = transform_buf(a.view_of(), w, h, s, 0.0, 0.0, 0.0)
+            let out = solid_buf(w, h, fill)
+            blood_motion.fx.composite_into(mut out, scaled, [], 1.0, .Normal)
+            let kb = tclamp((q - 0.80) / 0.20)
+            if kb > 0.001 { lerp_buf(out, b, kb) } else { out }
+        }
+        .BlurWhite { blur, color } => {
+            let q = tclamp(p)
+            let k = std.f32.sin(3.14159265 * q)
+            let ba = soft_blur(a.clone(), w, h, blur * k)
+            let bb = soft_blur(b.clone(), w, h, blur * k)
+            let out = crossfade(ba, bb, q)
+            tint_toward(mut out, color, k * 0.82)
+            out
+        }
+        .Bloom { radius, intensity, color } => {
+            let q = tclamp(p)
+            let out = crossfade(a, b, q)
+            let k = std.f32.sin(3.14159265 * q)
+            let halo = tblur(out.clone(), w, h, radius)
+            blood_motion.fx.composite_into(mut out, halo, [], tclamp(intensity * k), .Screen)
+            tint_toward(mut out, color, tclamp(k * 0.65 * intensity))
+            out
+        }
+        .Luma { soft, seed } => {
+            let q = tclamp(p)
+            let sw = std.num.max(soft, 0.002)
+            let cell = std.num.max(16.0, w.to_f32() / 14.0)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let x: u64 = 0u64
+                while x < w {
+                    let grad = (x.to_f32() / w.to_f32()) * 0.35 + (y.to_f32() / h.to_f32()) * 0.2
+                    let nz = vnoise(x.to_f32(), y.to_f32(), cell, seed)
+                    let m = std.num.max(0.0, std.num.min(1.0, nz * 0.7 + grad))
+                    let al = tclamp((q * (1.0 + sw) - m) / sw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    out.push((a[i].to_f32() * inv + b[i].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 3u64].to_f32() * inv + b[i + 3u64].to_f32() * al + 0.5).to_u8())
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .ShapeWipe { shape, soft, angle } => {
+            let q = tclamp(p)
+            let sw = std.num.max(soft, 0.004)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let x: u64 = 0u64
+                while x < w {
+                    let d = shape_dist(shape, x.to_f32(), y.to_f32(), w, h, angle)
+                    let al = tclamp((q * (1.0 + sw) - d) / sw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    out.push((a[i].to_f32() * inv + b[i].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 3u64].to_f32() * inv + b[i + 3u64].to_f32() * al + 0.5).to_u8())
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .Push { angle, parallax } => {
+            let q = tclamp(p)
+            let ang = angle * 0.017453292
+            let dx = std.f32.cos(ang) * w.to_f32()
+            let dy = std.f32.sin(ang) * h.to_f32()
+            let pa = std.num.max(0.05, std.num.min(1.0, parallax))
+            let base = shift_clamped(a.view_of(), w, h, (-dx * pa * q).to_i64(), (-dy * pa * q).to_i64())
+            let incoming = blood_motion.fx.shifted(b.clone(), w, h, (dx * (1.0 - q)).to_i64(), (dy * (1.0 - q)).to_i64())
+            let out = base.clone()
+            blood_motion.fx.composite_into(mut out, incoming, [], 1.0, .Normal)
+            out
+        }
+        .WhipPan { angle, blur } => {
+            let q = tclamp(p)
+            let ang = angle * 0.017453292
+            let ux = std.f32.cos(ang)
+            let uy = std.f32.sin(ang)
+            let dx = ux * w.to_f32()
+            let dy = uy * h.to_f32()
+            let k = std.f32.sin(3.14159265 * q)
+            let ba0 = shift_clamped(a.view_of(), w, h, (-dx * q).to_i64(), (-dy * q).to_i64())
+            let ba = blur_axis(ba0.view_of(), w, h, ux, uy, blur * k)
+            let sb = blood_motion.fx.shifted(b.clone(), w, h, (dx * (1.0 - q)).to_i64(), (dy * (1.0 - q)).to_i64())
+            let bb = blur_axis(sb.view_of(), w, h, ux, uy, blur * k)
+            let out = ba.clone()
+            blood_motion.fx.composite_into(mut out, bb, [], 1.0, .Normal)
+            out
+        }
+        .SlideRotate { angle, spin } => {
+            let q = tclamp(p)
+            let ang = angle * 0.017453292
+            let dx = std.f32.cos(ang) * w.to_f32()
+            let dy = std.f32.sin(ang) * h.to_f32()
+            let a_rot = transform_buf(a.view_of(), w, h, 1.0 - 0.08 * q, spin * 0.35 * q, -dx * 0.25 * q, -dy * 0.25 * q)
+            let b_rot = transform_buf(b.view_of(), w, h, 1.05 - 0.05 * q, spin * (1.0 - q), dx * (1.0 - q), dy * (1.0 - q))
+            let out = a_rot.clone()
+            blood_motion.fx.composite_into(mut out, b_rot, [], tclamp(q * 1.6), .Normal)
+            out
+        }
+        .Glitch { block } => {
+            let q = tclamp(p)
+            let bh = std.num.max(4.0, block)
+            let k = std.f32.sin(3.14159265 * q)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let band = (y.to_f32() / bh).floor().to_u64()
+                let h1 = thash(band, 1u64, 17u64)
+                let h2 = thash(band, 2u64, 29u64)
+                let use_b = h1 < q * 1.05
+                let jitter = ((h2 - 0.5) * bh * 4.0 * k).to_i64()
+                let chroma = (1.0 + 6.0 * k * h2).to_i64()
+                let x: u64 = 0u64
+                while x < w {
+                    let px = if use_b {
+                        glitch_px(b.view_of(), w, h, x, y, jitter, chroma)
+                    } else {
+                        glitch_px(a.view_of(), w, h, x, y, jitter, chroma)
+                    }
+                    out.push(px.0); out.push(px.1); out.push(px.2); out.push(px.3)
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .PixelDissolve { cells, seed } => {
+            let q = tclamp(p)
+            let cols = std.num.max(2u64, cells)
+            let cw = std.num.max(2u64, w / cols)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let cy = y / cw
+                let x: u64 = 0u64
+                while x < w {
+                    let cx = x / cw
+                    let th = thash(cx, cy, seed)
+                    let al = tclamp((q * 1.35 - th) / 0.35)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    out.push((a[i].to_f32() * inv + b[i].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 3u64].to_f32() * inv + b[i + 3u64].to_f32() * al + 0.5).to_u8())
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .Curtain { vertical, soft } => {
+            let q = tclamp(p)
+            let sw = std.num.max(soft, 0.002)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let ny = (y.to_f32() / h.to_f32()) * 2.0 - 1.0
+                let x: u64 = 0u64
+                while x < w {
+                    let nx = (x.to_f32() / w.to_f32()) * 2.0 - 1.0
+                    let d = if vertical { std.f32.abs(ny) } else { std.f32.abs(nx) }
+                    let al = tclamp((q * (1.0 + sw) - d) / sw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    out.push((a[i].to_f32() * inv + b[i].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 3u64].to_f32() * inv + b[i + 3u64].to_f32() * al + 0.5).to_u8())
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .PageFlip { fold } => {
+            let q = tclamp(p)
+            let fw = std.num.max(8.0, fold)
+            let edge = w.to_f32() * (1.0 - q)
+            let cx = w.to_f32() * 0.5
+            let cy = h.to_f32() * 0.5
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let x: u64 = 0u64
+                while x < w {
+                    let xf = x.to_f32()
+                    if xf < edge {
+                        let loc = tclamp((xf - (edge - fw)) / fw)
+                        let squeeze = 1.0 - 0.18 * loc
+                        let sy = cy + (y.to_f32() - cy) / squeeze
+                        let (r, g, bl, al) = sample_rgba(a.view_of(), w, h, xf, sy)
+                        let shade = 1.0 - 0.45 * loc
+                        out.push((r.to_f32() * shade).to_u8())
+                        out.push((g.to_f32() * shade).to_u8())
+                        out.push((bl.to_f32() * shade).to_u8())
+                        out.push(al)
+                    } else {
+                        let (r, g, bl, al) = sample_rgba(b.view_of(), w, h, xf, y.to_f32())
+                        let loc = tclamp((xf - edge) / (fw * 1.5))
+                        let shade = 0.60 + 0.40 * loc
+                        out.push((r.to_f32() * shade).to_u8())
+                        out.push((g.to_f32() * shade).to_u8())
+                        out.push((bl.to_f32() * shade).to_u8())
+                        out.push(al)
+                    }
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .RippleWipe { waves, soft } => {
+            let q = tclamp(p)
+            let sw = std.num.max(soft, 0.01)
+            let cx = w.to_f32() * 0.5
+            let cy = h.to_f32() * 0.5
+            let maxd = std.f32.hypot(cx, cy)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let dy = y.to_f32() - cy
+                let x: u64 = 0u64
+                while x < w {
+                    let dx = x.to_f32() - cx
+                    let dist = std.f32.hypot(dx, dy) / maxd
+                    let ang = std.f32.atan2(dy, dx)
+                    let d = dist + 0.06 * std.f32.sin(ang * waves) * (0.25 + dist)
+                    let al = tclamp((q * (1.0 + sw) - d) / sw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    out.push((a[i].to_f32() * inv + b[i].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 3u64].to_f32() * inv + b[i + 3u64].to_f32() * al + 0.5).to_u8())
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .LightLeak { color, angle } => {
+            let q = tclamp(p)
+            let ang = angle * 0.017453292
+            let ca = std.f32.cos(ang)
+            let sa = std.f32.sin(ang)
+            let cx = w.to_f32() * 0.5
+            let cy = h.to_f32() * 0.5
+            let range = std.f32.abs(ca) * cx + std.f32.abs(sa) * cy
+            let (cr, cg, cb, _cca) = color.to_rgba8()
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let dy = y.to_f32() - cy
+                let x: u64 = 0u64
+                while x < w {
+                    let dx = x.to_f32() - cx
+                    let proj = ((dx * ca + dy * sa) / range + 1.0) * 0.5
+                    let sw = 0.08
+                    let al = tclamp((q * (1.0 + sw) - proj) / sw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    let mut_r = a[i].to_f32() * inv + b[i].to_f32() * al
+                    let mut_g = a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al
+                    let mut_bl = a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al
+                    let z = (proj - q * 0.95) * 6.0
+                    let band = tclamp(std.f32.exp(-(z * z)) * 0.85)
+                    mut_r = mut_r * (1.0 - band) + cr.to_f32() * band
+                    mut_g = mut_g * (1.0 - band) + cg.to_f32() * band
+                    mut_bl = mut_bl * (1.0 - band) + cb.to_f32() * band
+                    out.push((mut_r + 0.5).to_u8())
+                    out.push((mut_g + 0.5).to_u8())
+                    out.push((mut_bl + 0.5).to_u8())
+                    out.push(a[i + 3u64])
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .ZoomThrough { amount, blur } => {
+            let q = tclamp(p)
+            if q < 0.72 {
+                let k = q / 0.72
+                let z = 1.0 + amount * k * k
+                let za = transform_buf(a.view_of(), w, h, z, 0.0, 0.0, 0.0)
+                let ba = soft_blur(za, w, h, blur * 2.0 * k)
+                let kb = tclamp((k - 0.82) / 0.18) * 0.4
+                if kb > 0.001 { lerp_buf(ba, b.clone(), kb) } else { ba }
+            } else {
+                let k = (q - 0.72) / 0.28
+                let z = 1.0 + 0.22 * (1.0 - k) * (1.0 - k)
+                let zb = transform_buf(b.view_of(), w, h, z, 0.0, 0.0, 0.0)
+                soft_blur(zb, w, h, blur * (1.0 - k) * 1.2)
+            }
+        }
+        .Spiral { turns, soft } => {
+            let q = tclamp(p)
+            let sw = std.num.max(soft, 0.01)
+            let tr = std.num.max(0.01, turns)
+            let cx = w.to_f32() * 0.5
+            let cy = h.to_f32() * 0.5
+            let maxd = std.f32.hypot(cx, cy)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let dy = y.to_f32() - cy
+                let x: u64 = 0u64
+                while x < w {
+                    let dx = x.to_f32() - cx
+                    let r = std.f32.hypot(dx, dy) / maxd
+                    let ang = std.f32.atan2(dy, dx) / 6.2831853 + 0.5
+                    let s = ang + r * tr
+                    let d = s / (1.0 + tr)
+                    let al = tclamp((q * (1.0 + sw) - d) / sw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    out.push((a[i].to_f32() * inv + b[i].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al + 0.5).to_u8())
+                    out.push((a[i + 3u64].to_f32() * inv + b[i + 3u64].to_f32() * al + 0.5).to_u8())
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
+        }
+        .GradientSweep { angle, soft } => {
+            let q = tclamp(p)
+            let ang = angle * 0.017453292
+            let ca = std.f32.cos(ang)
+            let sa = std.f32.sin(ang)
+            let cx = w.to_f32() * 0.5
+            let cy = h.to_f32() * 0.5
+            let range = std.f32.abs(ca) * cx + std.f32.abs(sa) * cy
+            let sw = std.num.max(soft, 0.01)
+            let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+            let y: u64 = 0u64
+            while y < h {
+                let dy = y.to_f32() - cy
+                let x: u64 = 0u64
+                while x < w {
+                    let dx = x.to_f32() - cx
+                    let proj = ((dx * ca + dy * sa) / range + 1.0) * 0.5
+                    let edge = q * (1.0 + sw)
+                    let raw = tclamp((edge - proj) / sw)
+                    let al = raw * raw * (3.0 - 2.0 * raw)
+                    let i = (y * w + x) * 4u64
+                    let inv = 1.0 - al
+                    let mut_r = a[i].to_f32() * inv + b[i].to_f32() * al
+                    let mut_g = a[i + 1u64].to_f32() * inv + b[i + 1u64].to_f32() * al
+                    let mut_bl = a[i + 2u64].to_f32() * inv + b[i + 2u64].to_f32() * al
+                    let z = (proj - q) * 5.0
+                    let sheen = tclamp(std.f32.exp(-(z * z)) * 0.45)
+                    mut_r = mut_r * (1.0 - sheen) + 255.0 * sheen
+                    mut_g = mut_g * (1.0 - sheen) + 255.0 * sheen
+                    mut_bl = mut_bl * (1.0 - sheen) + 255.0 * sheen
+                    out.push((mut_r + 0.5).to_u8())
+                    out.push((mut_g + 0.5).to_u8())
+                    out.push((mut_bl + 0.5).to_u8())
+                    out.push(a[i + 3u64])
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            out
         }
     }
 }

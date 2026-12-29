@@ -1,0 +1,146 @@
+namespace effects.transitions.reveals_tests
+
+fn mask_anim(m: blood_motion.layer.Mask, prop: blood_motion.layer.Prop) -> Option<blood_motion.track.Track> {
+    for a in m.anims.view_of() {
+        if a.prop == prop { return .Some(a.track.clone()) }
+    }
+    .None
+}
+
+test "reveal presets animate opacity, position and scale from the base value" {
+    let l = blood_motion.layer.rect(120.0, 80.0)
+    l.move_to(200.0, 150.0)
+    l.scale_to(1.0)
+    effects.transitions.reveals.reveal_fade_up(mut l, 0.1, 0.5, 40.0)
+    let mut_found_y = false
+    let mut_found_o = false
+    for a in l.anims.view_of() {
+        if a.prop is .Y {
+            mut_found_y = true
+            assert a.track.sample(0.1) > 189.0 && a.track.sample(0.1) < 191.0
+            assert a.track.sample(0.7) > 149.0 && a.track.sample(0.7) < 151.0
+        }
+        if a.prop is .Opacity {
+            mut_found_o = true
+            assert a.track.sample(0.05) < 0.01
+            assert a.track.sample(0.6) > 0.99
+        }
+    }
+    assert mut_found_y && mut_found_o
+
+    let b = blood_motion.layer.circle(30.0)
+    b.move_to(80.0, 90.0)
+    effects.transitions.reveals.reveal_pop(mut b, 0.0, 0.4, 0.5)
+    for a in b.anims.view_of() {
+        if a.prop is .Scale {
+            assert a.track.sample(0.0) > 0.45 && a.track.sample(0.0) < 0.55
+            assert a.track.sample(0.4) > 0.99 && a.track.sample(0.4) < 1.01
+        }
+    }
+}
+
+test "grid stagger spaces delays row-major" {
+    assert effects.transitions.reveals.stagger_delay(0u64, 3u64, 0.05) == 0.0
+    let d1 = effects.transitions.reveals.stagger_delay(1u64, 3u64, 0.05)
+    assert d1 > 0.049 && d1 < 0.051
+    let d3 = effects.transitions.reveals.stagger_delay(3u64, 3u64, 0.05)
+    assert d3 > 0.049 && d3 < 0.051
+    let d4 = effects.transitions.reveals.stagger_delay(4u64, 3u64, 0.05)
+    assert d4 > 0.099 && d4 < 0.101
+    let l = blood_motion.layer.round_rect(40.0, 40.0, 6.0)
+    l.move_to(50.0, 50.0)
+    effects.transitions.reveals.grid_stagger(mut l, 4u64, 3u64, 0.05, 0.3, 20.0)
+    for a in l.anims.view_of() {
+        if a.prop is .Y {
+            assert a.track.sample(0.1) > 69.0
+            assert a.track.sample(0.6) > 49.0 && a.track.sample(0.6) < 51.0
+        }
+    }
+}
+
+test "clip rect reveal keeps its corner pinned while it grows" {
+    let l = blood_motion.layer.rect(100.0, 60.0)
+    l.move_to(80.0, 45.0)
+    effects.transitions.reveals.clip_rect_reveal(mut l, 80.0, 45.0, 100.0, 60.0, "tl", 0.1, 0.4)
+    let m = l.mask ?? blood_motion.layer.mask(blood_motion.shapes.rect(1.0, 1.0, 0.0))
+    let sc = mask_anim(m, .Scale) ?? blood_motion.track.still(1.0)
+    let mx = mask_anim(m, .X) ?? blood_motion.track.still(0.0)
+    let my = mask_anim(m, .Y) ?? blood_motion.track.still(0.0)
+    assert sc.sample(0.1) < 0.01
+    assert sc.sample(0.5) > 0.99
+    let mid_t = 0.3
+    let s = sc.sample(mid_t)
+    assert s > 0.4 && s < 0.95
+    let left_edge = mx.sample(mid_t) - 50.0 * s
+    let top_edge = my.sample(mid_t) - 30.0 * s
+    assert left_edge > 29.5 && left_edge < 30.5
+    assert top_edge > 14.5 && top_edge < 15.5
+}
+
+test "masked text and radial reveals attach animated masks in scene time" {
+    let l = blood_motion.layer.rect(120.0, 40.0)
+    l.move_to(80.0, 45.0)
+    l.start_at(0.2)
+    effects.transitions.reveals.masked_text_reveal(mut l, 80.0, 45.0, 120.0, 40.0, 0.0, 0.4)
+    let m = l.mask ?? blood_motion.layer.mask(blood_motion.shapes.rect(1.0, 1.0, 0.0))
+    assert m.feather > 10.0
+    let xa = mask_anim(m, .X) ?? blood_motion.track.still(0.0)
+    assert xa.sample(0.2) < 40.0
+    assert xa.sample(0.6) > 120.0
+
+    let c = blood_motion.layer.circle(30.0)
+    effects.transitions.reveals.radial_sweep_reveal(mut c, 80.0, 45.0, 60.0, 0.0, 0.5, 3.0)
+    let mc = c.mask ?? blood_motion.layer.mask(blood_motion.shapes.circle(1.0))
+    assert mc.x > 79.0 && mc.x < 81.0
+    let cs = mask_anim(mc, .Scale) ?? blood_motion.track.still(1.0)
+    assert cs.sample(0.0) < 0.01
+    assert cs.sample(0.5) > 0.99
+}
+
+test "line draw, underline and text animators expose usable tracks" {
+    let l = blood_motion.layer.line(200.0, 0.0)
+    effects.transitions.reveals.line_draw_reveal(mut l, 0.1, 0.5)
+    let mut_found = false
+    for a in l.anims.view_of() {
+        if a.prop is .TrimEnd {
+            mut_found = true
+            assert a.track.sample(0.1) < 0.01
+            assert a.track.sample(0.6) > 0.99
+        }
+    }
+    assert mut_found
+    let u = effects.transitions.reveals.underline(20.0, 60.0, 160.0, 4.0, blood_motion.color.WHITE, 0.0, 0.4)
+    assert u.anims.len() == 1u64
+    let ta = effects.transitions.reveals.text_char_cascade(0.03, 0.5, 30.0)
+    assert ta.unit is .Char
+    let y = ta.y ?? blood_motion.track.still(0.0)
+    assert y.sample(0.0) > 29.0
+    assert y.sample(0.5) > -0.5 && y.sample(0.5) < 0.5
+    let tw = effects.transitions.reveals.text_word_cascade(0.05, 0.5, 20.0)
+    assert tw.unit is .Word
+    let ts = effects.transitions.reveals.text_stagger_scale(0.04, 0.3)
+    let sc = ts.scale ?? blood_motion.track.still(1.0)
+    assert sc.sample(0.0) > 0.25 && sc.sample(0.0) < 0.35
+}
+
+test "clip rect reveal grows the visible pixels in a rendered frame" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#101020"))
+    let card = blood_motion.layer.rect(100.0, 60.0)
+    card.move_to(80.0, 45.0)
+    card.fill(blood_motion.color.WHITE)
+    effects.transitions.reveals.clip_rect_reveal(mut card, 80.0, 45.0, 100.0, 60.0, "tl", 0.1, 0.5)
+    sc.add(card)
+    let early = blood_motion.scene.render_frame(sc, fonts, 3u64)
+    let late = blood_motion.scene.render_frame(sc, fonts, 30u64)
+    let mut_e = 0u64
+    let mut_l = 0u64
+    for i in 0..160u64 * 90u64 {
+        let o = i * 4u64
+        if early[o] > 200u8 { mut_e += 1u64 }
+        if late[o] > 200u8 { mut_l += 1u64 }
+    }
+    assert mut_e < 50u64
+    assert mut_l > 3000u64
+}

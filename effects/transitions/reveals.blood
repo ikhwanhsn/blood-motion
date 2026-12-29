@@ -1,0 +1,226 @@
+/// Reveal helpers: layer presets built from keyframe tracks, alpha masks and trim paths.
+/// Layer tracks are in layer-local time; mask reveals add the layer's `from` so `delay` is
+/// always measured from the moment the layer starts.
+namespace effects.transitions.reveals
+
+fn rclamp(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+fn span(start: f32, end: f32, from: f32, to: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.ke(start, from, e),
+        blood_motion.track.k(end, to),
+    ])
+}
+
+/// Fade in while rising from `dy` px below the layer's base position.
+pub fn reveal_fade_up(mut l: blood_motion.layer.Layer, delay: f32, dur: f32, dy: f32) {
+    let by = l.y
+    l.animate(.Opacity, span(delay, delay + dur * 0.7, 0.0, 1.0, blood_motion.ease.OUT_CUBIC))
+    l.animate(.Y, span(delay, delay + dur, by + dy, by, blood_motion.ease.OUT_CUBIC))
+}
+
+/// Fade in while sliding horizontally from `base_x + dx` to the base position.
+pub fn reveal_slide_x(mut l: blood_motion.layer.Layer, delay: f32, dur: f32, dx: f32) {
+    let bx = l.x
+    l.animate(.Opacity, span(delay, delay + dur * 0.6, 0.0, 1.0, blood_motion.ease.OUT_CUBIC))
+    l.animate(.X, span(delay, delay + dur, bx + dx, bx, blood_motion.ease.OUT_EXPO))
+}
+
+/// Fade in while scaling from `from_scale` of the base scale with a back-eased settle.
+pub fn reveal_pop(mut l: blood_motion.layer.Layer, delay: f32, dur: f32, from_scale: f32) {
+    let bs = l.scale
+    l.animate(.Opacity, span(delay, delay + dur * 0.5, 0.0, 1.0, blood_motion.ease.OUT_SINE))
+    l.animate(.Scale, span(delay, delay + dur, bs * from_scale, bs, blood_motion.ease.OUT_BACK))
+}
+
+/// Fade in while spinning from `base_rotate + deg` into place.
+pub fn reveal_spin(mut l: blood_motion.layer.Layer, delay: f32, dur: f32, deg: f32) {
+    let br = l.rotate
+    let bs = l.scale
+    l.animate(.Opacity, span(delay, delay + dur * 0.5, 0.0, 1.0, blood_motion.ease.OUT_SINE))
+    l.animate(.Rotate, span(delay, delay + dur, br + deg, br, blood_motion.ease.OUT_CUBIC))
+    l.animate(.Scale, span(delay, delay + dur, bs * 0.82, bs, blood_motion.ease.OUT_BACK))
+}
+
+/// Stagger delay for a grid item at linear `index`, row-major across `cols` columns.
+pub fn stagger_delay(index: u64, cols: u64, stagger: f32) -> f32 {
+    let c = std.num.max(1u64, cols)
+    let col = index % c
+    let row = index / c
+    (row + col).to_f32() * stagger
+}
+
+/// Grid stagger: rises and fades a layer with a delay derived from its grid position.
+pub fn grid_stagger(mut l: blood_motion.layer.Layer, index: u64, cols: u64, stagger: f32, dur: f32, dy: f32) {
+    let d = stagger_delay(index, cols, stagger)
+    reveal_fade_up(mut l, d, dur, dy)
+}
+
+/// Masked text reveal: a feathered rect mask slides left to right across the text block.
+pub fn masked_text_reveal(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, delay: f32, dur: f32) {
+    mask_wipe_x(mut l, cx, cy, width, height, false, delay, dur, 26.0)
+}
+
+/// Masked text reveal travelling top to bottom.
+pub fn masked_text_reveal_down(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, delay: f32, dur: f32) {
+    mask_wipe_y(mut l, cx, cy, width, height, false, delay, dur, 26.0)
+}
+
+/// Horizontal feathered wipe mask: slides a rect mask across the content (`reverse` runs right
+/// to left).
+pub fn mask_wipe_x(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, reverse: bool, delay: f32, dur: f32, feather: f32) {
+    let mw = std.num.max(40.0, width * 0.55)
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(mw, height + 80.0, 0.0))
+    m.x = cx
+    m.y = cy
+    m.feather = feather
+    let a = cx - width * 0.5 - mw * 0.5
+    let b = cx + width * 0.5 + mw * 0.5
+    let x0 = if reverse { b } else { a }
+    let x1 = if reverse { a } else { b }
+    m.anims.push(blood_motion.layer.anim(.X, span(l.from + delay, l.from + delay + dur, x0, x1, blood_motion.ease.OUT_CUBIC)))
+    l.set_mask(m)
+}
+
+/// Vertical feathered wipe mask (top to bottom, or bottom to top with `reverse`).
+pub fn mask_wipe_y(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, reverse: bool, delay: f32, dur: f32, feather: f32) {
+    let mh = std.num.max(40.0, height * 0.55)
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(width + 80.0, mh, 0.0))
+    m.x = cx
+    m.y = cy
+    m.feather = feather
+    let a = cy - height * 0.5 - mh * 0.5
+    let b = cy + height * 0.5 + mh * 0.5
+    let y0 = if reverse { b } else { a }
+    let y1 = if reverse { a } else { b }
+    m.anims.push(blood_motion.layer.anim(.Y, span(l.from + delay, l.from + delay + dur, y0, y1, blood_motion.ease.OUT_CUBIC)))
+    l.set_mask(m)
+}
+
+/// Clip-rect reveal from a corner (`tl`, `tr`, `bl`, `br`): a hard-edged rect mask grows from
+/// that corner while the corner stays pinned.
+pub fn clip_rect_reveal(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, corner: str, delay: f32, dur: f32) {
+    let c = blood_motion.textutil.normalize(corner)
+    let sx = if c == "tr" || c == "br" { 1.0 } else { -1.0 }
+    let sy = if c == "bl" || c == "br" { 1.0 } else { -1.0 }
+    let hw = width * 0.5
+    let hh = height * 0.5
+    let corner_x = cx + sx * hw
+    let corner_y = cy + sy * hh
+    let t0 = l.from + delay
+    let t1 = t0 + dur
+    let e = blood_motion.ease.OUT_CUBIC
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(width, height, 0.0))
+    m.anims.push(blood_motion.layer.anim(.Scale, span(t0, t1, 0.001, 1.0, e)))
+    m.anims.push(blood_motion.layer.anim(.X, span(t0, t1, corner_x - sx * hw * 0.001, corner_x - sx * hw, e)))
+    m.anims.push(blood_motion.layer.anim(.Y, span(t0, t1, corner_y - sy * hh * 0.001, corner_y - sy * hh, e)))
+    l.set_mask(m)
+}
+
+/// Radial sweep: a feathered circle mask expands from `(cx, cy)` to `radius`.
+pub fn radial_sweep_reveal(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, radius: f32, delay: f32, dur: f32, feather: f32) {
+    let m = blood_motion.layer.mask(blood_motion.shapes.circle(radius))
+    m.x = cx
+    m.y = cy
+    m.feather = feather
+    m.anims.push(blood_motion.layer.anim(.Scale, span(l.from + delay, l.from + delay + dur, 0.001, 1.0, blood_motion.ease.OUT_CUBIC)))
+    l.set_mask(m)
+}
+
+/// Hard-edged iris reveal from `(cx, cy)`.
+pub fn iris_reveal(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, radius: f32, delay: f32, dur: f32) {
+    radial_sweep_reveal(mut l, cx, cy, radius, delay, dur, 2.0)
+}
+
+/// Curtain reveal: a soft rect mask opens from the centre of the content.
+pub fn curtain_reveal(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, delay: f32, dur: f32) {
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(width, height, 0.0))
+    m.x = cx
+    m.y = cy
+    m.feather = 8.0
+    m.anims.push(blood_motion.layer.anim(.Scale, span(l.from + delay, l.from + delay + dur, 0.001, 1.0, blood_motion.ease.IN_OUT_CUBIC)))
+    l.set_mask(m)
+}
+
+/// Hard-edged box reveal opening from the centre.
+pub fn box_reveal(mut l: blood_motion.layer.Layer, cx: f32, cy: f32, width: f32, height: f32, delay: f32, dur: f32) {
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(width, height, 0.0))
+    m.x = cx
+    m.y = cy
+    m.anims.push(blood_motion.layer.anim(.Scale, span(l.from + delay, l.from + delay + dur, 0.001, 1.0, blood_motion.ease.OUT_CUBIC)))
+    l.set_mask(m)
+}
+
+/// Line draw reveal: trims a stroke layer on from start to end.
+pub fn line_draw_reveal(mut l: blood_motion.layer.Layer, delay: f32, dur: f32) {
+    l.animate(.TrimEnd, span(delay, delay + dur, 0.0, 1.0, blood_motion.ease.OUT_EXPO))
+}
+
+/// Builds an underline line layer (left to right) and draws it on between `delay` and
+/// `delay + dur` in layer-local time. Position (x, y) is the left end.
+pub fn underline(x: f32, y: f32, width: f32, thickness: f32, color: blood_motion.color.Rgba, delay: f32, dur: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.line(width, 0.0)
+    l.move_to(x, y)
+    l.stroke(color, thickness)
+    line_draw_reveal(mut l, delay, dur)
+    l
+}
+
+/// Per-character cascade: rise, fade and settle with a stagger.
+pub fn text_char_cascade(stagger: f32, dur: f32, dy: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, dy, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(dur, 0.0),
+        ])),
+        scale: .None,
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(dur * 0.45, 1.0),
+        ])),
+    }
+}
+
+/// Per-word cascade: each word rises and fades in.
+pub fn text_word_cascade(stagger: f32, dur: f32, dy: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Word,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, dy, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(dur, 0.0),
+        ])),
+        scale: .None,
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(dur * 0.4, 1.0),
+        ])),
+    }
+}
+
+/// Per-character scale pop with a stagger.
+pub fn text_stagger_scale(stagger: f32, from_scale: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .None,
+        scale: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, from_scale, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(0.45, 1.0),
+        ])),
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.16, 1.0),
+        ])),
+    }
+}

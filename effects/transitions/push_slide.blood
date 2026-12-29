@@ -1,0 +1,28 @@
+/// Directional pushes: the incoming shot slides over the outgoing shot, which trails behind
+/// at a `parallax` factor (1.0 = a rigid push, lower = a parallax offset).
+namespace effects.transitions.push_slide
+
+/// Incoming shot enters from the right, pushing the frame left.
+pub fn push_left(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.push(duration, 0.0, 1.0)
+}
+
+/// Incoming shot enters from the left, pushing the frame right.
+pub fn push_right(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.push(duration, 180.0, 1.0)
+}
+
+/// Incoming shot enters from below, pushing the frame up.
+pub fn push_up(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.push(duration, 90.0, 1.0)
+}
+
+/// Incoming shot enters from above, pushing the frame down.
+pub fn push_down(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.push(duration, -90.0, 1.0)
+}
+
+/// Push at any angle where the outgoing shot moves at `parallax` speed.
+pub fn parallax_push(duration: f32, angle: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.push(duration, angle, 0.55).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

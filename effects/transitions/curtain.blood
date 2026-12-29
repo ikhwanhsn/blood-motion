@@ -1,0 +1,12 @@
+/// Curtain: two feathered panels split from the centre line to reveal the incoming shot.
+namespace effects.transitions.curtain
+
+/// Horizontal curtain: panels retract left and right.
+pub fn curtain(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.curtain(duration, false, 0.09).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}
+
+/// Vertical curtain: panels retract up and down.
+pub fn curtain_vertical(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.curtain(duration, true, 0.09).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

@@ -1,0 +1,12 @@
+/// Light-leak wipe: a directional wipe with a warm additive light band at the leading edge.
+namespace effects.transitions.light_leak
+
+/// Warm orange light-leak sweeping left to right.
+pub fn light_leak_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.light_leak(duration, blood_motion.color.hex("#ff8a3d"), 0.0).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}
+
+/// Light leak at any angle and colour.
+pub fn light_leak_color(duration: f32, color: blood_motion.color.Rgba, angle: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.light_leak(duration, color, angle).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}
