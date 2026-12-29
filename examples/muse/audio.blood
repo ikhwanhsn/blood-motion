@@ -1,0 +1,74 @@
+/// Muse soundtrack on the reference's 123 BPM grid (70 beats, first beat 0.093 s), built from
+/// the Wave-1 AudioPlan cues: deep impacts for kicks, high ticks for hats, harmonic ticks for
+/// claps and the 56-event accent list from the BLMO-2 teardown (whooshes as risers, booms as
+/// low impacts, pops/ticks as tonal ticks).
+namespace examples.muse.audio
+
+fn bpm() -> f32 { 123.0 }
+fn first_beat() -> f32 { 0.093 }
+fn beat_sec() -> f32 { 60.0 / 123.0 }
+
+pub fn plan() -> blood_motion.audio.AudioPlan {
+    let plan = blood_motion.audio.AudioPlan.new()
+    plan.bed(55.0, -38.0)
+    plan.bed(110.0, -42.0)
+
+    let b = beat_sec()
+    let n: u64 = 70u64
+    for i in 0..n {
+        let t = first_beat() + i.to_f32() * b
+        let bar_pos = i % 4u64
+        // kick on every beat, snare proxy on 2 & 4, 8th-note hats
+        plan.impact(t, 0.5, if bar_pos == 0u64 { -13.0 } else { -17.0 })
+        if bar_pos == 1u64 || bar_pos == 3u64 {
+            plan.tick(t, 185.0, 0.12, -17.0)
+        }
+        plan.tick(t + b * 0.5, 3400.0, if i % 2u64 == 0u64 { -0.35 } else { 0.35 }, -25.0)
+        if i % 2u64 == 1u64 {
+            plan.tick(t + b * 0.25, 4200.0, 0.25, -29.0)
+        }
+    }
+
+    // accent list (timeline.json highlights): risers/whooshes, booms, pops and ticks
+    plan.impact(0.04, 0.6, -9.0)
+    plan.riser(1.33, 0.5, -16.0)
+    plan.impact(3.51, 0.8, -10.0)
+    plan.tick(4.35, 900.0, 0.0, -13.0)
+    plan.tick(4.98, 760.0, 0.2, -15.0)
+    plan.riser(8.39, 0.37, -13.0)
+    plan.impact(8.57, 0.5, -10.0)
+    plan.riser(9.47, 0.12, -11.0)
+    plan.impact(9.97, 0.4, -7.0)
+    plan.tick(10.34, 660.0, 0.0, -13.0)
+    plan.impact(10.68, 0.7, -12.0)
+    plan.impact(11.04, 0.4, -7.0)
+    plan.tick(12.17, 520.0, 0.0, -14.0)
+    plan.tick(12.78, 600.0, -0.1, -14.0)
+    plan.impact(13.17, 0.45, -7.0)
+    plan.tick(13.17, 1040.0, 0.1, -13.0)
+    plan.tick(14.25, 720.0, -0.2, -14.0)
+    plan.tick(15.22, 880.0, 0.2, -14.0)
+    plan.riser(16.72, 0.2, -15.0)
+    plan.tick(16.9, 700.0, 0.0, -15.0)
+    plan.tick(17.17, 820.0, 0.1, -15.0)
+    plan.tick(17.66, 880.0, 0.0, -13.0)
+    plan.tick(17.9, 990.0, 0.2, -15.0)
+    plan.tick(18.14, 1100.0, -0.2, -15.0)
+    plan.tick(19.13, 640.0, 0.0, -15.0)
+    plan.tick(20.1, 560.0, -0.25, -13.0)
+    plan.tick(20.87, 780.0, 0.1, -14.0)
+    plan.impact(21.5, 0.4, -8.0)
+    plan.impact(22.0, 0.7, -12.0)
+    plan.tick(23.03, 780.0, 0.0, -14.0)
+    plan.tick(24.0, 700.0, 0.0, -14.0)
+    plan.tick(24.49, 900.0, 0.1, -16.0)
+    plan.riser(25.6, 0.33, -12.0)
+    plan.tick(25.95, 880.0, 0.0, -14.0)
+    plan.riser(27.42, 0.4, -15.0)
+    plan.tick(27.9, 990.0, 0.15, -13.0)
+    plan.tick(29.37, 660.0, -0.1, -14.0)
+    plan.tick(32.3, 880.0, 0.0, -14.0)
+    plan.impact(33.18, 0.8, -10.0)
+    plan.tick(33.2, 1760.0, 0.0, -8.0)
+    plan
+}

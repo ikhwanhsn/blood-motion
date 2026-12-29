@@ -1,0 +1,688 @@
+/// Shots S16–S23 of the Muse rebuild: the reading cutaway stand-in, schedule picker, slider
+/// drag, trip-plan cutaway stand-in, orbit hub (two states), "built in safeguard", the
+/// punctuation-glyph halo "You stay in control", and the squiggle logo end card fading to black.
+namespace examples.muse.shots_c
+
+fn ink() -> blood_motion.color.Rgba { examples.muse.common.ink() }
+fn white() -> blood_motion.color.Rgba { examples.muse.common.white() }
+fn blue() -> blood_motion.color.Rgba { examples.muse.common.blue() }
+
+fn out_cubic() -> blood_motion.ease.Ease { blood_motion.ease.OUT_CUBIC }
+fn out_expo() -> blood_motion.ease.Ease { blood_motion.ease.OUT_EXPO }
+fn out_back() -> blood_motion.ease.Ease { blood_motion.ease.OUT_BACK }
+fn in_out_sine() -> blood_motion.ease.Ease { blood_motion.ease.IN_OUT_SINE }
+
+// ---------------------------------------------------------------------------------------------
+// S16 — 22.00–22.68 — Live-action man at desk (STAND-IN plate) + "From organizing" pill.
+
+fn shelf_book(w: f32, h: f32, x: f32, y: f32, hex: str, rot: f32) -> blood_motion.layer.Layer {
+    let b = blood_motion.layer.round_rect(w, h, 4.0)
+    b.move_to(x, y)
+    b.rotate_to(rot)
+    b.fill(blood_motion.color.hex(hex))
+    b
+}
+
+pub fn s16() -> blood_motion.scene.Scene {
+    let dur = 0.68
+    let sc = examples.muse.common.scene(dur)
+
+    let plate: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(20)
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#cdbca6"), blood_motion.color.hex("#73624e")).angle(150.0)))
+    plate.push(bg)
+    // framed art + window
+    let art1 = blood_motion.layer.round_rect(120.0, 150.0, 6.0)
+    art1.move_to(150.0, 190.0)
+    art1.fill(blood_motion.color.hex("#a07c5c"))
+    plate.push(art1)
+    let art2 = blood_motion.layer.round_rect(90.0, 120.0, 6.0)
+    art2.move_to(290.0, 170.0)
+    art2.fill(blood_motion.color.hex("#c9b8a0"))
+    plate.push(art2)
+    let win = blood_motion.layer.round_rect(430.0, 330.0, 10.0)
+    win.move_to(1010.0, 210.0)
+    win.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#fbefd3"), blood_motion.color.hex("#d8c39b")).angle(120.0)))
+    win.add_fx(blood_motion.layer.blur_fx(4.0))
+    plate.push(win)
+    let desk = blood_motion.layer.rect(1280.0, 200.0)
+    desk.move_to(640.0, 640.0)
+    desk.fill(blood_motion.color.hex("#8a7155"))
+    plate.push(desk)
+    // teal book being flipped
+    let book = blood_motion.layer.round_rect(240.0, 40.0, 8.0)
+    book.move_to(690.0, 520.0)
+    book.rotate_to(-7.0)
+    book.fill(blood_motion.color.hex("#2f8f8a"))
+    plate.push(book)
+    let book2 = blood_motion.layer.round_rect(210.0, 26.0, 6.0)
+    book2.move_to(720.0, 502.0)
+    book2.rotate_to(-13.0)
+    book2.fill(blood_motion.color.hex("#3fa6a0"))
+    plate.push(book2)
+    // man silhouette
+    let torso = blood_motion.layer.round_rect(250.0, 300.0, 90.0)
+    torso.move_to(520.0, 520.0)
+    torso.fill(blood_motion.color.hex("#3d3a34"))
+    plate.push(torso)
+    let head = blood_motion.layer.circle(62.0)
+    head.move_to(520.0, 316.0)
+    head.fill(blood_motion.color.hex("#d9b08c"))
+    plate.push(head)
+    let hair = blood_motion.layer.round_rect(120.0, 70.0, 30.0)
+    hair.move_to(520.0, 272.0)
+    hair.fill(blood_motion.color.hex("#3b2f25"))
+    plate.push(hair)
+    let arm = blood_motion.layer.round_rect(190.0, 44.0, 22.0)
+    arm.move_to(650.0, 470.0)
+    arm.rotate_to(14.0)
+    arm.fill(blood_motion.color.hex("#46423a"))
+    plate.push(arm)
+    for l in plate.view_of() {
+        let c = l.clone()
+        sc.add(c)
+    }
+    examples.muse.common.glow(mut sc, 1000.0, 180.0, 260.0, "#fff0cc", 0.35, 5u64)
+
+    let tag = examples.muse.common.pill("From organizing", 15.0, 196.0, 42.0, white(), ink(), "bold")
+    tag.move_to(640.0, 326.0)
+    tag.start_at(0.03)
+    tag.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    tag.enter_fade(0.08)
+    sc.add(tag)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.22))
+    sc.post(blood_motion.scene.PostFx.Grain(0.03))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S17 — 22.68–24.03 — Schedule a meeting: 2x2 time-card picker with glove cursor.
+
+fn time_card(label: str, w: f32, h: f32, selected_at: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let bg = examples.muse.common.card(w, h, 28.0, white(), 0.10)
+    kids.push(bg)
+    if selected_at > 0.0 {
+        let sel = blood_motion.layer.round_rect(w, h, 28.0)
+        sel.fill(examples.muse.common.sel_deep())
+        sel.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(selected_at, 0.0),
+            blood_motion.track.ke(selected_at + 0.12, 1.0, out_cubic())
+        ]))
+        kids.push(sel)
+    }
+    let t = blood_motion.layer.text(label, 56.0, "bold")
+    t.fill(ink())
+    kids.push(t)
+    blood_motion.layer.group(kids)
+}
+
+pub fn s17() -> blood_motion.scene.Scene {
+    let dur = 1.35
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 57u64)
+
+    let head = blood_motion.layer.text("Schedule a meeting for tomorrow.", 30.0, "bold")
+    head.move_to(60.0, 128.0)
+    head.anchor(.TopLeft)
+    head.fill(ink())
+    head.enter_fade(0.2)
+    sc.add(head)
+    let dots = blood_motion.layer.text("...", 30.0, "bold")
+    dots.move_to(1180.0, 128.0)
+    dots.anchor(.TopLeft)
+    dots.fill(ink())
+    dots.enter_fade(0.25)
+    sc.add(dots)
+
+    let labels: Vec<str> = ["10:30 AM", "12:00 PM", "3:30 PM", "5:00 PM"]
+    let cx: Vec<f32> = [340.0, 942.0, 340.0, 942.0]
+    let cy: Vec<f32> = [275.0, 275.0, 482.0, 482.0]
+    for i in 0..4u64 {
+        let w = if i == 1u64 || i == 3u64 { 575.0 } else { 560.0 }
+        let c = time_card(labels[i], w, 170.0, if i == 0u64 { 1.10 } else { 0.0 })
+        c.move_to(cx[i], cy[i])
+        c.start_at(0.02 + i.to_f32() * 0.05)
+        c.enter_pop(0.86, blood_motion.ease.BOUNCY)
+        c.enter_fade(0.08)
+        sc.add(c)
+    }
+
+    let glove = examples.muse.common.glove_cursor()
+    glove.scale_to(1.35)
+    glove.move_to(560.0, 200.0)
+    glove.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 560.0),
+        blood_motion.track.ke(0.38, 1000.0, in_out_sine()),
+        blood_motion.track.ke(0.78, 470.0, in_out_sine()),
+        blood_motion.track.ke(1.08, 520.0, in_out_sine()),
+        blood_motion.track.ke(1.24, 420.0, in_out_sine())
+    ]))
+    glove.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 200.0),
+        blood_motion.track.ke(0.38, 320.0, in_out_sine()),
+        blood_motion.track.ke(0.78, 500.0, in_out_sine()),
+        blood_motion.track.ke(1.08, 380.0, in_out_sine()),
+        blood_motion.track.ke(1.24, 300.0, in_out_sine())
+    ]))
+    glove.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -8.0),
+        blood_motion.track.ke(0.5, 6.0, in_out_sine()),
+        blood_motion.track.ke(1.08, -4.0, in_out_sine()),
+        blood_motion.track.ke(1.20, 8.0, in_out_sine()),
+        blood_motion.track.ke(1.30, 0.0, in_out_sine())
+    ]))
+    glove.start_at(0.02)
+    glove.enter_fade(0.1)
+    sc.add(glove)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S18 — 24.03–25.60 — "Shopping cart limet set" budget slider dragged $207 → $250.
+
+pub fn s18() -> blood_motion.scene.Scene {
+    let dur = 1.57
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 61u64)
+
+    let head = blood_motion.layer.text("Shopping cart limet set", 54.0, "bold")
+    head.move_to(640.0, 104.0)
+    head.fill(ink())
+    head.enter_fade(0.2)
+    sc.add(head)
+
+    let btn = blood_motion.layer.circle(30.0)
+    btn.move_to(1180.0, 100.0)
+    btn.fill(blood_motion.color.hex("#dbe6ff"))
+    sc.add(btn)
+    let arr = effects.icons.icons.icon_auto("arrow-right", 28.0, blue()) ?? blood_motion.layer.circle(1.0)
+    arr.move_to(1180.0, 100.0)
+    sc.add(arr)
+
+    let start_lbl = blood_motion.layer.text("$50", 30.0, "regular")
+    start_lbl.move_to(112.0, 202.0)
+    start_lbl.fill(ink())
+    sc.add(start_lbl)
+
+    // track + blue fill (to the knob's final x) + a track-coloured cover that retreats with the knob
+    let track = blood_motion.layer.round_rect(1140.0, 12.0, 6.0)
+    track.move_to(650.0, 252.0)
+    track.fill(blood_motion.color.hex("#dfe2ee"))
+    sc.add(track)
+    let fill = blood_motion.layer.round_rect(660.0, 12.0, 6.0)
+    fill.move_to(80.0 + 330.0, 252.0)
+    fill.fill(blue())
+    sc.add(fill)
+    let cover = blood_motion.layer.rect(270.0, 12.0)
+    cover.move_to(605.0, 252.0)
+    cover.fill(blood_motion.color.hex("#dfe2ee"))
+    cover.start_at(0.04)
+    cover.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 605.0),
+        blood_motion.track.ke(1.20, 875.0, out_cubic())
+    ]))
+    sc.add(cover)
+
+    // knob + value bubble following the knob
+    let knobx = blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 470.0),
+        blood_motion.track.ke(1.20, 740.0, out_cubic())
+    ])
+    let knob = blood_motion.layer.circle(20.0)
+    knob.move_to(470.0, 252.0)
+    knob.fill(white())
+    knob.stroke(blue(), 6.5)
+    knob.add_fx(blood_motion.layer.shadow(0.0, 4.0, 10.0, 0.16))
+    knob.animate(.X, knobx.clone())
+    knob.start_at(0.02)
+    knob.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    knob.enter_fade(0.08)
+    sc.add(knob)
+
+    let vals: Vec<i64> = [207i64, 214i64, 221i64, 230i64, 237i64, 243i64, 249i64, 250i64]
+    let bubble_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let bbg = blood_motion.layer.round_rect(118.0, 48.0, 14.0)
+    bbg.fill(white())
+    bbg.add_fx(blood_motion.layer.shadow(0.0, 4.0, 10.0, 0.14))
+    bubble_kids.push(bbg)
+    let dt = 1.16 / 8.0
+    for k in 0..8u64 {
+        let lbl = blood_motion.layer.text("$${vals[k]}", 30.0, "bold")
+        lbl.fill(ink())
+        lbl.start_at(k.to_f32() * dt)
+        if k < 7u64 {
+            lbl.exit_fade(dt - 0.02, 0.02, out_cubic())
+        }
+        bubble_kids.push(lbl)
+    }
+    let bubble = blood_motion.layer.group(bubble_kids)
+    bubble.move_to(470.0, 194.0)
+    bubble.animate(.X, knobx.clone())
+    bubble.start_at(0.02)
+    bubble.enter_fade(0.1)
+    sc.add(bubble)
+
+    // category pills + hover highlight
+    let cats: Vec<str> = ["T-shirt", "Shirts", "Pants"]
+    let px: Vec<f32> = [166.0, 336.0, 490.0]
+    for i in 0..3u64 {
+        let p = examples.muse.common.pill(cats[i], 23.0, 158.0, 58.0, white(), ink(), "bold")
+        p.move_to(px[i], 392.0)
+        p.enter_fade(0.2)
+        sc.add(p)
+    }
+    let hl = blood_motion.layer.round_rect(166.0, 64.0, 32.0)
+    hl.move_to(166.0, 392.0)
+    hl.fill(blood_motion.color.hex("#e3ecff").with_alpha(0.7))
+    hl.stroke(blood_motion.color.hex("#7fa4f5"), 1.5)
+    hl.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 166.0),
+        blood_motion.track.k(0.5, 166.0),
+        blood_motion.track.ke(0.7, 336.0, out_cubic()),
+        blood_motion.track.k(1.0, 336.0),
+        blood_motion.track.ke(1.2, 490.0, out_cubic())
+    ]))
+    hl.enter_fade(0.2)
+    sc.add(hl)
+
+    let glove = examples.muse.common.glove_cursor()
+    glove.scale_to(1.75)
+    glove.move_to(470.0, 250.0)
+    glove.animate(.X, knobx.clone())
+    glove.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 248.0),
+        blood_motion.track.ke(0.6, 262.0, in_out_sine()),
+        blood_motion.track.ke(1.2, 246.0, in_out_sine())
+    ]))
+    glove.start_at(0.02)
+    glove.enter_fade(0.1)
+    sc.add(glove)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S19 — 25.27–27.00 — Live-action reading (STAND-IN plate) + "Trip plan" tag + blue type-on.
+
+pub fn s19() -> blood_motion.scene.Scene {
+    let dur = 1.73
+    let sc = examples.muse.common.scene(dur)
+
+    // ---- stand-in plate: sunlit window, wooden table, reader ----
+    examples.muse.common.wash(mut sc, "#d9cdb9", "#7c6b57", 150.0)
+    let win = blood_motion.layer.round_rect(420.0, 420.0, 14.0)
+    win.move_to(980.0, 250.0)
+    win.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#fbf1d8"), blood_motion.color.hex("#d9c9a4")).angle(120.0)))
+    win.add_fx(blood_motion.layer.blur_fx(5.0))
+    sc.add(win)
+    let mull = blood_motion.layer.rect(10.0, 420.0)
+    mull.move_to(980.0, 250.0)
+    mull.fill(blood_motion.color.hex("#6d5c48"))
+    sc.add(mull)
+    let mull2 = blood_motion.layer.rect(420.0, 10.0)
+    mull2.move_to(980.0, 250.0)
+    mull2.fill(blood_motion.color.hex("#6d5c48"))
+    sc.add(mull2)
+    let table = blood_motion.layer.rect(1280.0, 230.0)
+    table.move_to(640.0, 610.0)
+    table.fill(blood_motion.color.hex("#86705a"))
+    sc.add(table)
+    let torso = blood_motion.layer.round_rect(280.0, 290.0, 90.0)
+    torso.move_to(520.0, 470.0)
+    torso.fill(blood_motion.color.hex("#4f4d3c"))
+    sc.add(torso)
+    let head = blood_motion.layer.circle(60.0)
+    head.move_to(520.0, 286.0)
+    head.fill(blood_motion.color.hex("#d8ae88"))
+    sc.add(head)
+    let hair = blood_motion.layer.round_rect(118.0, 64.0, 28.0)
+    hair.move_to(520.0, 240.0)
+    hair.fill(blood_motion.color.hex("#3c2f24"))
+    sc.add(hair)
+    let notebook = blood_motion.layer.round_rect(200.0, 110.0, 8.0)
+    notebook.move_to(660.0, 540.0)
+    notebook.rotate_to(8.0)
+    notebook.fill(blood_motion.color.hex("#efe3c8"))
+    sc.add(notebook)
+    let cup = blood_motion.layer.circle(24.0)
+    cup.move_to(840.0, 500.0)
+    cup.fill(blood_motion.color.hex("#f3efe6"))
+    sc.add(cup)
+    let plant = blood_motion.layer.circle(64.0)
+    plant.move_to(1190.0, 420.0)
+    plant.fill(blood_motion.color.hex("#5d7a4a"))
+    sc.add(plant)
+
+    // drifting sparkles
+    for i in 0..10u64 {
+        let sx = 160.0 + 1000.0 * effects.backgrounds.common.hash01(71u64, i * 3u64 + 1u64)
+        let sy = 90.0 + 420.0 * effects.backgrounds.common.hash01(73u64, i * 5u64 + 2u64)
+        let r = 4.0 + 6.0 * effects.backgrounds.common.hash01(79u64, i)
+        let s = examples.muse.common.sparkle(sx, sy, r, white().with_alpha(0.85))
+        s.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.2),
+            blood_motion.track.ke(0.5 + 0.4 * effects.backgrounds.common.hash01(83u64, i), 1.0, in_out_sine()),
+            blood_motion.track.ke(1.5 + 0.2 * effects.backgrounds.common.hash01(89u64, i), 0.15, in_out_sine())
+        ]))
+        s.loop_float(-6.0, 2.0 + effects.backgrounds.common.hash01(97u64, i) * 2.0)
+        sc.add(s)
+    }
+
+    let tag_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let tbg = blood_motion.layer.round_rect(114.0, 34.0, 17.0)
+    tbg.fill(blood_motion.color.hex("#1b1c22").with_alpha(0.35))
+    tbg.stroke(white().with_alpha(0.8), 1.3)
+    tag_kids.push(tbg)
+    let plane = effects.icons.icons.icon_auto("send", 17.0, white()) ?? blood_motion.layer.circle(1.0)
+    plane.move_to(-38.0, 0.0)
+    tag_kids.push(plane)
+    let tt = blood_motion.layer.text("Trip plan", 16.0, "bold")
+    tt.move_to(14.0, 0.0)
+    tt.fill(white())
+    tag_kids.push(tt)
+    let tag = blood_motion.layer.group(tag_kids)
+    tag.move_to(650.0, 168.0)
+    tag.start_at(0.04)
+    tag.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    tag.enter_fade(0.08)
+    sc.add(tag)
+
+    let typed = blood_motion.layer.text("planning your next trip", 34.0, "bold")
+    typed.move_to(660.0, 212.0)
+    typed.anchor(.TopLeft)
+    typed.fill(blood_motion.color.hex("#6aa2ff"))
+    typed.set_text_anim(blood_motion.api.anim_typewriter(0.04))
+    typed.start_at(0.26)
+    sc.add(typed)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.32))
+    sc.post(blood_motion.scene.PostFx.Grain(0.04))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S20 — 27.00–30.53 — Orbit hub: 14 app tokens orbiting a centre photo (two states).
+
+fn ring_factor(t: f32) -> f32 {
+    if t < 2.45 { 1.0 }
+    else if t < 2.62 { 1.0 - 0.30 * ((t - 2.45) / 0.17) }
+    else if t < 2.85 { 0.70 + 0.38 * ((t - 2.62) / 0.23) }
+    else if t < 3.08 { 1.08 - 0.12 * ((t - 2.85) / 0.23) }
+    else { 0.96 + 0.04 * ((t - 3.08) / 0.45) }
+}
+
+fn ring_dot(t: f32, angle_deg: f32, radius: f32, factor: f32, bob: f32) -> (f32, f32) {
+    let a = angle_deg * 0.017453292
+    let r = radius * factor
+    let x = 640.0 + std.f32.cos(a) * r
+    let y = 360.0 + std.f32.sin(a) * r + std.f32.sin(t * 2.2 + bob) * 7.0
+    (x, y)
+}
+
+pub fn s20() -> blood_motion.scene.Scene {
+    let dur = 3.53
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.field(mut sc, 65u64, 0.75, 0.8, 0.6)
+    examples.muse.common.glow(mut sc, 640.0, 360.0, 330.0, "#7ea2ff", 0.14, 6u64)
+
+    let radii: Vec<f32> = [198.0, 262.0]
+    for r in radii.view_of() {
+        let ring = blood_motion.layer.circle(r)
+        ring.move_to(640.0, 360.0)
+        ring.stroke(white().with_alpha(0.55), 1.6)
+        sc.add(ring)
+    }
+
+    // centre photo, state 1 then state 2 (crossfade at 29.45 = local 2.45)
+    let pa = examples.muse.common.photo_disc(640.0, 360.0, 72.0, "#f2b06a", "#dd5a4a", 9.0)
+    for raw in pa.view_of() {
+        let l = raw.clone()
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(2.42, 1.0),
+            blood_motion.track.ke(2.72, 0.0, out_cubic())
+        ]))
+        sc.add(l)
+    }
+    let pb = examples.muse.common.photo_disc(640.0, 360.0, 72.0, "#9db9f2", "#3f63c4", 9.0)
+    for raw in pb.view_of() {
+        let l = raw.clone()
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(2.45, 0.0),
+            blood_motion.track.ke(2.75, 1.0, out_cubic())
+        ]))
+        l.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(2.45, 1.0),
+            blood_motion.track.ke(2.72, 0.78, out_cubic()),
+            blood_motion.track.ke(3.02, 1.04, out_back()),
+            blood_motion.track.ke(3.53, 1.0, in_out_sine())
+        ]))
+        sc.add(l)
+    }
+
+    let names: Vec<str> = ["asana", "hash", "dropbox", "google", "docs", "notion", "meta", "shop", "github", "mail", "drive", "ai", "keep", "figma"]
+    for i in 0..14u64 {
+        let radius = 205.0 + 70.0 * effects.backgrounds.common.hash01(67u64, i * 3u64 + 1u64)
+        let a0 = -90.0 + i.to_f32() * 25.7 + effects.backgrounds.common.hash_signed(69u64, i) * 8.0
+        let bob = 6.2831853 * effects.backgrounds.common.hash01(75u64, i)
+        let tk = examples.muse.common.token(names[i], 108.0)
+        let ex = 1040.0 + effects.backgrounds.common.hash_signed(77u64, i) * 70.0
+        let ey = 130.0 + effects.backgrounds.common.hash_signed(79u64, i) * 60.0
+        let ts: Vec<f32> = [0.38, 0.8, 1.3, 1.8, 2.3, 2.45, 2.62, 2.85, 3.08, 3.53]
+        let xk: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(11)
+        let yk: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(11)
+        xk.push(blood_motion.track.k(0.0, ex))
+        yk.push(blood_motion.track.k(0.0, ey))
+        let p0 = ring_dot(ts[0], a0 + ts[0] * 16.0, radius, ring_factor(ts[0]), bob)
+        xk.push(blood_motion.track.ke(ts[0], p0.0, out_expo()))
+        yk.push(blood_motion.track.ke(ts[0], p0.1, out_expo()))
+        for j in 1..ts.len() {
+            let p = ring_dot(ts[j], a0 + ts[j] * 16.0, radius, ring_factor(ts[j]), bob)
+            xk.push(blood_motion.track.k(ts[j], p.0))
+            yk.push(blood_motion.track.k(ts[j], p.1))
+        }
+        tk.animate(.X, blood_motion.track.Track.of(xk.view_of()))
+        tk.animate(.Y, blood_motion.track.Track.of(yk.view_of()))
+        tk.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.2),
+            blood_motion.track.ke(0.38, 1.0, out_back())
+        ]))
+        tk.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.08, 1.0)
+        ]))
+        sc.add(tk)
+    }
+
+    let pill = examples.muse.common.pill("Muse can work in background", 16.0, 306.0, 46.0, examples.muse.common.blue_bright(), white(), "bold")
+    pill.move_to(1024.0, 656.0)
+    pill.start_at(0.62)
+    pill.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    pill.enter_fade(0.1)
+    sc.add(pill)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.08))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S21 — 30.53–32.10 — "built in safeguard" over a defocused page backdrop.
+
+fn word_pair(word: str, x: f32, y: f32, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let grey = blood_motion.layer.text(word, 68.0, "regular")
+    grey.move_to(x, y)
+    grey.anchor(.TopLeft)
+    grey.fill(blood_motion.color.hex("#9aa0b0"))
+    grey.start_at(at)
+    grey.enter_fade(0.12)
+    out.push(grey)
+    let black = blood_motion.layer.text(word, 68.0, "regular")
+    black.move_to(x, y)
+    black.anchor(.TopLeft)
+    black.fill(ink())
+    black.start_at(0.74)
+    black.enter_fade(0.3)
+    out.push(black)
+    out
+}
+
+pub fn s21() -> blood_motion.scene.Scene {
+    let dur = 1.57
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.wash(mut sc, "#eef0fa", "#cfd6ee", 140.0)
+
+    // defocused web-page card behind
+    let card_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    let page = blood_motion.layer.round_rect(560.0, 380.0, 22.0)
+    page.fill(white().with_alpha(0.6))
+    card_kids.push(page)
+    let bar = blood_motion.layer.round_rect(560.0, 14.0, 7.0)
+    bar.move_to(0.0, -170.0)
+    bar.fill(blood_motion.color.hex("#c9cee0"))
+    card_kids.push(bar)
+    for row in examples.muse.common.placeholder_rows(-160.0, -120.0, 420.0, 8u64, 34.0, blood_motion.color.hex("#cdd2e4")).view_of() {
+        card_kids.push(row.clone())
+    }
+    let page_g = blood_motion.layer.group(card_kids)
+    page_g.move_to(360.0, 330.0)
+    page_g.rotate_to(-4.0)
+    page_g.add_fx(blood_motion.layer.blur_fx(18.0))
+    page_g.loop_float(-8.0, 4.0)
+    sc.add(page_g)
+
+    let card2 = blood_motion.layer.round_rect(280.0, 200.0, 18.0)
+    card2.move_to(1080.0, 480.0)
+    card2.fill(white().with_alpha(0.6))
+    card2.add_fx(blood_motion.layer.blur_fx(14.0))
+    sc.add(card2)
+
+    for l in word_pair("built", 293.0, 440.0, 0.0).view_of() { sc.add(l.clone()) }
+    for l in word_pair("in", 437.0, 440.0, 0.27).view_of() { sc.add(l.clone()) }
+    for l in word_pair("safeguard", 505.0, 440.0, 0.54).view_of() { sc.add(l.clone()) }
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.08))
+    sc.post(blood_motion.scene.PostFx.Grain(0.015))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S22 — 32.10–33.18 — "[[ You stay in control ]]" + orbiting punctuation-glyph halo.
+
+pub fn s22() -> blood_motion.scene.Scene {
+    let dur = 1.08
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 71u64)
+
+    let glyphs: Vec<str> = ["[", "]", "(", ")", "{", "}", "<", ">", "?", "/", ";", "*", "(", ")", "]", ">", "[", "?"]
+    let halo_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(40)
+    for i in 0..38u64 {
+        let ch = glyphs[i % 18u64]
+        let ang = 6.2831853 * (i.to_f32() / 38.0) + effects.backgrounds.common.hash_signed(91u64, i) * 0.14
+        let rx = 330.0 + 40.0 * effects.backgrounds.common.hash01(93u64, i)
+        let ry = 225.0 + 40.0 * effects.backgrounds.common.hash01(95u64, i)
+        let gx = std.f32.cos(ang) * rx
+        let gy = std.f32.sin(ang) * ry
+        let size = 30.0 + 22.0 * effects.backgrounds.common.hash01(97u64, i)
+        let g = blood_motion.layer.text(ch, size, "bold")
+        g.move_to(gx, gy)
+        g.fill(ink())
+        g.start_at(effects.backgrounds.common.hash01(99u64, i) * 0.62)
+        g.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+        g.animate(.Rotate, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, effects.backgrounds.common.hash_signed(101u64, i) * 80.0),
+            blood_motion.track.ke(1.08, effects.backgrounds.common.hash_signed(103u64, i) * 30.0, in_out_sine())
+        ]))
+        g.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.08, 1.0)
+        ]))
+        halo_kids.push(g)
+    }
+    let halo = blood_motion.layer.group(halo_kids)
+    halo.move_to(640.0, 360.0)
+    halo.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(dur, 14.0, in_out_sine())
+    ]))
+    halo.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.ke(dur, 1.03, in_out_sine())
+    ]))
+    sc.add(halo)
+
+    let txt = blood_motion.layer.text("[[ You stay in control ]]", 22.0, "bold")
+    txt.move_to(640.0, 360.0)
+    txt.fill(ink())
+    txt.enter_fade(0.12)
+    sc.add(txt)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.08))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S23 — 33.10–34.40 — Blue squiggle logo end card, spring pop, fade to black 33.58–33.95.
+
+pub fn s23() -> blood_motion.scene.Scene {
+    let dur = 1.30
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.wash(mut sc, "#f3f8fc", "#e3eef8", 150.0)
+    examples.muse.common.glow(mut sc, 640.0, 360.0, 420.0, "#9dc2ff", 0.05, 14u64)
+
+    let logo = effects.icons.squiggle.logo_m_gradient(520.0,
+        blood_motion.color.hex("#0064fa"), blood_motion.color.hex("#1876fd"),
+        effects.icons.squiggle.weight_for(520.0))
+    logo.move_to(640.0, 360.0)
+    logo.add_fx(blood_motion.layer.glow(26.0, 0.5))
+    logo.start_at(0.08)
+    logo.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+    logo.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.08, 1.0)
+    ]))
+    sc.add(logo)
+
+    // pulse on the logo once it settles
+    let pulse = blood_motion.layer.circle(230.0)
+    pulse.move_to(640.0, 360.0)
+    pulse.stroke(blood_motion.color.hex("#6fa2ff").with_alpha(0.35), 3.0)
+    pulse.start_at(0.32)
+    pulse.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.8),
+        blood_motion.track.ke(0.5, 1.35, out_cubic())
+    ]))
+    pulse.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.6),
+        blood_motion.track.ke(0.5, 0.0, out_cubic())
+    ]))
+    sc.add(pulse)
+
+    let fade = blood_motion.layer.rect(1280.0, 720.0)
+    fade.move_to(640.0, 360.0)
+    fade.fill(blood_motion.color.BLACK)
+    fade.start_at(0.48)
+    fade.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.37, 1.0, in_out_sine())
+    ]))
+    sc.add(fade)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.06))
+    sc
+}
