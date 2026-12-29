@@ -1,0 +1,46 @@
+/// Vignette backdrop — a clean gradient wash framed by soft corner shading and edge gradients,
+/// with the vignette strength breathing gently. Use it under any composition that would
+/// otherwise start from a flat fill.
+namespace effects.backgrounds.vignette
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    out.push(effects.backgrounds.common.wash(p, 135.0))
+    let pal = p.palette
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.5, p.h * 0.42, std.num.min(p.w, p.h) * 0.75, pal.d, 0.35, 8u64)
+    // soft corner shading (stacked translucent discs give the falloff a soft edge)
+    let shade = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let k = std.num.min(1.0, p.intensity)
+    let corners: [f32] = [0.0, 0.0, p.w, 0.0, 0.0, p.h, p.w, p.h]
+    let r = std.num.max(p.w, p.h) * 0.56
+    for c in 0..4u64 {
+        let blob = effects.backgrounds.common.blob_group(corners[c * 2u64], corners[c * 2u64 + 1u64], r, pal.ink, 0.5 * k, 10u64)
+        shade.push(blob)
+    }
+    let corner_group = blood_motion.layer.group(shade)
+    corner_group.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        corner_group.animate(.Opacity, effects.backgrounds.common.osc(0.9, 0.1, effects.backgrounds.common.period_of(p, 7.0), 0.0, 4u64))
+    }
+    out.push(corner_group)
+    // edge gradients
+    let clear = pal.ink.with_alpha(0.0)
+    let dark = pal.ink.with_alpha(0.30 * k)
+    let top = blood_motion.layer.rect(p.w, p.h * 0.24)
+    top.move_to(p.w * 0.5, p.h * 0.12)
+    top.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(dark, clear).angle(90.0)))
+    out.push(top)
+    let bottom = blood_motion.layer.rect(p.w, p.h * 0.24)
+    bottom.move_to(p.w * 0.5, p.h * 0.88)
+    bottom.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(dark, clear).angle(270.0)))
+    out.push(bottom)
+    let left = blood_motion.layer.rect(p.w * 0.18, p.h)
+    left.move_to(p.w * 0.09, p.h * 0.5)
+    left.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(dark, clear).angle(0.0)))
+    out.push(left)
+    let right = blood_motion.layer.rect(p.w * 0.18, p.h)
+    right.move_to(p.w * 0.91, p.h * 0.5)
+    right.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(dark, clear).angle(180.0)))
+    out.push(right)
+    out
+}

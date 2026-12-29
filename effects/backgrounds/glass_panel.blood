@@ -1,0 +1,64 @@
+/// Glass panel backdrop — a frosted rounded glass card floating over a colour wash, with a
+/// bright rim highlight, a sweeping diagonal sheen and a second panel for depth. Meant as a
+/// backdrop for title or UI compositions.
+namespace effects.backgrounds.glass_panel
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(14)
+    out.push(effects.backgrounds.common.wash(p, 135.0))
+    let pal = p.palette
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.2, p.h * 0.25, std.num.min(p.w, p.h) * 0.6, pal.a, 0.4, 8u64)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.85, p.h * 0.8, std.num.min(p.w, p.h) * 0.55, pal.b, 0.36, 8u64)
+    let cx = p.w * 0.5
+    let cy = p.h * 0.5
+    let pw = p.w * 0.72
+    let ph = p.h * 0.66
+    // rear panel, offset for depth
+    let back = blood_motion.layer.round_rect(pw * 0.9, ph * 0.9, 36.0)
+    back.move_to(cx + pw * 0.08, cy - ph * 0.06)
+    back.fill_paint(effects.backgrounds.common.grad(pal.ink.with_alpha(0.28), pal.a.with_alpha(0.22), 120.0))
+    back.stroke(pal.ink.with_alpha(0.25), 1.5)
+    out.push(back)
+    // front glass
+    let front = blood_motion.layer.round_rect(pw, ph, 44.0)
+    front.move_to(cx, cy)
+    front.fill_paint(effects.backgrounds.common.grad(pal.ink.with_alpha(0.42), pal.bg.with_alpha(0.16), 130.0))
+    front.stroke(pal.ink.with_alpha(0.5), 2.0)
+    front.add_fx(blood_motion.layer.shadow(0.0, 30.0, 50.0, 0.35))
+    out.push(front)
+    // inner rim highlight
+    let rim = blood_motion.layer.round_rect(pw - 14.0, ph - 14.0, 36.0)
+    rim.move_to(cx, cy)
+    rim.stroke(pal.ink.with_alpha(0.5), 1.5)
+    out.push(rim)
+    // specular highlight bar near the top edge
+    let hi = blood_motion.layer.round_rect(pw * 0.6, 8.0, 4.0)
+    hi.move_to(cx - pw * 0.12, cy - ph * 0.5 + 26.0)
+    hi.fill(pal.ink.with_alpha(0.5))
+    out.push(hi)
+    // sweeping sheen
+    let sheen_w = pw * 0.28
+    let sheen = blood_motion.layer.rect(sheen_w, ph * 1.4)
+    let clear = pal.ink.with_alpha(0.0)
+    let hot = pal.ink.with_alpha(0.32 * std.num.min(1.0, p.intensity))
+    sheen.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(clear, hot).angle(0.0).stops_of([
+        blood_motion.color.stop(0.0, clear),
+        blood_motion.color.stop(0.5, hot),
+        blood_motion.color.stop(1.0, clear)
+    ])))
+    sheen.move_to(cx - pw * 0.7, cy)
+    sheen.rotate_to(20.0)
+    if p.speed > 0.001 {
+        sheen.animate(.X, effects.backgrounds.common.osc(cx, pw * 0.65, effects.backgrounds.common.period_of(p, 4.5), 0.0, 6u64))
+    }
+    let mask = blood_motion.layer.mask(blood_motion.shapes.rect(pw, ph, 44.0))
+    mask.x = cx
+    mask.y = cy
+    mask.feather = 1.0
+    // the sheen is masked to the card so the sweep never leaves the glass
+    let sheen_group = blood_motion.layer.group([sheen])
+    sheen_group.move_to(0.0, 0.0)
+    sheen_group.set_mask(mask)
+    out.push(sheen_group)
+    out
+}

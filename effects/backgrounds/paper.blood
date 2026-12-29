@@ -1,0 +1,54 @@
+/// Paper texture — a warm wash dusted with fibres, speckles and hairline creases, with corner
+/// shading and a soft light sweep; the paper feel for editorial and title cards.
+namespace effects.backgrounds.paper
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    out.push(effects.backgrounds.common.wash(p, 110.0))
+    let pal = p.palette
+    let seed = p.seed
+    let maxd = std.num.max(p.w, p.h)
+    effects.backgrounds.common.push_blob(mut out, 0.0, p.h, maxd * 0.5, pal.c, 0.35, 6u64)
+    effects.backgrounds.common.push_blob(mut out, p.w, 0.0, maxd * 0.5, pal.c, 0.30, 6u64)
+    let n = effects.backgrounds.common.count_of(p, 380.0, 40u64, 1200u64)
+    let bits: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n + 40u64)
+    for i in 0..n {
+        let h1 = effects.backgrounds.common.hash01(seed + 3u64, i * 7u64)
+        let h2 = effects.backgrounds.common.hash01(seed + 5u64, i * 11u64)
+        let h3 = effects.backgrounds.common.hash01(seed + 7u64, i * 13u64)
+        let speck = blood_motion.layer.rect(1.0 + 1.8 * h3, 1.0 + 1.2 * h3)
+        speck.move_to(h1 * p.w, h2 * p.h)
+        speck.fill(pal.ink.with_alpha(0.04 + 0.10 * h3))
+        bits.push(speck)
+    }
+    for i in 0..36u64 {
+        let h1 = effects.backgrounds.common.hash01(seed + 13u64, i * 3u64)
+        let h2 = effects.backgrounds.common.hash01(seed + 17u64, i * 5u64)
+        let h3 = effects.backgrounds.common.hash01(seed + 19u64, i * 7u64)
+        let len = 22.0 + 70.0 * h3
+        let fib = blood_motion.layer.line(len, 0.0)
+        fib.move_to(h1 * p.w, h2 * p.h)
+        fib.rotate_to((h3 - 0.5) * 140.0)
+        fib.stroke(pal.ink.with_alpha(0.05 + 0.07 * h1), 1.0)
+        bits.push(fib)
+    }
+    let g = blood_motion.layer.group(bits)
+    g.move_to(0.0, 0.0)
+    out.push(g)
+    // soft light sweep
+    let sweep = blood_motion.layer.rect(p.w * 0.45, p.h * 1.6)
+    let clear = pal.ink.with_alpha(0.0)
+    let hot = pal.ink.with_alpha(0.08 * std.num.min(1.0, p.intensity))
+    sweep.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(clear, hot).angle(0.0).stops_of([
+        blood_motion.color.stop(0.0, clear),
+        blood_motion.color.stop(0.5, hot),
+        blood_motion.color.stop(1.0, clear)
+    ])))
+    sweep.move_to(-p.w * 0.3, p.h * 0.5)
+    sweep.rotate_to(18.0)
+    if p.speed > 0.001 {
+        sweep.animate(.X, effects.backgrounds.common.osc(p.w * 0.5, p.w * 0.7, effects.backgrounds.common.period_of(p, 9.0), 0.0, 4u64))
+    }
+    out.push(sweep)
+    out
+}

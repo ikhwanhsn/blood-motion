@@ -1,0 +1,38 @@
+/// Confetti field — scattered bits of confetti (rectangles, discs and thin strips) in the
+/// palette accents, each bobbing and tumbling on its own phase.
+namespace effects.backgrounds.confetti
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    out.push(effects.backgrounds.common.wash(p, 120.0))
+    let pal = p.palette
+    let seed = p.seed
+    let cols = [pal.a, pal.b, pal.c, pal.d]
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.15, p.h * 0.2, std.num.min(p.w, p.h) * 0.5, pal.c, 0.2, 6u64)
+    let n = effects.backgrounds.common.count_of(p, 54.0, 12u64, 140u64)
+    for i in 0..n {
+        let h1 = effects.backgrounds.common.hash01(seed + 3u64, i * 7u64)
+        let h2 = effects.backgrounds.common.hash01(seed + 5u64, i * 11u64)
+        let h3 = effects.backgrounds.common.hash01(seed + 7u64, i * 13u64)
+        let h4 = effects.backgrounds.common.hash01(seed + 9u64, i * 17u64)
+        let kind = i % 3u64
+        let w = if kind == 0u64 { 10.0 + 10.0 * h3 } else if kind == 1u64 { 8.0 + 6.0 * h3 } else { 22.0 + 16.0 * h3 }
+        let h = if kind == 0u64 { 5.0 + 4.0 * h3 } else if kind == 1u64 { 8.0 + 6.0 * h3 } else { 3.0 + 1.5 * h3 }
+        let piece = if kind == 1u64 { blood_motion.layer.circle(w * 0.5) } else { blood_motion.layer.rect(w, h) }
+        let x = p.w * (0.04 + 0.92 * h1)
+        let y = p.h * (0.04 + 0.92 * h2)
+        piece.move_to(x, y)
+        let rot = (h4 - 0.5) * 240.0
+        piece.rotate_to(rot)
+        piece.fill(cols[i % 4u64].with_alpha((0.55 + 0.4 * h3) * std.num.min(1.0, p.intensity)))
+        if p.speed > 0.001 {
+            let per = effects.backgrounds.common.period_of(p, 2.6 + 2.8 * h4)
+            let ph = 6.2831853 * h1
+            piece.animate(.Y, effects.backgrounds.common.osc(y, 10.0 + 22.0 * h3, per, ph, 3u64))
+            piece.animate(.X, effects.backgrounds.common.osc(x, 6.0 + 12.0 * h2, per * 1.2, ph + 1.0, 3u64))
+            piece.animate(.Rotate, effects.backgrounds.common.osc(rot, 60.0 + 80.0 * h4, per * 1.4, ph, 3u64))
+        }
+        out.push(piece)
+    }
+    out
+}

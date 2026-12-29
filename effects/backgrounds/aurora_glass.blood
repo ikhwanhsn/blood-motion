@@ -1,0 +1,87 @@
+/// Aurora glass card back — a frosted decorative card: deep gradient face, aurora ribbons and
+/// blobs clipped inside a rounded-rect mask, a moving specular sweep and a bright rim; the
+/// design for the back of a card or a hero tile.
+namespace effects.backgrounds.aurora_glass
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(14)
+    out.push(effects.backgrounds.common.wash(p, 135.0))
+    let pal = p.palette
+    let cx = p.w * 0.5
+    let cy = p.h * 0.5
+    let cw = p.w * 0.62
+    let ch = p.h * 0.76
+    let rx = std.num.min(cw, ch) * 0.11
+    // outer glow + contact shadow
+    effects.backgrounds.common.push_blob(mut out, cx, cy + ch * 0.08, std.num.max(cw, ch) * 0.62, pal.a, 0.28, 7u64)
+    effects.backgrounds.common.push_blob(mut out, cx, cy + ch * 0.05, std.num.max(cw, ch) * 0.5, pal.ink, 0.22, 6u64)
+    // card face
+    let face = blood_motion.layer.round_rect(cw, ch, rx)
+    face.move_to(cx, cy)
+    let deep = blood_motion.color.mix(pal.ink, pal.b, 0.35)
+    let deep2 = blood_motion.color.mix(pal.ink, pal.c, 0.45)
+    face.fill_paint(effects.backgrounds.common.grad(deep.with_alpha(0.98), deep2.with_alpha(0.95), 140.0))
+    out.push(face)
+    // inner aurora, clipped to the card
+    let inner: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let cols = [pal.a, pal.b, pal.c, pal.d]
+    for i in 0..4u64 {
+        let base = cy + ch * (-0.25 + 0.18 * i.to_f32())
+        let d = effects.backgrounds.common.wave_band_path(cx - cw * 0.7, cx + cw * 0.7, 12.0, base, ch * (0.10 + 0.03 * i.to_f32()), cw * (0.55 + 0.08 * i.to_f32()), 0.7 * i.to_f32(), ch * 0.16)
+        let band = blood_motion.layer.path(d)
+        let c0 = cols[i % 4u64]
+        let c1 = cols[(i + 1u64) % 4u64]
+        band.fill_paint(effects.backgrounds.common.grad(c0.with_alpha(0.65 * std.num.min(1.0, p.intensity)), c1.with_alpha(0.35 * std.num.min(1.0, p.intensity)), 25.0))
+        if p.speed > 0.001 {
+            band.animate(.X, effects.backgrounds.common.osc(0.0, cw * 0.1, effects.backgrounds.common.period_of(p, 4.5 + 0.6 * i.to_f32()), 0.8 * i.to_f32(), 3u64))
+        }
+        inner.push(band)
+    }
+    let aurora = blood_motion.layer.group(inner)
+    aurora.move_to(0.0, 0.0)
+    let card_mask = blood_motion.layer.mask(blood_motion.shapes.rect(cw, ch, rx))
+    card_mask.x = cx
+    card_mask.y = cy
+    aurora.set_mask(card_mask)
+    out.push(aurora)
+    // emblem ring in the centre
+    let ring_r = ch * 0.17
+    let ring = blood_motion.layer.circle(ring_r)
+    ring.move_to(cx, cy)
+    ring.stroke(pal.ink.with_alpha(0.8), 3.0)
+    out.push(ring)
+    let ring2 = blood_motion.layer.circle(ring_r * 0.62)
+    ring2.move_to(cx, cy)
+    ring2.fill_paint(effects.backgrounds.common.grad(pal.c.with_alpha(0.9), pal.b.with_alpha(0.9), 45.0))
+    if p.speed > 0.001 {
+        ring2.animate(.Opacity, effects.backgrounds.common.osc(0.85, 0.15, effects.backgrounds.common.period_of(p, 3.0), 0.0, 4u64))
+    }
+    out.push(ring2)
+    // specular sweep clipped to the card
+    let sweep = blood_motion.layer.rect(cw * 0.22, ch * 1.4)
+    let clear = pal.ink.with_alpha(0.0)
+    let hot = pal.ink.with_alpha(0.26 * std.num.min(1.0, p.intensity))
+    sweep.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(clear, hot).angle(0.0).stops_of([
+        blood_motion.color.stop(0.0, clear),
+        blood_motion.color.stop(0.5, hot),
+        blood_motion.color.stop(1.0, clear)
+    ])))
+    sweep.move_to(cx - cw * 0.7, cy)
+    sweep.rotate_to(18.0)
+    if p.speed > 0.001 {
+        sweep.animate(.X, effects.backgrounds.common.osc(cx, cw * 0.7, effects.backgrounds.common.period_of(p, 3.6), 0.0, 6u64))
+    }
+    let sweep_group = blood_motion.layer.group([sweep])
+    sweep_group.move_to(0.0, 0.0)
+    let sweep_mask = blood_motion.layer.mask(blood_motion.shapes.rect(cw, ch, rx))
+    sweep_mask.x = cx
+    sweep_mask.y = cy
+    sweep_group.set_mask(sweep_mask)
+    out.push(sweep_group)
+    // rim highlight
+    let rim = blood_motion.layer.round_rect(cw, ch, rx)
+    rim.move_to(cx, cy)
+    rim.stroke(pal.ink.with_alpha(0.55), 2.0)
+    out.push(rim)
+    out
+}

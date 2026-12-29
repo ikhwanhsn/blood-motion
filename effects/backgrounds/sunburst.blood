@@ -1,0 +1,51 @@
+/// Sunburst rays — bold alternating wedges fanned out from a low pivot, turning slowly around
+/// a glowing sun disc. A classic retro-poster backdrop.
+namespace effects.backgrounds.sunburst
+
+fn wedge_d(r: f32, a0: f32, a1: f32) -> str {
+    let x1 = r * std.f32.cos(a0)
+    let y1 = r * std.f32.sin(a0)
+    let x2 = r * std.f32.cos(a1)
+    let y2 = r * std.f32.sin(a1)
+    "M 0 0 L ${blood_motion.doc.fmt(x1)} ${blood_motion.doc.fmt(y1)} L ${blood_motion.doc.fmt(x2)} ${blood_motion.doc.fmt(y2)} Z"
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    out.push(effects.backgrounds.common.wash(p, 90.0))
+    let pal = p.palette
+    let cx = p.w * 0.5
+    let cy = p.h * 0.72
+    let n = effects.backgrounds.common.count_of(p, 18.0, 6u64, 48u64)
+    let r = p.w * 1.5
+    let rays: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    for i in 0..n {
+        if i % 2u64 == 0u64 {
+            let a0 = 6.2831853 * i.to_f32() / n.to_f32()
+            let a1 = 6.2831853 * (i.to_f32() + 0.7) / n.to_f32()
+            let l = blood_motion.layer.path(wedge_d(r, a0, a1))
+            l.fill(pal.b.with_alpha(std.num.min(0.55, 0.26 * p.intensity)))
+            rays.push(l)
+        }
+    }
+    let g = blood_motion.layer.group(rays)
+    g.move_to(cx, cy)
+    if p.speed > 0.001 {
+        g.animate(.Rotate, effects.backgrounds.common.spin_track(effects.backgrounds.common.period_of(p, 30.0), 6u64))
+    }
+    out.push(g)
+    // sun disc
+    effects.backgrounds.common.push_blob(mut out, cx, cy, std.num.min(p.w, p.h) * 0.5, pal.a, 0.5, 9u64)
+    let sun_r = std.num.min(p.w, p.h) * 0.19
+    let disc = blood_motion.layer.circle(sun_r)
+    disc.move_to(cx, cy)
+    disc.fill_paint(effects.backgrounds.common.grad(pal.c.with_alpha(0.95), pal.b.with_alpha(0.95), 90.0))
+    disc.stroke(pal.bg.with_alpha(0.4), 3.0)
+    out.push(disc)
+    // horizon band
+    let ground = blood_motion.layer.rect(p.w, p.h * 0.28)
+    ground.move_to(cx, p.h * 0.86)
+    ground.fill_paint(effects.backgrounds.common.grad(pal.ink.with_alpha(0.85), pal.bg.with_alpha(0.0), 90.0))
+    out.push(ground)
+    out
+}

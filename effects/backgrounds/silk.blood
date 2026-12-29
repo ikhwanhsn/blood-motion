@@ -1,0 +1,42 @@
+/// Gradient silk — broad overlapping gradient ribbons flowing diagonally across the frame
+/// like folded satin, each lit along its crest and shaded at its edges by the gradient fill.
+namespace effects.backgrounds.silk
+
+fn ribbon_layer(p: effects.backgrounds.common.Params, idx: u64, col_a: blood_motion.color.Rgba, col_b: blood_motion.color.Rgba, base_y: f32, amp: f32, thick: f32, wavelength: f32) -> blood_motion.layer.Layer {
+    let ph = 0.9 * idx.to_f32() + effects.backgrounds.common.hash01(p.seed + 3u64, idx) * 2.0
+    let d = effects.backgrounds.common.wave_band_path(-180.0, p.w + 180.0, 16.0, base_y, amp, wavelength, ph, thick)
+    let l = blood_motion.layer.path(d)
+    let i = std.num.min(1.0, p.intensity)
+    l.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col_a, col_b).angle(35.0 + 12.0 * idx.to_f32()).stops_of([
+        blood_motion.color.stop(0.0, col_a.with_alpha(0.0)),
+        blood_motion.color.stop(0.25, col_a.with_alpha(0.5 * i)),
+        blood_motion.color.stop(0.55, col_b.with_alpha(0.62 * i)),
+        blood_motion.color.stop(1.0, col_b.with_alpha(0.0))
+    ])))
+    let g = blood_motion.layer.group([l])
+    g.move_to(p.w * 0.5, p.h * 0.5)
+    g.rotate_to(-14.0 + 6.0 * effects.backgrounds.common.hash01(p.seed + 5u64, idx))
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 6.0 + 1.5 * idx.to_f32())
+        g.animate(.X, effects.backgrounds.common.osc(p.w * 0.5, 50.0 + 12.0 * idx.to_f32(), per, ph, 3u64))
+        g.animate(.Y, effects.backgrounds.common.osc(p.h * 0.5, 18.0, per * 0.8, ph + 0.4, 3u64))
+    }
+    g
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(9)
+    out.push(effects.backgrounds.common.wash(p, 115.0))
+    let pal = p.palette
+    let cols = [pal.a, pal.b, pal.c, pal.d, pal.a, pal.b]
+    let n = effects.backgrounds.common.count_of(p, 6.0, 3u64, 8u64)
+    for i in 0..n {
+        let f = i.to_f32() / std.num.max(1.0, n.to_f32() - 1.0)
+        let base = p.h * (0.18 + 0.68 * f)
+        let a = cols[i % 6u64]
+        let b = cols[(i + 1u64) % 6u64]
+        out.push(ribbon_layer(p, i, a, b, base, 34.0 + 26.0 * f, p.h * (0.12 + 0.06 * f), p.w * (0.5 + 0.3 * effects.backgrounds.common.hash01(p.seed + 7u64, i))))
+    }
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.2, p.h * 0.15, std.num.min(p.w, p.h) * 0.45, pal.bg, 0.35, 6u64)
+    out
+}

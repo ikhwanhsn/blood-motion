@@ -1,0 +1,39 @@
+/// Mesh gradient — large soft colour blobs in the palette accents floating over a wash,
+/// each blob drifting on its own slow oscillation. The rasteriser has no radial gradient, so
+/// each blob is a stack of translucent discs with a smooth falloff.
+namespace effects.backgrounds.mesh_gradient
+
+fn blob_at(p: effects.backgrounds.common.Params, idx: u64, col: blood_motion.color.Rgba, alpha: f32) -> blood_motion.layer.Layer {
+    let seed = p.seed
+    let h1 = effects.backgrounds.common.hash01(seed + 3u64, idx * 7u64)
+    let h2 = effects.backgrounds.common.hash01(seed + 5u64, idx * 11u64)
+    let h3 = effects.backgrounds.common.hash01(seed + 7u64, idx * 13u64)
+    let r = std.num.min(p.w, p.h) * (0.42 + 0.3 * h3)
+    let g = effects.backgrounds.common.blob_group(0.0, 0.0, r, col, alpha, 12u64)
+    g.move_to(p.w * (0.1 + 0.8 * h1), p.h * (0.1 + 0.8 * h2))
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 7.0 + 5.0 * h3)
+        let ph = 6.2831853 * h1
+        let amp = std.num.min(p.w, p.h) * 0.16
+        g.animate(.X, effects.backgrounds.common.osc(g.x, amp, per, ph, 3u64))
+        g.animate(.Y, effects.backgrounds.common.osc(g.y, amp * 0.8, per * 1.3, ph + 1.4, 3u64))
+    }
+    g
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    out.push(effects.backgrounds.common.flat(p, p.palette.bg, 1.0))
+    let pal = p.palette
+    let a = std.num.min(1.0, 0.68 * p.intensity)
+    out.push(blob_at(p, 0u64, pal.a, a))
+    out.push(blob_at(p, 1u64, pal.b, a * 0.9))
+    out.push(blob_at(p, 2u64, pal.c, a * 0.8))
+    out.push(blob_at(p, 3u64, pal.d, a * 0.9))
+    if p.density >= 0.75 {
+        out.push(blob_at(p, 4u64, pal.a, a * 0.6))
+        out.push(blob_at(p, 5u64, pal.b, a * 0.5))
+    }
+    out.push(effects.backgrounds.common.blob_group(p.w * 0.5, p.h * 0.45, std.num.min(p.w, p.h) * 0.7, pal.bg, 0.5 * p.intensity, 8u64))
+    out
+}

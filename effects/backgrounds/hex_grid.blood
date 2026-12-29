@@ -1,0 +1,55 @@
+/// Hex grid — a flat-top hexagonal lattice drawn as thin outlined cells with a few filled
+/// accent hexes scattered through it. The lattice sways slowly.
+namespace effects.backgrounds.hex_grid
+
+fn hex_path(r: f32) -> str {
+    let d = ""
+    for k in 0..6u64 {
+        let ang = 1.0471976 * k.to_f32()
+        let cmd = if k == 0u64 { "M" } else { "L" }
+        d.push("${cmd} ${blood_motion.doc.fmt(r * std.f32.cos(ang))} ${blood_motion.doc.fmt(r * std.f32.sin(ang))} ")
+    }
+    d.push("Z")
+    d
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    out.push(effects.backgrounds.common.wash(p, 140.0))
+    let pal = p.palette
+    let seed = p.seed
+    let r = std.num.max(9.0, 25.0 / std.f32.sqrt(std.num.max(0.08, p.density)))
+    let sx = r * 1.5
+    let sy = r * 1.7320508
+    let cols = (p.w / sx).to_u64() + 2u64
+    let rows = (p.h / sy).to_u64() + 2u64
+    let d = hex_path(r * 0.92)
+    let cells: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(cols * rows)
+    for j in 0..rows {
+        for i in 0..cols {
+            let idx = j * cols + i
+            let off = if j % 2u64 == 1u64 { sx * 0.5 } else { 0.0 }
+            let x = i.to_f32() * sx + off
+            let y = j.to_f32() * sy
+            let h = effects.backgrounds.common.hash01(seed + 3u64, idx * 7u64)
+            let cell = blood_motion.layer.path(d)
+            cell.move_to(x, y)
+            if h > 0.94 {
+                cell.fill_paint(effects.backgrounds.common.grad(pal.a.with_alpha(0.75 * std.num.min(1.0, p.intensity)), pal.b.with_alpha(0.55 * std.num.min(1.0, p.intensity)), 45.0))
+            } else {
+                cell.stroke(pal.ink.with_alpha(0.16 + 0.14 * h), 1.2)
+            }
+            cells.push(cell)
+        }
+    }
+    let g = blood_motion.layer.group(cells)
+    g.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 11.0)
+        g.animate(.X, effects.backgrounds.common.osc(0.0, sx * 0.9, per, 0.0, 3u64))
+        g.animate(.Y, effects.backgrounds.common.osc(0.0, sy * 0.5, per * 1.4, 1.1, 3u64))
+    }
+    out.push(g)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.2, p.h * 0.2, std.num.min(p.w, p.h) * 0.45, pal.a, 0.2, 6u64)
+    out
+}

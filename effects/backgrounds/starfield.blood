@@ -1,0 +1,43 @@
+/// Starfield — a dark wash with a nebula glow, scattered pin-point stars, a handful of
+/// four-point sparkles and a subset that twinkles in opacity. The whole field pans slowly.
+namespace effects.backgrounds.starfield
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    out.push(effects.backgrounds.common.wash(p, 160.0))
+    let pal = p.palette
+    let seed = p.seed
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.3, p.h * 0.4, std.num.min(p.w, p.h) * 0.55, pal.b, 0.24, 8u64)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.75, p.h * 0.65, std.num.min(p.w, p.h) * 0.45, pal.a, 0.20, 8u64)
+    let n = effects.backgrounds.common.count_of(p, 170.0, 30u64, 420u64)
+    let stars: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    for i in 0..n {
+        let h1 = effects.backgrounds.common.hash01(seed + 3u64, i * 7u64)
+        let h2 = effects.backgrounds.common.hash01(seed + 5u64, i * 11u64)
+        let h3 = effects.backgrounds.common.hash01(seed + 7u64, i * 13u64)
+        let h4 = effects.backgrounds.common.hash01(seed + 9u64, i * 17u64)
+        let x = h1 * p.w
+        let y = h2 * p.h
+        let big = h4 > 0.86
+        let r = if big { 3.0 + 3.0 * h3 } else { 0.7 + 1.5 * h3 }
+        let col = if h3 > 0.75 { pal.c } else if h3 > 0.5 { pal.d } else { pal.ink }
+        let s = if big { blood_motion.layer.star(4u64, r, r * 0.22) } else { blood_motion.layer.circle(r) }
+        s.move_to(x, y)
+        let alpha = (0.35 + 0.6 * h4) * std.num.min(1.0, p.intensity)
+        s.fill(col.with_alpha(alpha))
+        if p.speed > 0.001 && h4 < 0.5 {
+            let per = effects.backgrounds.common.period_of(p, 1.2 + 2.4 * h3)
+            let ph = 6.2831853 * h1
+            s.animate(.Opacity, effects.backgrounds.common.osc(alpha * 0.7, alpha * 0.5, per, ph, 4u64))
+        }
+        stars.push(s)
+    }
+    let g = blood_motion.layer.group(stars)
+    g.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        g.animate(.X, effects.backgrounds.common.osc(0.0, 16.0, effects.backgrounds.common.period_of(p, 14.0), 0.0, 2u64))
+        g.animate(.Y, effects.backgrounds.common.osc(0.0, 10.0, effects.backgrounds.common.period_of(p, 17.0), 1.0, 2u64))
+    }
+    out.push(g)
+    out
+}
