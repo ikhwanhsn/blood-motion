@@ -1,0 +1,305 @@
+/// Easing presets and spring physics. Every curve maps normalised time 0..1 to progress,
+/// usually 0..1, with intentional overshoot for the Back / Elastic / Bounce families.
+namespace blood_motion.ease
+
+@derive(Copy, Eq, Show)
+pub enum Ease {
+    Linear
+    Hold
+    InSine
+    OutSine
+    InOutSine
+    InQuad
+    OutQuad
+    InOutQuad
+    InCubic
+    OutCubic
+    InOutCubic
+    InQuart
+    OutQuart
+    InOutQuart
+    InQuint
+    OutQuint
+    InOutQuint
+    InExpo
+    OutExpo
+    InOutExpo
+    InCirc
+    OutCirc
+    InOutCirc
+    InBack
+    OutBack
+    InOutBack
+    InElastic
+    OutElastic
+    InOutElastic
+    InBounce
+    OutBounce
+    InOutBounce
+}
+
+fn clamp01(t: f32) -> f32 { if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t } }
+
+fn pow(x: f32, p: f32) -> f32 {
+    std.f32.exp(std.f32.ln(x) * p)
+}
+
+priv fn bounce_out(x: f32) -> f32 {
+    let n1: f32 = 7.5625
+    let d1: f32 = 2.75
+    let v = x
+    if v < 1.0 / d1 { return n1 * v * v }
+    if v < 2.0 / d1 {
+        let u = v - 1.5 / d1
+        return n1 * u * u + 0.75
+    }
+    if v < 2.5 / d1 {
+        let u = v - 2.25 / d1
+        return n1 * u * u + 0.9375
+    }
+    let u = v - 2.625 / d1
+    n1 * u * u + 0.984375
+}
+
+/// Evaluates an easing curve at `t` (clamped to 0..1).
+pub fn apply(e: Ease, t: f32) -> f32 {
+    let x = clamp01(t)
+    let pi: f32 = 3.14159265
+    match e {
+        .Linear => x
+        .Hold => if x >= 1.0 { 1.0 } else { 0.0 }
+        .InSine => 1.0 - std.f32.cos(x * pi * 0.5)
+        .OutSine => std.f32.sin(x * pi * 0.5)
+        .InOutSine => -(std.f32.cos(pi * x) - 1.0) * 0.5
+        .InQuad => x * x
+        .OutQuad => 1.0 - (1.0 - x) * (1.0 - x)
+        .InOutQuad => if x < 0.5 { 2.0 * x * x } else { 1.0 - pow(-2.0 * x + 2.0, 2.0) * 0.5 }
+        .InCubic => x * x * x
+        .OutCubic => { let u = 1.0 - x; 1.0 - u * u * u }
+        .InOutCubic => if x < 0.5 { 4.0 * x * x * x } else { let u = -2.0 * x + 2.0; 1.0 - u * u * u * 0.5 }
+        .InQuart => x * x * x * x
+        .OutQuart => { let u = 1.0 - x; 1.0 - u * u * u * u }
+        .InOutQuart => if x < 0.5 { 8.0 * x * x * x * x } else { let u = -2.0 * x + 2.0; 1.0 - u * u * u * u * 0.5 }
+        .InQuint => x * x * x * x * x
+        .OutQuint => { let u = 1.0 - x; 1.0 - u * u * u * u * u }
+        .InOutQuint => if x < 0.5 { 16.0 * x * x * x * x * x } else { let u = -2.0 * x + 2.0; 1.0 - u * u * u * u * u * 0.5 }
+        .InExpo => if x <= 0.0 { 0.0 } else { std.f32.exp(10.0 * (x - 1.0) * 0.693147) }
+        .OutExpo => if x >= 1.0 { 1.0 } else { 1.0 - std.f32.exp(-10.0 * x * 0.693147) }
+        .InOutExpo => {
+            if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else if x < 0.5 { std.f32.exp(20.0 * x * 0.693147 - 10.0 * 0.693147) * 0.5 } else { (2.0 - std.f32.exp(-20.0 * x * 0.693147 + 10.0 * 0.693147)) * 0.5 }
+        }
+        .InCirc => 1.0 - std.f32.sqrt(std.num.max(0.0, 1.0 - x * x))
+        .OutCirc => std.f32.sqrt(std.num.max(0.0, 1.0 - (x - 1.0) * (x - 1.0)))
+        .InOutCirc => if x < 0.5 { (1.0 - std.f32.sqrt(std.num.max(0.0, 1.0 - 4.0 * x * x))) * 0.5 } else { (std.f32.sqrt(std.num.max(0.0, 1.0 - (-2.0 * x + 2.0) * (-2.0 * x + 2.0))) + 1.0) * 0.5 }
+        .InBack => {
+            let c1: f32 = 1.70158
+            let c3 = c1 + 1.0
+            c3 * x * x * x - c1 * x * x
+        }
+        .OutBack => {
+            let c1: f32 = 1.70158
+            let c3 = c1 + 1.0
+            let u = x - 1.0
+            1.0 + c3 * u * u * u + c1 * u * u
+        }
+        .InOutBack => {
+            let c1: f32 = 1.70158
+            let c2 = c1 * 1.525
+            if x < 0.5 {
+                let u = 2.0 * x
+                u * u * ((c2 + 1.0) * u - c2) * 0.5
+            } else {
+                let u = 2.0 * x - 2.0
+                (u * u * ((c2 + 1.0) * u + c2) + 2.0) * 0.5
+            }
+        }
+        .InElastic => {
+            if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else {
+                let c4 = 2.0 * pi / 3.0
+                -std.f32.exp(10.0 * x * 0.693147 - 10.0 * 0.693147) * std.f32.sin((x * 10.0 - 10.75) * c4)
+            }
+        }
+        .OutElastic => {
+            if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else {
+                let c4 = 2.0 * pi / 3.0
+                std.f32.exp(-10.0 * x * 0.693147) * std.f32.sin((x * 10.0 - 0.75) * c4) + 1.0
+            }
+        }
+        .InOutElastic => {
+            if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else {
+                let c5 = 2.0 * pi / 4.5
+                if x < 0.5 {
+                    -std.f32.exp(20.0 * x * 0.693147 - 10.0 * 0.693147) * std.f32.sin((20.0 * x - 11.125) * c5) * 0.5
+                } else {
+                    std.f32.exp(-20.0 * x * 0.693147 + 10.0 * 0.693147) * std.f32.sin((20.0 * x - 11.125) * c5) * 0.5 + 1.0
+                }
+            }
+        }
+        .InBounce => 1.0 - bounce_out(1.0 - x)
+        .OutBounce => bounce_out(x)
+        .InOutBounce => if x < 0.5 { (1.0 - bounce_out(1.0 - 2.0 * x)) * 0.5 } else { (1.0 + bounce_out(2.0 * x - 1.0)) * 0.5 }
+    }
+}
+
+/// Looks up an easing preset by the names used in docs and JSON (`outExpo`, `out_expo`, `ease-out-expo`).
+pub fn by_name(name: str) -> Option<Ease> {
+    let raw = blood_motion.textutil.normalize(name)
+    let n = if raw.len() > 4u64 && raw[0..4].clone() == "ease" { raw[4..raw.len()].clone() } else { raw }
+    if n == "linear" || n == "none" { return .Some(.Linear) }
+    if n == "hold" || n == "step" || n == "steps" { return .Some(.Hold) }
+    if n == "insine" || n == "easein" { return .Some(.InSine) }
+    if n == "outsine" || n == "easeout" { return .Some(.OutSine) }
+    if n == "inoutsine" || n == "easeinout" || n == "ease" { return .Some(.InOutSine) }
+    if n == "inquad" { return .Some(.InQuad) }
+    if n == "outquad" { return .Some(.OutQuad) }
+    if n == "inoutquad" { return .Some(.InOutQuad) }
+    if n == "incubic" { return .Some(.InCubic) }
+    if n == "outcubic" { return .Some(.OutCubic) }
+    if n == "inoutcubic" { return .Some(.InOutCubic) }
+    if n == "inquart" { return .Some(.InQuart) }
+    if n == "outquart" { return .Some(.OutQuart) }
+    if n == "inoutquart" { return .Some(.InOutQuart) }
+    if n == "inquint" { return .Some(.InQuint) }
+    if n == "outquint" { return .Some(.OutQuint) }
+    if n == "inoutquint" { return .Some(.InOutQuint) }
+    if n == "inexpo" { return .Some(.InExpo) }
+    if n == "outexpo" { return .Some(.OutExpo) }
+    if n == "inoutexpo" { return .Some(.InOutExpo) }
+    if n == "incirc" { return .Some(.InCirc) }
+    if n == "outcirc" { return .Some(.OutCirc) }
+    if n == "inoutcirc" { return .Some(.InOutCirc) }
+    if n == "inback" { return .Some(.InBack) }
+    if n == "outback" { return .Some(.OutBack) }
+    if n == "inoutback" { return .Some(.InOutBack) }
+    if n == "inelastic" { return .Some(.InElastic) }
+    if n == "outelastic" { return .Some(.OutElastic) }
+    if n == "inoutelastic" { return .Some(.InOutElastic) }
+    if n == "inbounce" { return .Some(.InBounce) }
+    if n == "outbounce" { return .Some(.OutBounce) }
+    if n == "inoutbounce" { return .Some(.InOutBounce) }
+    .None
+}
+
+/// Canonical name of an easing preset (the camelCase form used in Blood code).
+pub fn name_of(e: Ease) -> str {
+    match e {
+        .Linear => "linear"
+        .Hold => "hold"
+        .InSine => "inSine"
+        .OutSine => "outSine"
+        .InOutSine => "inOutSine"
+        .InQuad => "inQuad"
+        .OutQuad => "outQuad"
+        .InOutQuad => "inOutQuad"
+        .InCubic => "inCubic"
+        .OutCubic => "outCubic"
+        .InOutCubic => "inOutCubic"
+        .InQuart => "inQuart"
+        .OutQuart => "outQuart"
+        .InOutQuart => "inOutQuart"
+        .InQuint => "inQuint"
+        .OutQuint => "outQuint"
+        .InOutQuint => "inOutQuint"
+        .InExpo => "inExpo"
+        .OutExpo => "outExpo"
+        .InOutExpo => "inOutExpo"
+        .InCirc => "inCirc"
+        .OutCirc => "outCirc"
+        .InOutCirc => "inOutCirc"
+        .InBack => "inBack"
+        .OutBack => "outBack"
+        .InOutBack => "inOutBack"
+        .InElastic => "inElastic"
+        .OutElastic => "outElastic"
+        .InOutElastic => "inOutElastic"
+        .InBounce => "inBounce"
+        .OutBounce => "outBounce"
+        .InOutBounce => "inOutBounce"
+    }
+}
+
+/// Analytic damped spring. `stiffness` (k), `damping` (c) and `mass` (m) give the feel:
+/// lower damping overshoots more, higher stiffness settles faster.
+@derive(Copy, Show)
+pub struct Spring {
+    pub stiffness: f32 = 170.0
+    pub damping: f32 = 26.0
+    pub mass: f32 = 1.0
+}
+
+pub fn spring(stiffness: f32, damping: f32, mass: f32) -> Spring {
+    Spring { stiffness, damping, mass }
+}
+
+/// A bouncy preset: settles with visible overshoot.
+pub const BOUNCY: Spring = Spring { stiffness: 180.0, damping: 12.0, mass: 1.0 }
+/// A snappy preset: fast, near-critical damping.
+pub const SNAPPY: Spring = Spring { stiffness: 260.0, damping: 26.0, mass: 1.0 }
+/// A soft preset: slow, gentle rise.
+pub const GENTLE: Spring = Spring { stiffness: 80.0, damping: 18.0, mass: 1.0 }
+
+/// Spring displacement at time `t` seconds, normalised so rest is 1.0 (may overshoot above 1).
+pub fn spring_at(s: Spring, t: f32) -> f32 {
+    if t <= 0.0 { return 0.0 }
+    let k = std.num.max(0.001, s.stiffness)
+    let m = std.num.max(0.001, s.mass)
+    let c = std.num.max(0.0, s.damping)
+    let w0 = std.f32.sqrt(k / m)
+    let zeta = c / (2.0 * std.f32.sqrt(k * m))
+    if zeta < 0.9999 {
+        let wd = w0 * std.f32.sqrt(1.0 - zeta * zeta)
+        let env = std.f32.exp(-zeta * w0 * t)
+        let (sn, cs) = std.f32.sin_cos(wd * t)
+        1.0 - env * (cs + (zeta * w0 / wd) * sn)
+    } else {
+        1.0 - std.f32.exp(-w0 * t) * (1.0 + w0 * t)
+    }
+}
+
+/// First time (seconds) after which the spring stays within `tolerance` of rest.
+pub fn spring_settle(s: Spring, tolerance: f32) -> f32 {
+    let t_hi: f32 = 12.0
+    let step: f32 = 1.0 / 240.0
+    let mut_t: f32 = 0.0
+    let mut_last_bad: f32 = 0.0
+    while mut_t < t_hi {
+        mut_t += step
+        let d = std.f32.abs(spring_at(s, mut_t) - 1.0)
+        if d > tolerance { mut_last_bad = mut_t }
+    }
+    mut_last_bad
+}
+
+// Shorthand constants: `ease.OUT_EXPO` reads better inside keyframe lists than `.OutExpo`.
+pub const LINEAR: Ease = .Linear
+pub const HOLD: Ease = .Hold
+pub const IN_SINE: Ease = .InSine
+pub const OUT_SINE: Ease = .OutSine
+pub const IN_OUT_SINE: Ease = .InOutSine
+pub const IN_QUAD: Ease = .InQuad
+pub const OUT_QUAD: Ease = .OutQuad
+pub const IN_OUT_QUAD: Ease = .InOutQuad
+pub const IN_CUBIC: Ease = .InCubic
+pub const OUT_CUBIC: Ease = .OutCubic
+pub const IN_OUT_CUBIC: Ease = .InOutCubic
+pub const IN_QUART: Ease = .InQuart
+pub const OUT_QUART: Ease = .OutQuart
+pub const IN_OUT_QUART: Ease = .InOutQuart
+pub const IN_QUINT: Ease = .InQuint
+pub const OUT_QUINT: Ease = .OutQuint
+pub const IN_OUT_QUINT: Ease = .InOutQuint
+pub const IN_EXPO: Ease = .InExpo
+pub const OUT_EXPO: Ease = .OutExpo
+pub const IN_OUT_EXPO: Ease = .InOutExpo
+pub const IN_CIRC: Ease = .InCirc
+pub const OUT_CIRC: Ease = .OutCirc
+pub const IN_OUT_CIRC: Ease = .InOutCirc
+pub const IN_BACK: Ease = .InBack
+pub const OUT_BACK: Ease = .OutBack
+pub const IN_OUT_BACK: Ease = .InOutBack
+pub const IN_ELASTIC: Ease = .InElastic
+pub const OUT_ELASTIC: Ease = .OutElastic
+pub const IN_OUT_ELASTIC: Ease = .InOutElastic
+pub const IN_BOUNCE: Ease = .InBounce
+pub const OUT_BOUNCE: Ease = .OutBounce
+pub const IN_OUT_BOUNCE: Ease = .InOutBounce

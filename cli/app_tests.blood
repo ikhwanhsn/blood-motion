@@ -1,0 +1,218 @@
+namespace blood_motion_cli.app_tests
+
+fn test_font() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    fb
+}
+
+fn tiny_scene(frame_color: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#101020"))
+    let box = blood_motion.layer.round_rect(80.0, 40.0, 8.0)
+    box.move_to(80.0, 45.0)
+    box.fill(blood_motion.color.hex(frame_color))
+    box.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 40.0), blood_motion.track.k(0.4, 120.0)]))
+    sc.add(box)
+    let label = blood_motion.layer.text("Hi", 28.0, "bold")
+    label.move_to(80.0, 45.0)
+    label.fill(blood_motion.color.WHITE)
+    sc.add(label)
+    sc
+}
+
+fn fixed_scene(color: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#101020"))
+    let box = blood_motion.layer.rect(80.0, 50.0)
+    box.move_to(80.0, 45.0)
+    box.fill(blood_motion.color.hex(color))
+    sc.add(box)
+    sc
+}
+
+test "text layout measures kerned glyphs" {
+    provide { std.sys.Host } {
+        let fb = test_font() ?? blood_motion.layer.FontBook.new()
+        assert fb.has("bold")
+        let lay = blood_motion.text.layout_line(fb.entries[0u64].bytes.view_of(), "Blood Motion", 100.0, 0.0) ?? blood_motion.text.Layout { glyphs: [], width: 0.0, height: 100.0, px: 100.0 }
+        assert lay.glyphs.len() > 8u64
+        assert lay.width > 600.0 && lay.width < 800.0
+        let tight = blood_motion.text.layout_line(fb.entries[0u64].bytes.view_of(), "Blood Motion", 100.0, -4.0) ?? lay
+        assert tight.width < lay.width
+        let first = lay.glyphs[0u64]
+        assert first.index == 0u64
+        assert first.d.len() > 10u64
+    }
+}
+
+test "text animator tracks unit indices per char and per word" {
+    provide { std.sys.Host } {
+        let fb = test_font() ?? blood_motion.layer.FontBook.new()
+        let block = blood_motion.text.layout_block(fb.entries[0u64].bytes.view_of(), "ab cd", 40.0, 0.0, 1.2, "center") ?? blood_motion.text.Block { lines: [], width: 0.0, height: 0.0 }
+        assert block.lines.len() == 1u64
+        let gs = block.lines[0u64].layout.glyphs
+        assert gs.len() == 4u64
+        assert gs[0u64].word == 0u64
+        assert gs[3u64].word == 1u64
+        assert gs[3u64].index == 3u64
+    }
+}
+
+test "frame rendering is deterministic and responds to animation" {
+    provide { std.sys.Host } {
+        let fonts = test_font() ?? blood_motion.layer.FontBook.new()
+        let sc = tiny_scene("#ff3366")
+        let a = blood_motion.scene.render_frame(sc, fonts, 3u64)
+        let b = blood_motion.scene.render_frame(sc, fonts, 3u64)
+        assert a.len() == 160u64 * 90u64 * 4u64
+        assert a.len() == b.len()
+        let mut_same = true
+        for i in 0..a.len() {
+            if a[i] != b[i] { mut_same = false }
+        }
+        assert mut_same
+        let c = blood_motion.scene.render_frame(sc, fonts, 9u64)
+        let mut_diff = false
+        for i in 0..a.len() {
+            if a[i] != c[i] { mut_diff = true }
+        }
+        assert mut_diff
+        // Background pixel is opaque and dark; a pixel near the start box is the box colour.
+        assert a[3u64] == 255u8
+        let box_idx = (45u64 * 160u64 + 30u64) * 4u64
+        assert a[box_idx] > 200u8 && a[box_idx + 1u64] < 140u8
+        assert a[(5u64 * 160u64 + 5u64) * 4u64 + 2u64] < 60u8
+    }
+}
+
+test "layer effects, masks and blend modes change pixels" {
+    provide { std.sys.Host } {
+        let fonts = test_font() ?? blood_motion.layer.FontBook.new()
+        let base = blood_motion.scene.scene(120u64, 90u64, 30u64, 1.0)
+        base.background(blood_motion.color.hex("#000000"))
+        let plain = blood_motion.layer.rect(60.0, 40.0)
+        plain.move_to(60.0, 45.0)
+        plain.fill(blood_motion.color.hex("#ffffff"))
+        base.add(plain)
+        let a = blood_motion.scene.render_frame(base, fonts, 0u64)
+
+        let blurred_scene = blood_motion.scene.scene(120u64, 90u64, 30u64, 1.0)
+        blurred_scene.background(blood_motion.color.hex("#000000"))
+        let soft = blood_motion.layer.rect(60.0, 40.0)
+        soft.move_to(60.0, 45.0)
+        soft.fill(blood_motion.color.hex("#ffffff"))
+        soft.add_fx(blood_motion.layer.blur_fx(6.0))
+        blurred_scene.add(soft)
+        let b = blood_motion.scene.render_frame(blurred_scene, fonts, 0u64)
+        // The blurred edge pixel is partially lit in B but black in A.
+        let edge = (45u64 * 120u64 + 27u64) * 4u64
+        assert a[edge] < 40u8
+        assert b[edge] > 20u8
+
+        let masked_scene = blood_motion.scene.scene(120u64, 90u64, 30u64, 1.0)
+        masked_scene.background(blood_motion.color.hex("#000000"))
+        let half = blood_motion.layer.rect(60.0, 40.0)
+        half.move_to(60.0, 45.0)
+        half.fill(blood_motion.color.hex("#ffffff"))
+        let mk = blood_motion.layer.mask(blood_motion.shapes.rect(56.0, 90.0, 0.0))
+        mk.x = 30.0
+        mk.y = 45.0
+        half.set_mask(mk)
+        masked_scene.add(half)
+        let c = blood_motion.scene.render_frame(masked_scene, fonts, 0u64)
+        // Mask (60x90 centred at 0,0) covers the left half of the frame: x<60 is lit, x>60 is not.
+        let left = (45u64 * 120u64 + 40u64) * 4u64
+        let right = (45u64 * 120u64 + 80u64) * 4u64
+        assert c[left] > 200u8
+        assert c[right] < 40u8
+    }
+}
+
+test "timeline overlaps shots through a transition" {
+    provide { std.sys.Host } {
+        let fonts = test_font() ?? blood_motion.layer.FontBook.new()
+        let a = fixed_scene("#ff0000")
+        let b = fixed_scene("#0000ff")
+        let tl = blood_motion.timeline.Timeline.new(160u64, 90u64, 30u64)
+        tl.add_for(a, 0.4)
+        tl.link(blood_motion.timeline.fade(0.2))
+        tl.add_for(b, 0.4)
+        // 0.4 + 0.4 - 0.2 overlap = 0.6 s
+        assert tl.duration() > 0.59 && tl.duration() < 0.61
+        assert tl.frame_count() == 18u64
+        let mid = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+        let first = blood_motion.timeline.render_frame(tl, fonts, 0u64)
+        let last = blood_motion.timeline.render_frame(tl, fonts, 17u64)
+        let box = 45u64 * 160u64 * 4u64 + 80u64 * 4u64
+        // Frame 0 is red, frame 17 is blue, the middle of the fade is a mix of both.
+        assert first[box] > 200u8 && first[box + 2u64] < 60u8
+        assert last[box + 2u64] > 200u8
+        let mid_r = mid[box]
+        let mid_b = mid[box + 2u64]
+        assert mid_r > 20u8 && mid_b > 20u8
+    }
+}
+
+test "registry resolves named things" {
+    provide { std.sys.Host } {
+        assert blood_motion.registry.has_effect("shadow")
+        assert blood_motion.registry.has_effect("blur")
+        assert blood_motion.registry.has_transition("wipe")
+        assert blood_motion.registry.has_text_animator("typewriter")
+        assert blood_motion.registry.has_spring("bouncy")
+        assert blood_motion.registry.effect_by_name("shadow", 10.0) is .Some(_)
+        assert blood_motion.registry.effect_by_name("nope", 1.0) is .None
+        assert blood_motion.registry.transition_by_name("zoom", 0.4, 0.3) is .Some(_)
+        assert blood_motion.registry.text_animator_by_name("pop", 0.03) is .Some(_)
+        assert blood_motion.registry.post_by_name("vignette", 0.3) is .Some(_)
+        let easings = blood_motion.registry.easings()
+        assert easings.len() > 30u64
+        for e in easings.view_of() {
+            assert blood_motion.ease.by_name(e) is .Some(_)
+        }
+    }
+}
+
+test "audio plan renders WAV and analysis is frame-pure" {
+    provide { std.sys.Host } {
+        let plan = blood_motion.audio.AudioPlan.new()
+        plan.bed(60.0, -30.0)
+        plan.impact(0.3, 1.0, -6.0)
+        plan.tick(0.5, 880.0, 0.0, -12.0)
+        let wav = blood_motion.audio.plan_wav(plan, 1.0) ?? Vec.with_capacity<u8>(0)
+        assert wav.len() > 40000u64
+        assert wav[0u64] == 82u8 && wav[1u64] == 73u8
+        let an = blood_motion.audio.analyze(wav.view_of(), 30u64)
+        assert an.frames >= 28u64 && an.frames <= 32u64
+        assert an.bands.len() == an.frames * blood_motion.audio.BANDS
+        let tr = blood_motion.audio.reactive_band(an, 0u64, 10.0, 1.0)
+        assert tr.keys.len() == an.frames
+        let w2 = blood_motion.audio.plan_wav(plan, 1.0) ?? Vec.with_capacity<u8>(0)
+        assert w2.len() == wav.len()
+    }
+}
+
+test "ffmpeg smoke: render a tiny MP4 with AAC audio" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let out = "/tmp/blood_motion_smoke.mp4"
+        let sc = tiny_scene("#22cc88")
+        sc.duration = 0.3
+        let plan = blood_motion.audio.AudioPlan.new()
+        plan.impact(0.05, 1.0, -6.0)
+        sc.set_audio(plan)
+        let fonts = test_font() ?? blood_motion.layer.FontBook.new()
+        let args: Vec<str> = Vec.with_capacity<str>(5)
+        args.push("render")
+        args.push("--out")
+        args.push(out.clone())
+        args.push("--workers")
+        args.push("2")
+        blood_motion_cli.app.run(args.view_of(), sc, fonts)?
+        let bytes = std.sys.Fs.read(out) ?? Vec.with_capacity<u8>(0)
+        assert bytes.len() > 1000u64
+        // ISO BMFF signature 'ftyp' at offset 4.
+        assert bytes[4u64] == 102u8 && bytes[5u64] == 116u8 && bytes[6u64] == 121u8 && bytes[7u64] == 112u8
+    }
+}

@@ -1,0 +1,30 @@
+/// Small string helpers shared by the engine (name normalisation for registries, escapes).
+namespace blood_motion.textutil
+
+/// Lower-cases ASCII and drops `-`, `_`, spaces so `out_expo`, `out-expo` and `OutExpo` match.
+pub fn normalize(name: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < name.len() {
+        let c = name.byte(i)
+        if c >= 65u8 && c <= 90u8 {
+            out.push_byte(c + 32u8)
+        } else if (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) {
+            out.push_byte(c)
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Escapes the five XML-sensitive characters for use in text attributes and labels.
+pub fn xml_escape(s: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == 38u8 { out.push("&amp;") } else if c == 60u8 { out.push("&lt;") } else if c == 62u8 { out.push("&gt;") } else if c == 34u8 { out.push("&quot;") } else if c == 39u8 { out.push("&apos;") } else { out.push_byte(c) }
+        i += 1u64
+    }
+    out
+}

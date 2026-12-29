@@ -1,0 +1,521 @@
+/// The layer model: what a scene is made of. A `Layer` is a shape, text block or group with
+/// animatable properties, optional text animator (per-char / per-word / per-line stagger),
+/// layer effects (shadow / glow / blur), an alpha mask and a blend mode.
+/// `emit` turns one layer at one time into an SVG fragment; it is a pure function.
+namespace blood_motion.layer
+
+@derive(Copy, Eq, Show)
+pub enum Prop {
+    X
+    Y
+    Scale
+    Rotate
+    Opacity
+    TrimStart
+    TrimEnd
+    TrimOffset
+    StrokeWidth
+}
+
+pub struct Anim {
+    pub prop: Prop
+    pub track: blood_motion.track.Track
+}
+
+/// A keyframe track bound to a layer property.
+pub fn anim(prop: Prop, track: blood_motion.track.Track) -> Anim {
+    Anim { prop, track: track.clone() }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Unit {
+    Char
+    Word
+    Line
+}
+
+/// Per-unit (character / word / line) animation applied to a text layer: each unit is offset
+/// in time by `stagger` seconds and evaluated against the same set of tracks.
+pub struct TextAnim {
+    pub unit: Unit = Unit.Char
+    pub stagger: f32 = 0.04
+    pub x: Option<blood_motion.track.Track> = .None
+    pub y: Option<blood_motion.track.Track> = .None
+    pub scale: Option<blood_motion.track.Track> = .None
+    pub rotate: Option<blood_motion.track.Track> = .None
+    pub opacity: Option<blood_motion.track.Track> = .None
+}
+
+pub struct Shadow {
+    pub dx: f32 = 6.0
+    pub dy: f32 = 14.0
+    pub blur: f32 = 22.0
+    pub color: blood_motion.color.Rgba = blood_motion.color.BLACK
+    pub opacity: f32 = 0.35
+}
+
+pub struct Glow {
+    pub radius: f32 = 26.0
+    pub intensity: f32 = 0.85
+    pub color: blood_motion.color.Rgba = blood_motion.color.WHITE
+    pub opacity: f32 = 1.0
+}
+
+pub enum Fx {
+    Shadow(Shadow)
+    Glow(Glow)
+    Blur(f32)
+}
+
+pub fn shadow(dx: f32, dy: f32, blur: f32, opacity: f32) -> Fx {
+    Fx.Shadow(Shadow { dx, dy, blur, color: blood_motion.color.BLACK, opacity })
+}
+
+pub fn glow(radius: f32, intensity: f32) -> Fx {
+    Fx.Glow(Glow { radius, intensity, color: blood_motion.color.WHITE, opacity: 1.0 })
+}
+
+pub fn blur_fx(radius: f32) -> Fx { Fx.Blur(radius) }
+
+pub struct Mask {
+    pub shape: blood_motion.shapes.Shape
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub scale: f32 = 1.0
+    pub feather: f32 = 0.0
+    pub invert: bool = false
+    pub anims: Vec<Anim> = []
+}
+
+pub fn mask(shape: blood_motion.shapes.Shape) -> Mask {
+    Mask { shape: shape.clone(), x: 0.0, y: 0.0, scale: 1.0, feather: 0.0, invert: false, anims: [] }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Anchor {
+    Center
+    Baseline
+    TopLeft
+}
+
+pub enum Kind {
+    Rect { w: f32, h: f32, rx: f32 }
+    Ellipse { rx: f32, ry: f32 }
+    Circle { r: f32 }
+    Path { d: str }
+    Star { points: u64, outer: f32, inner: f32, rotation: f32 }
+    Line { dx: f32, dy: f32 }
+    Text { content: str, px: f32, font: str, tracking: f32, line_height: f32, align: str }
+    Group { children: Vec<Layer> }
+}
+
+pub struct Layer {
+    pub kind: Kind
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub scale: f32 = 1.0
+    pub rotate: f32 = 0.0
+    pub opacity: f32 = 1.0
+    pub fill: blood_motion.color.Paint = blood_motion.color.Paint.None
+    pub stroke: blood_motion.color.Paint = blood_motion.color.Paint.None
+    pub stroke_width: f32 = 0.0
+    pub trim_start: f32 = 0.0
+    pub trim_end: f32 = 1.0
+    pub trim_offset: f32 = 0.0
+    pub anchor: Anchor = Anchor.Center
+    pub from: f32 = 0.0
+    pub to: f32 = 1000000000.0
+    pub anims: Vec<Anim> = []
+    pub fx: Vec<Fx> = []
+    pub mask: Option<Mask> = .None
+    pub blend: blood_motion.fx.Blend = .Normal
+    pub text_anim: Option<TextAnim> = .None
+}
+
+/// Font registry: named TrueType byte blobs that text layers reference by name.
+pub struct FontEntry {
+    pub name: str
+    pub bytes: Vec<u8>
+}
+
+pub struct FontBook {
+    pub entries: Vec<FontEntry>
+}
+
+pub fn FontBook.new() -> FontBook { FontBook { entries: [] } }
+
+pub fn FontBook.add(mut fb: FontBook, name: str, move bytes: Vec<u8>) {
+    fb.entries.push(FontEntry { name: name.clone(), bytes })
+}
+
+pub fn FontBook.has(fb: FontBook, name: str) -> bool {
+    for e in fb.entries.view_of() {
+        if e.name == name { return true }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------------------------
+// Constructors (plain functions; each returns a Layer the caller can then dress with `set_*`).
+
+fn base(kind: Kind) -> Layer {
+    Layer { kind: kind.clone(), x: 0.0, y: 0.0, scale: 1.0, rotate: 0.0, opacity: 1.0, fill: blood_motion.color.Paint.None, stroke: blood_motion.color.Paint.None, stroke_width: 0.0, trim_start: 0.0, trim_end: 1.0, trim_offset: 0.0, anchor: Anchor.Center, from: 0.0, to: 1000000000.0, anims: [], fx: [], mask: .None, blend: .Normal, text_anim: .None }
+}
+
+pub fn rect(w: f32, h: f32) -> Layer { base(.Rect { w, h, rx: 0.0 }) }
+
+pub fn round_rect(w: f32, h: f32, rx: f32) -> Layer { base(.Rect { w, h, rx }) }
+
+pub fn circle(r: f32) -> Layer { base(.Circle { r }) }
+
+pub fn ellipse(rx: f32, ry: f32) -> Layer { base(.Ellipse { rx, ry }) }
+
+pub fn path(d: str) -> Layer { base(.Path { d: d.clone() }) }
+
+pub fn star(points: u64, outer: f32, inner: f32) -> Layer { base(.Star { points, outer, inner, rotation: 0.0 }) }
+
+pub fn line(dx: f32, dy: f32) -> Layer { base(.Line { dx, dy }) }
+
+pub fn text(content: str, px: f32, font: str) -> Layer {
+    base(.Text { content: content.clone(), px, font: font.clone(), tracking: 0.0, line_height: 1.12, align: "left" })
+}
+
+pub fn group(children: Vec<Layer>) -> Layer { base(.Group { children: children.clone() }) }
+
+// ---------------------------------------------------------------------------------------------
+// Fluent mutators. Call as `l.move_to(960.0, 540.0)`; each returns nothing and edits in place.
+
+pub fn Layer.move_to(mut l: Layer, x: f32, y: f32) { l.x = x; l.y = y }
+
+pub fn Layer.fill(mut l: Layer, c: blood_motion.color.Rgba) { l.fill = blood_motion.color.Paint.Solid(c) }
+
+pub fn Layer.fill_paint(mut l: Layer, p: blood_motion.color.Paint) { l.fill = p.clone() }
+
+pub fn Layer.fill_hex(mut l: Layer, hex: str) { l.fill = blood_motion.color.Paint.Solid(blood_motion.color.hex(hex)) }
+
+pub fn Layer.stroke(mut l: Layer, c: blood_motion.color.Rgba, width: f32) {
+    l.stroke = blood_motion.color.Paint.Solid(c)
+    l.stroke_width = width
+}
+
+pub fn Layer.stroke_hex(mut l: Layer, hex: str, width: f32) {
+    l.stroke = blood_motion.color.Paint.Solid(blood_motion.color.hex(hex))
+    l.stroke_width = width
+}
+
+pub fn Layer.stroke_paint(mut l: Layer, p: blood_motion.color.Paint, width: f32) {
+    l.stroke = p.clone()
+    l.stroke_width = width
+}
+
+pub fn Layer.alpha(mut l: Layer, a: f32) { l.opacity = a }
+
+pub fn Layer.scale_to(mut l: Layer, s: f32) { l.scale = s }
+
+pub fn Layer.rotate_to(mut l: Layer, deg: f32) { l.rotate = deg }
+
+pub fn Layer.at_scale(mut l: Layer, s: f32) { l.scale = s }
+
+pub fn Layer.time(mut l: Layer, from: f32, to: f32) { l.from = from; l.to = to }
+
+pub fn Layer.start_at(mut l: Layer, from: f32) { l.from = from }
+
+pub fn Layer.anchor(mut l: Layer, a: Anchor) { l.anchor = a }
+
+pub fn Layer.tracking(mut l: Layer, px: f32) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: px, line_height: line_height, align: align.clone() },
+        .Rect { w, h, rx } => Kind.Rect { w, h, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Group { children } => Kind.Group { children: children.clone() }
+    }
+}
+
+pub fn Layer.leading(mut l: Layer, factor: f32) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: tracking, line_height: factor, align: align.clone() },
+        .Rect { w, h, rx } => Kind.Rect { w, h, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Group { children } => Kind.Group { children: children.clone() }
+    }
+}
+
+pub fn Layer.align(mut l: Layer, how: str) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: tracking, line_height: line_height, align: align.clone() },
+        .Rect { w, h, rx } => Kind.Rect { w, h, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Group { children } => Kind.Group { children: children.clone() }
+    }
+}
+
+pub fn Layer.animate(mut l: Layer, prop: Prop, track: blood_motion.track.Track) {
+    l.anims.push(anim(prop, track.clone()))
+}
+
+pub fn Layer.add_fx(mut l: Layer, fx: Fx) { l.fx.push(fx.clone()) }
+
+pub fn Layer.set_blend(mut l: Layer, b: blood_motion.fx.Blend) { l.blend = b }
+
+pub fn Layer.set_mask(mut l: Layer, m: Mask) { l.mask = .Some(m.clone()) }
+
+pub fn Layer.set_text_anim(mut l: Layer, ta: TextAnim) { l.text_anim = .Some(ta.clone()) }
+
+// ---------------------------------------------------------------------------------------------
+// Evaluation
+
+fn clamp01(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+fn prop_value(anims: [Anim], prop: Prop, t: f32, base_value: f32) -> f32 {
+    for a in anims {
+        if a.prop == prop { return a.track.sample(t) }
+    }
+    base_value
+}
+
+/// True when the layer can be merged into the shared vector pass with no pixel work.
+pub fn is_simple(l: Layer) -> bool {
+    l.mask is .None && l.fx.len() == 0u64 && l.blend is .Normal
+}
+
+fn shape_d(kind: Kind) -> str {
+    match kind {
+        .Rect { w, h, rx } => blood_motion.doc.rect_path(-w * 0.5, -h * 0.5, w, h, rx)
+        .Ellipse { rx, ry } => blood_motion.doc.ellipse_path(0.0, 0.0, rx, ry)
+        .Circle { r } => blood_motion.doc.ellipse_path(0.0, 0.0, r, r)
+        .Path { d } => d.clone()
+        .Star { points, outer, inner, rotation } => blood_motion.shapes.Shape.Star { points, outer, inner, rotation }.path_d()
+        .Line { dx, dy } => "M 0 0 L ${blood_motion.doc.fmt(dx)} ${blood_motion.doc.fmt(dy)}"
+        .Text { content, px, font, tracking, line_height, align } => {
+            let _ = (content.len(), px.to_u64(), font.len(), tracking.to_u64(), line_height.to_u64(), align.len())
+            ""
+        }
+        .Group { children } => {
+            let _n = children.len()
+            ""
+        }
+    }
+}
+
+fn stroke_attrs(l: Layer, mut d: blood_motion.color.Defs, width: f32) -> str {
+    if width <= 0.0001 { return "" }
+    let s = blood_motion.color.paint_attr(l.stroke, mut d, "stroke")
+    "${s} stroke-width=\"${blood_motion.doc.fmt(width)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
+}
+
+fn trimmed(d: str, ts: f32, te: f32, off: f32) -> str {
+    if ts <= 0.0001 && te >= 0.9999 && std.f32.abs(off) <= 0.0001 { return d.clone() }
+    let a = clamp01(ts + off)
+    let b = clamp01(te + off)
+    blood_motion.shapes.trim(d, a, b)
+}
+
+/// Positioned group wrapper for a layer's content.
+fn wrap(inner: str, x: f32, y: f32, rot: f32, sc: f32, op: f32) -> str {
+    if inner.len() == 0u64 { return "" }
+    let tf = ""
+    if std.f32.abs(rot) > 0.0005 { tf.push("rotate(${blood_motion.doc.fmt(rot)}) ") }
+    if std.f32.abs(sc - 1.0) > 0.0005 { tf.push("scale(${blood_motion.doc.fmt3(sc)}) ") }
+    let pos = if tf.len() > 0u64 { "translate(${blood_motion.doc.fmt(x)} ${blood_motion.doc.fmt(y)}) ${tf}" } else { "translate(${blood_motion.doc.fmt(x)} ${blood_motion.doc.fmt(y)})" }
+    "<g transform=\"${pos}\" opacity=\"${blood_motion.doc.fmt3(op)}\">${inner}</g>"
+}
+
+/// Emits one layer at (local) time `t` as an SVG fragment positioned in frame coordinates.
+pub fn emit(l: Layer, fonts: FontBook, t: f32, mut d: blood_motion.color.Defs) -> str {
+    if t < l.from || t > l.to { return "" }
+    let lt = t - l.from
+    let op = prop_value(l.anims, .Opacity, lt, l.opacity)
+    if op <= 0.003 { return "" }
+    let x = prop_value(l.anims, .X, lt, l.x)
+    let y = prop_value(l.anims, .Y, lt, l.y)
+    let sc = prop_value(l.anims, .Scale, lt, l.scale)
+    let rot = prop_value(l.anims, .Rotate, lt, l.rotate)
+    let sw = prop_value(l.anims, .StrokeWidth, lt, l.stroke_width)
+    let ts = clamp01(prop_value(l.anims, .TrimStart, lt, l.trim_start))
+    let te = clamp01(prop_value(l.anims, .TrimEnd, lt, l.trim_end))
+    let toff = prop_value(l.anims, .TrimOffset, lt, l.trim_offset)
+    let body = match l.kind {
+        .Text { content, px, font, tracking, line_height, align } => {
+            emit_text(l, fonts, content, px, font, tracking, line_height, align, lt, sw, mut d)
+        }
+        .Group { children } => {
+            let inner = ""
+            for c in children.view_of() {
+                inner.push(emit(c, fonts, lt, mut d))
+            }
+            inner
+        }
+        _ => {
+            let raw = shape_d(l.kind)
+            let dd = trimmed(raw, ts, te, toff)
+            if dd.len() == 0u64 { return "" }
+            let fa = blood_motion.color.paint_attr(l.fill, mut d, "fill")
+            let sa = stroke_attrs(l, mut d, sw)
+            "<path d=\"${dd}\"${fa}${sa}/>"
+        }
+    }
+    if body.len() == 0u64 { return "" }
+    if l.anchor is .Center {
+        wrap(body, x, y, rot, sc, clamp01(op))
+    } else {
+        wrap(body, x, y, rot, sc, clamp01(op))
+    }
+}
+
+fn empty_block() -> blood_motion.text.Block {
+    blood_motion.text.Block { lines: [], width: 0.0, height: 0.0 }
+}
+
+fn emit_text(l: Layer, fonts: FontBook, content: str, px: f32, font: str, tracking: f32, line_height: f32, align: str, lt: f32, sw: f32, mut d: blood_motion.color.Defs) -> str {
+    let found = false
+    let block = empty_block()
+    for e in fonts.entries.view_of() {
+        if e.name == font && !found {
+            found = true
+            block = blood_motion.text.layout_block(e.bytes.view_of(), content, px, tracking, line_height, "left") ?? empty_block()
+        }
+    }
+    if !found { return "" }
+    let ox_center = block.width * 0.5
+    let oy_center = block.height * 0.5 - px * 0.75
+    let off_x: f32 = 0.0
+    let off_y: f32 = 0.0
+    if l.anchor is .Center {
+        off_x = -ox_center
+        off_y = -oy_center
+    } else if l.anchor is .Baseline {
+        off_x = -ox_center
+        off_y = 0.0
+    }
+    let mut_ox = off_x
+    let mut_oy = off_y
+    let a = blood_motion.textutil.normalize(align)
+    let fa = blood_motion.color.paint_attr(l.fill, mut d, "fill")
+    let sa = stroke_attrs(l, mut d, sw)
+    let out = ""
+    let li: u64 = 0u64
+    for line in block.lines.view_of() {
+        let line_dx = if a == "center" { (block.width - line.layout.width) * 0.5 } else if a == "right" { block.width - line.layout.width } else { 0.0 }
+        let line_y = line.y + mut_oy
+        for g in line.layout.glyphs.view_of() {
+            let gx = g.x + line_dx + mut_ox
+            let gy = line_y
+            match l.text_anim {
+                .None => {
+                    out.push("<path d=\"${g.d}\" transform=\"translate(${blood_motion.doc.fmt(gx)} ${blood_motion.doc.fmt(gy)})\"${fa}${sa}/>")
+                }
+                .Some(ta) => {
+                    let unit_index = match ta.unit {
+                        .Char => g.index
+                        .Word => g.word
+                        .Line => li
+                    }
+                    let ut = lt - unit_index.to_f32() * ta.stagger
+                    let dx = blood_motion.track.sample_opt(ta.x, ut, 0.0)
+                    let dy = blood_motion.track.sample_opt(ta.y, ut, 0.0)
+                    let us = blood_motion.track.sample_opt(ta.scale, ut, 1.0)
+                    let ur = blood_motion.track.sample_opt(ta.rotate, ut, 0.0)
+                    let uo = blood_motion.track.sample_opt(ta.opacity, ut, 1.0)
+                    if uo > 0.003 {
+                        let tf = "translate(${blood_motion.doc.fmt(gx + dx)} ${blood_motion.doc.fmt(gy + dy)})"
+                        if std.f32.abs(ur) > 0.0005 { tf.push(" rotate(${blood_motion.doc.fmt(ur)})") }
+                        if std.f32.abs(us - 1.0) > 0.0005 { tf.push(" scale(${blood_motion.doc.fmt3(us)})") }
+                        out.push("<path d=\"${g.d}\" transform=\"${tf}\" opacity=\"${blood_motion.doc.fmt3(clamp01(uo))}\"${fa}${sa}/>")
+                    }
+                }
+            }
+        }
+        li += 1u64
+    }
+    out
+}
+
+/// Emits a mask as a white-on-transparent shape fragment (used to build the alpha mask buffer).
+pub fn emit_mask(m: Mask, t: f32, mut d: blood_motion.color.Defs) -> str {
+    let x = prop_value(m.anims, .X, t, m.x)
+    let y = prop_value(m.anims, .Y, t, m.y)
+    let sc = prop_value(m.anims, .Scale, t, m.scale)
+    let rot = prop_value(m.anims, .Rotate, t, 0.0)
+    let dpath = blood_motion.shapes.Shape.path_d(m.shape)
+    let tf = "translate(${blood_motion.doc.fmt(x)} ${blood_motion.doc.fmt(y)})"
+    if std.f32.abs(rot) > 0.0005 { tf.push(" rotate(${blood_motion.doc.fmt(rot)})") }
+    if std.f32.abs(sc - 1.0) > 0.0005 { tf.push(" scale(${blood_motion.doc.fmt3(sc)})") }
+    "<path d=\"${dpath}\" fill=\"#ffffff\" transform=\"${tf}\"/>"
+}
+
+// ---------------------------------------------------------------------------------------------
+// One-call entrances and loops. These read the layer's current base values, so
+// `l.move_to(900, 360); l.enter_slide_x(120, 0.7, .OUT_EXPO)` slides from x=1020 to x=900.
+
+/// Fade the layer in from transparent.
+pub fn Layer.enter_fade(mut l: blood_motion.layer.Layer, dur: f32) {
+    l.animate(.Opacity, blood_motion.api.enter_fade_opacity(dur))
+}
+
+/// Rise into the layer's base Y from `dy` px below.
+pub fn Layer.enter_rise(mut l: blood_motion.layer.Layer, dy: f32, dur: f32, e: blood_motion.ease.Ease) {
+    let base = l.y
+    l.animate(.Y, blood_motion.track.Track.of([blood_motion.track.ke(0.0, base + dy, e), blood_motion.track.k(dur, base)]))
+}
+
+/// Slide in horizontally from `dx` px to the right of the base X (negative dx comes from the left).
+pub fn Layer.enter_slide_x(mut l: blood_motion.layer.Layer, dx: f32, dur: f32, e: blood_motion.ease.Ease) {
+    let base = l.x
+    l.animate(.X, blood_motion.track.Track.of([blood_motion.track.ke(0.0, base + dx, e), blood_motion.track.k(dur, base)]))
+}
+
+/// Slide in vertically from `dy` px below the base Y.
+pub fn Layer.enter_slide_y(mut l: blood_motion.layer.Layer, dy: f32, dur: f32, e: blood_motion.ease.Ease) {
+    let base = l.y
+    l.animate(.Y, blood_motion.track.Track.of([blood_motion.track.ke(0.0, base + dy, e), blood_motion.track.k(dur, base)]))
+}
+
+/// Pop in from `from_scale` to the base scale with a spring.
+pub fn Layer.enter_pop(mut l: blood_motion.layer.Layer, from_scale: f32, sp: blood_motion.ease.Spring) {
+    let base = l.scale
+    l.animate(.Scale, blood_motion.track.spring_track(0.0, base * from_scale, base, sp))
+}
+
+/// Spin into the base rotation from `deg` degrees offset.
+pub fn Layer.enter_spin(mut l: blood_motion.layer.Layer, deg: f32, dur: f32, e: blood_motion.ease.Ease) {
+    let base = l.rotate
+    l.animate(.Rotate, blood_motion.track.Track.of([blood_motion.track.ke(0.0, base + deg, e), blood_motion.track.k(dur, base)]))
+}
+
+/// Fade out starting at local time `at`.
+pub fn Layer.exit_fade(mut l: blood_motion.layer.Layer, at: f32, dur: f32, e: blood_motion.ease.Ease) {
+    l.animate(.Opacity, blood_motion.api.exit_fade_opacity(at, dur, e))
+}
+
+/// Float up and down around the base Y forever.
+pub fn Layer.loop_float(mut l: blood_motion.layer.Layer, amp: f32, period: f32) {
+    let base = l.y
+    l.animate(.Y, blood_motion.track.Track.of([blood_motion.track.k(0.0, base), blood_motion.track.ke(period * 0.5, base + amp, blood_motion.ease.IN_OUT_SINE), blood_motion.track.ke(period, base, blood_motion.ease.IN_OUT_SINE)]))
+}
+
+/// Breathe the scale around the base value forever.
+pub fn Layer.loop_breathe(mut l: blood_motion.layer.Layer, amount: f32, period: f32) {
+    let base = l.scale
+    l.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, base), blood_motion.track.ke(period * 0.5, base * (1.0 + amount), blood_motion.ease.IN_OUT_SINE), blood_motion.track.ke(period, base, blood_motion.ease.IN_OUT_SINE)]))
+}
+
+/// Spin continuously: `turns` full rotations over `period` seconds (repeats), starting at the base.
+pub fn Layer.loop_spin(mut l: blood_motion.layer.Layer, turns: f32, period: f32) {
+    let base = l.rotate
+    l.animate(.Rotate, blood_motion.track.Track.of([blood_motion.track.k(0.0, base), blood_motion.track.k(period, base + 360.0 * turns)]))
+}

@@ -1,0 +1,290 @@
+/// Shape primitives and path geometry: every shape compiles to an SVG path string centred on
+/// the origin, and `trim` cuts a path to a fraction of its length for draw-on animations.
+namespace blood_motion.shapes
+
+pub enum Shape {
+    Rect { w: f32, h: f32, rx: f32 = 0.0 }
+    Ellipse { rx: f32, ry: f32 }
+    Circle { r: f32 }
+    /// Flat list of x, y pairs.
+    Polygon { coords: Vec<f32> }
+    Star { points: u64, outer: f32, inner: f32, rotation: f32 = 0.0 }
+    Path { d: str }
+    /// Open line from (0,0) to (dx, dy).
+    Line { dx: f32, dy: f32 }
+}
+
+fn f(v: f32) -> str { blood_motion.doc.fmt(v) }
+
+pub fn rect(w: f32, h: f32, rx: f32) -> Shape { Shape.Rect { w, h, rx } }
+
+pub fn circle(r: f32) -> Shape { Shape.Circle { r } }
+
+pub fn ellipse(rx: f32, ry: f32) -> Shape { Shape.Ellipse { rx, ry } }
+
+pub fn path(d: str) -> Shape { Shape.Path { d: d.clone() } }
+
+pub fn polygon(coords: Vec<f32>) -> Shape { Shape.Polygon { coords: coords.clone() } }
+
+pub fn star(points: u64, outer: f32, inner: f32) -> Shape { Shape.Star { points, outer, inner, rotation: 0.0 } }
+
+/// SVG path `d` for a shape centred at the origin.
+pub fn Shape.path_d(s: Shape) -> str {
+    match s {
+        .Rect { w, h, rx } => blood_motion.doc.rect_path(-w * 0.5, -h * 0.5, w, h, rx)
+        .Ellipse { rx, ry } => blood_motion.doc.ellipse_path(0.0, 0.0, rx, ry)
+        .Circle { r } => blood_motion.doc.ellipse_path(0.0, 0.0, r, r)
+        .Polygon { coords } => {
+            let d = ""
+            let n = coords.len() / 2u64
+            for i in 0..n {
+                let cmd = if i == 0u64 { "M" } else { "L" }
+                d.push("${cmd} ${f(coords[i * 2u64])} ${f(coords[i * 2u64 + 1u64])} ")
+            }
+            d.push("Z")
+            d
+        }
+        .Star { points, outer, inner, rotation } => {
+            let d = ""
+            let total = points * 2u64
+            let step = 6.2831853 / total.to_f32()
+            let rot = rotation * 0.017453292
+            for i in 0..total {
+                let r = if i % 2u64 == 0u64 { outer } else { inner }
+                let ang = rot - 1.5707963 + step * i.to_f32()
+                let cmd = if i == 0u64 { "M" } else { "L" }
+                d.push("${cmd} ${f(std.f32.cos(ang) * r)} ${f(std.f32.sin(ang) * r)} ")
+            }
+            d.push("Z")
+            d
+        }
+        .Path { d } => d.clone()
+        .Line { dx, dy } => "M 0 0 L ${f(dx)} ${f(dy)}"
+    }
+}
+
+struct Pt {
+    x: f32
+    y: f32
+}
+
+struct Poly {
+    pts: Vec<Pt>
+    closed: bool
+}
+
+fn parse_num(tok: str) -> f32 {
+    let x: f64 = std.num.parse_f64(tok) ?? 0.0
+    x.to_f32()
+}
+
+fn unit_of(c: u8) -> u8 {
+    if c >= 97u8 && c <= 122u8 { c - 32u8 } else { c }
+}
+
+/// Flattens the subset of SVG path syntax the engine emits (`M L Q C Z`, absolute) into polylines.
+pub fn flatten(d: str, steps: u64) -> Vec<Poly> {
+    let polys: Vec<Poly> = Vec.with_capacity<Poly>(2)
+    let nums: Vec<f32> = Vec.with_capacity<f32>(64)
+    let has_cur = false
+    let ci: u64 = 0u64
+    let i: u64 = 0u64
+    let cmd: u8 = 0u8
+    let last_x: f32 = 0.0
+    let last_y: f32 = 0.0
+    let start_x: f32 = 0.0
+    let start_y: f32 = 0.0
+    let n = d.len()
+    while i < n {
+        let c = d.byte(i)
+        if (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) {
+            let nc = unit_of(c)
+            i += 1u64
+            if nc == 90u8 {
+                if has_cur {
+                    polys[ci].closed = true
+                    polys[ci].pts.push(Pt { x: start_x, y: start_y })
+                    has_cur = false
+                    last_x = start_x
+                    last_y = start_y
+                }
+                cmd = 0u8
+            } else if nc == 77u8 || nc == 76u8 || nc == 81u8 || nc == 67u8 {
+                cmd = nc
+            } else {
+                cmd = 0u8
+            }
+            continue
+        }
+        if c == 32u8 || c == 44u8 || c == 10u8 || c == 13u8 || c == 9u8 {
+            i += 1u64
+            continue
+        }
+        let s0 = i
+        let j: u64 = i
+        while j < n {
+            let b = d.byte(j)
+            if (b >= 48u8 && b <= 57u8) || b == 46u8 {
+                j += 1u64
+            } else if (b == 45u8 || b == 43u8) && j == s0 {
+                j += 1u64
+            } else if (b == 101u8 || b == 69u8) && j > s0 {
+                j += 1u64
+            } else {
+                break
+            }
+        }
+        if j == s0 {
+            i += 1u64
+            continue
+        }
+        let tok = d[s0..j].clone()
+        let v: f32 = parse_num(tok)
+        nums.push(v)
+        i = j
+        if cmd == 77u8 || cmd == 76u8 {
+            if nums.len() == 2u64 {
+                let px = nums[0u64]
+                let py = nums[1u64]
+                if cmd == 77u8 {
+                    let fresh: Vec<Pt> = Vec.with_capacity<Pt>(8)
+                    fresh.push(Pt { x: px, y: py })
+                    polys.push(Poly { pts: fresh, closed: false })
+                    ci = polys.len() - 1u64
+                    has_cur = true
+                    start_x = px
+                    start_y = py
+                    cmd = 76u8
+                } else if has_cur {
+                    polys[ci].pts.push(Pt { x: px, y: py })
+                }
+                last_x = px
+                last_y = py
+                nums.clear()
+            }
+        } else if cmd == 81u8 {
+            if nums.len() == 4u64 {
+                let cx = nums[0u64]
+                let cy = nums[1u64]
+                let x = nums[2u64]
+                let y = nums[3u64]
+                if has_cur {
+                    for st in 1..=steps {
+                        let t = st.to_f32() / steps.to_f32()
+                        let u = 1.0 - t
+                        let px = u * u * last_x + 2.0 * u * t * cx + t * t * x
+                        let py = u * u * last_y + 2.0 * u * t * cy + t * t * y
+                        polys[ci].pts.push(Pt { x: px, y: py })
+                    }
+                }
+                last_x = x
+                last_y = y
+                nums.clear()
+            }
+        } else if cmd == 67u8 {
+            if nums.len() == 6u64 {
+                let c1x = nums[0u64]
+                let c1y = nums[1u64]
+                let c2x = nums[2u64]
+                let c2y = nums[3u64]
+                let x = nums[4u64]
+                let y = nums[5u64]
+                if has_cur {
+                    for st in 1..=steps {
+                        let t = st.to_f32() / steps.to_f32()
+                        let u = 1.0 - t
+                        let px = u * u * u * last_x + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * x
+                        let py = u * u * u * last_y + 3.0 * u * u * t * c1y + 3.0 * u * t * t * c2y + t * t * t * y
+                        polys[ci].pts.push(Pt { x: px, y: py })
+                    }
+                }
+                last_x = x
+                last_y = y
+                nums.clear()
+            }
+        } else if cmd == 0u8 {
+            nums.clear()
+        }
+    }
+    polys
+}
+
+fn poly_length(pl: Poly) -> f32 {
+    let total: f32 = 0.0
+    let i: u64 = 1u64
+    while i < pl.pts.len() {
+        total += std.f32.hypot(pl.pts[i].x - pl.pts[i - 1u64].x, pl.pts[i].y - pl.pts[i - 1u64].y)
+        i += 1u64
+    }
+    total
+}
+
+/// Total length of a path in user units (flattened approximation).
+pub fn path_length(d: str) -> f32 {
+    let total: f32 = 0.0
+    for pl in flatten(d, 24u64).view_of() {
+        total += poly_length(pl)
+    }
+    total
+}
+
+fn append_trimmed(mut out: str, pl: Poly, from: f32, to: f32, mut started: bool) {
+    let total = poly_length(pl)
+    if total <= 0.00001 || to <= from { return }
+    let a = total * from
+    let b = total * to
+    let mut_acc: f32 = 0.0
+    let i: u64 = 1u64
+    while i < pl.pts.len() {
+        let p0 = pl.pts[i - 1u64]
+        let p1 = pl.pts[i]
+        let seg = std.f32.hypot(p1.x - p0.x, p1.y - p0.y)
+        if seg > 0.000001 {
+            let s0 = mut_acc
+            let s1 = mut_acc + seg
+            if s1 >= a && s0 <= b {
+                let u0 = if a > s0 { (a - s0) / seg } else { 0.0 }
+                let u1 = if b < s1 { (b - s0) / seg } else { 1.0 }
+                let x0 = p0.x + (p1.x - p0.x) * u0
+                let y0 = p0.y + (p1.y - p0.y) * u0
+                let x1 = p0.x + (p1.x - p0.x) * u1
+                let y1 = p0.y + (p1.y - p0.y) * u1
+                if !started {
+                    out.push("M ${f(x0)} ${f(y0)} ")
+                    started = true
+                }
+                out.push("L ${f(x1)} ${f(y1)} ")
+            }
+            mut_acc = s1
+        }
+        i += 1u64
+    }
+}
+
+/// Keeps only the path portion between `from` and `to` (fractions of total length, 0..1).
+pub fn trim(d: str, from: f32, to: f32) -> str {
+    let a = std.num.max(0.0, std.num.min(1.0, std.num.min(from, to)))
+    let b = std.num.max(0.0, std.num.min(1.0, std.num.max(from, to)))
+    if b - a >= 0.9999 { return d.clone() }
+    if b - a <= 0.00001 { return "" }
+    let polys = flatten(d, 24u64)
+    let mut_total: f32 = 0.0
+    for pl in polys.view_of() {
+        mut_total += poly_length(pl)
+    }
+    if mut_total <= 0.00001 { return "" }
+    let out = ""
+    let mut_started = false
+    let mut_acc: f32 = 0.0
+    for pl in polys.view_of() {
+        let len = poly_length(pl)
+        let p0 = mut_acc / mut_total
+        let p1 = (mut_acc + len) / mut_total
+        mut_acc += len
+        if p1 <= a || p0 >= b { continue }
+        let lo = std.num.max(0.0, (a - p0) / (p1 - p0))
+        let hi = std.num.min(1.0, (b - p0) / (p1 - p0))
+        append_trimmed(mut out, pl, lo, hi, mut mut_started)
+    }
+    out
+}

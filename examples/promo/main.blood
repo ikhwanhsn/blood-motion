@@ -1,0 +1,245 @@
+/// Promo: a three-shot product ad built with the timeline, transitions, text animators,
+/// layer effects, audio timeline and an audio-reactive pulse. 6.85 s, 1280x720 @ 60 fps.
+namespace examples.promo
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn dot_grid_d(w: f32, h: f32, spacing: f32, radius: f32) -> str {
+    let d = ""
+    let y: f32 = spacing * 0.5
+    while y < h {
+        let x: f32 = spacing * 0.5
+        while x < w {
+            d.push(blood_motion.doc.ellipse_path(x, y, radius, radius))
+            x += spacing
+        }
+        y += spacing
+    }
+    d
+}
+
+fn lavender(w: u64, h: u64, fps: u64, duration: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(w, h, fps, duration)
+    sc.background(blood_motion.color.hex("#eef0ff"))
+    let bg = blood_motion.layer.rect(w.to_f32(), h.to_f32())
+    bg.move_to(w.to_f32() * 0.5, h.to_f32() * 0.5)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#f7f5ff"), blood_motion.color.hex("#c2ccff")).angle(135.0)))
+    sc.add(bg)
+    let dots = blood_motion.layer.path(dot_grid_d(w.to_f32(), h.to_f32(), 40.0, 2.2))
+    dots.move_to(w.to_f32() * 0.5, h.to_f32() * 0.5)
+    dots.fill_paint(blood_motion.color.Paint.Solid(blood_motion.color.hex("#4f46e5").with_alpha(0.16)))
+    sc.add(dots)
+    sc
+}
+
+fn shot_intro(reactive_scale: blood_motion.track.Track) -> blood_motion.scene.Scene {
+    let sc = lavender(1280u64, 720u64, 60u64, 2.4)
+    let ring = blood_motion.layer.circle(150.0)
+    ring.move_to(640.0, 330.0)
+    ring.stroke(blood_motion.color.hex("#4f46e5"), 10.0)
+    ring.animate(.TrimEnd, blood_motion.track.Track.of([blood_motion.track.k(0.15, 0.0), blood_motion.track.ke(1.25, 1.0, blood_motion.ease.OUT_EXPO)]))
+    ring.animate(.Rotate, blood_motion.track.Track.of([blood_motion.track.k(0.0, -90.0), blood_motion.track.ke(2.4, 0.0, blood_motion.ease.OUT_CUBIC)]))
+    ring.animate(.Scale, reactive_scale)
+    ring.alpha(0.85)
+    sc.add(ring)
+
+    let core = blood_motion.layer.circle(46.0)
+    core.move_to(640.0, 330.0)
+    core.fill(blood_motion.color.hex("#4f46e5"))
+    core.animate(.Scale, blood_motion.track.spring_track(0.7, 0.0, 1.0, blood_motion.ease.BOUNCY))
+    core.add_fx(blood_motion.layer.glow(18.0, 0.7))
+    sc.add(core)
+
+    let title = blood_motion.layer.text("Introducing", 112.0, "black")
+    title.move_to(640.0, 540.0)
+    title.fill(blood_motion.color.hex("#1e1b4b"))
+    title.set_text_anim(blood_motion.api.anim_rise(0.035, 0.6, 46.0))
+    title.start_at(0.1)
+    sc.add(title)
+
+    let sub = blood_motion.layer.text("a motion toolkit written in Blood", 32.0, "regular")
+    sub.move_to(640.0, 620.0)
+    sub.fill(blood_motion.color.hex("#4338ca"))
+    sub.enter_fade(0.5)
+    sub.enter_rise(18.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    sub.start_at(0.75)
+    sc.add(sub)
+    sc
+}
+
+fn shot_features() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, 2.6)
+    sc.background(blood_motion.color.hex("#ffffff"))
+
+    let head = blood_motion.layer.text("Everything is a\nlayer, a track,\na function.", 64.0, "bold")
+    head.move_to(96.0, 300.0)
+    head.align("left")
+    head.anchor(.TopLeft)
+    head.leading(1.1)
+    head.fill(blood_motion.color.hex("#111827"))
+    head.set_text_anim(blood_motion.api.anim_words_rise(0.07, 0.55, 28.0))
+    head.start_at(0.15)
+    sc.add(head)
+
+    let kicker = blood_motion.layer.text("BLOOD MOTION", 24.0, "bold")
+    kicker.move_to(96.0, 150.0)
+    kicker.anchor(.TopLeft)
+    kicker.tracking(6.0)
+    kicker.fill(blood_motion.color.hex("#6366f1"))
+    kicker.enter_fade(0.4)
+    sc.add(kicker)
+
+    // The card slides in from the right and floats.
+    let card = blood_motion.layer.round_rect(520.0, 280.0, 36.0)
+    card.move_to(900.0, 360.0)
+    card.fill(blood_motion.color.WHITE)
+    card.alpha(0.96)
+    card.add_fx(blood_motion.layer.shadow(0.0, 26.0, 44.0, 0.22))
+    card.enter_slide_x(120.0, 0.7, blood_motion.ease.OUT_EXPO)
+    card.loop_float(-8.0, 3.2)
+    card.enter_pop(0.92, blood_motion.ease.SNAPPY)
+    sc.add(card)
+
+    let prompt_bg = blood_motion.layer.round_rect(440.0, 72.0, 36.0)
+    prompt_bg.move_to(900.0, 300.0)
+    prompt_bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#6366f1"), blood_motion.color.hex("#a855f7")).angle(20.0)))
+    prompt_bg.enter_slide_x(120.0, 0.7, blood_motion.ease.OUT_EXPO)
+    prompt_bg.enter_fade(0.4)
+    prompt_bg.start_at(0.1)
+    sc.add(prompt_bg)
+
+    let prompt = blood_motion.layer.text("Make my ad move", 30.0, "bold")
+    prompt.move_to(880.0, 300.0)
+    prompt.fill(blood_motion.color.WHITE)
+    prompt.enter_slide_x(120.0, 0.7, blood_motion.ease.OUT_EXPO)
+    prompt.enter_fade(0.4)
+    prompt.start_at(0.1)
+    sc.add(prompt)
+
+    for i in 0..3u64 {
+        let d = blood_motion.layer.circle(9.0)
+        d.move_to(880.0 + i.to_f32() * 34.0, 400.0)
+        d.fill(blood_motion.color.hex("#c7d2fe"))
+        d.enter_pop(0.0, blood_motion.ease.BOUNCY)
+        d.start_at(0.55 + i.to_f32() * 0.12)
+        sc.add(d)
+    }
+
+    let toast = blood_motion.layer.round_rect(300.0, 64.0, 32.0)
+    toast.move_to(900.0, 500.0)
+    toast.fill(blood_motion.color.hex("#111827"))
+    toast.alpha(0.95)
+    toast.enter_rise(40.0, 0.7, blood_motion.ease.OUT_BACK)
+    toast.enter_fade(0.25)
+    toast.start_at(1.0)
+    sc.add(toast)
+
+    let toast_text = blood_motion.layer.text("Rendered in 4 seconds", 24.0, "bold")
+    toast_text.move_to(900.0, 500.0)
+    toast_text.fill(blood_motion.color.WHITE)
+    toast_text.enter_rise(40.0, 0.7, blood_motion.ease.OUT_BACK)
+    toast_text.enter_fade(0.25)
+    toast_text.start_at(1.0)
+    sc.add(toast_text)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.25))
+    sc
+}
+
+fn shot_cta() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, 2.8)
+    sc.background(blood_motion.color.hex("#0f0d2e"))
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#1e1b4b"), blood_motion.color.hex("#4338ca")).angle(120.0)))
+    sc.add(bg)
+
+    let blob = blood_motion.layer.circle(260.0)
+    blob.move_to(1020.0, 160.0)
+    blob.fill(blood_motion.color.hex("#6366f1").with_alpha(0.35))
+    blob.add_fx(blood_motion.layer.blur_fx(60.0))
+    blob.loop_float(-30.0, 4.0)
+    sc.add(blob)
+
+    let title = blood_motion.layer.text("Blood Motion", 132.0, "black")
+    title.move_to(640.0, 300.0)
+    title.fill(blood_motion.color.WHITE)
+    title.set_text_anim(blood_motion.api.anim_pop(0.03, 0.6, blood_motion.ease.BOUNCY))
+    title.add_fx(blood_motion.layer.glow(30.0, 0.5))
+    title.start_at(0.15)
+    sc.add(title)
+
+    let sub = blood_motion.layer.text("video ads from code", 40.0, "regular")
+    sub.move_to(640.0, 410.0)
+    sub.fill(blood_motion.color.hex("#c7d2fe"))
+    sub.enter_fade(0.6)
+    sub.enter_rise(20.0, 0.6, blood_motion.ease.OUT_CUBIC)
+    sub.start_at(0.6)
+    sc.add(sub)
+
+    let cta = blood_motion.layer.round_rect(300.0, 78.0, 39.0)
+    cta.move_to(640.0, 540.0)
+    cta.fill(blood_motion.color.hex("#a5b4fc"))
+    cta.enter_pop(0.0, blood_motion.ease.BOUNCY)
+    cta.enter_fade(0.12)
+    cta.start_at(1.0)
+    sc.add(cta)
+
+    let cta_text = blood_motion.layer.text("Get started", 32.0, "bold")
+    cta_text.move_to(640.0, 540.0)
+    cta_text.fill(blood_motion.color.hex("#1e1b4b"))
+    cta_text.enter_pop(0.0, blood_motion.ease.BOUNCY)
+    cta_text.enter_fade(0.12)
+    cta_text.start_at(1.0)
+    sc.add(cta_text)
+
+    sc.post(blood_motion.scene.PostFx.Grain(0.035))
+    sc
+}
+
+fn audio_plan(duration: f32) -> blood_motion.audio.AudioPlan {
+    let plan = blood_motion.audio.AudioPlan.new()
+    plan.bed(55.0, -34.0)
+    plan.tick(0.55, 660.0, -0.3, -18.0)
+    plan.tick(1.1, 880.0, 0.3, -18.0)
+    plan.riser(1.95, 0.7, -16.0)
+    plan.impact(1.95, 0.9, -8.0)
+    plan.impact(4.05, 0.8, -8.0)
+    plan.tick(4.05, 520.0, 0.0, -16.0)
+    plan.riser(4.05, 0.5, -18.0)
+    plan.tick(5.3, 780.0, -0.25, -17.0)
+    plan.tick(5.9, 1040.0, 0.25, -17.0)
+    let _ = duration
+    plan
+}
+
+pub fn timeline() -> blood_motion.timeline.Timeline {
+    let plan = audio_plan(6.9)
+    let wav = blood_motion.audio.plan_wav(plan, 6.9) ?? Vec.with_capacity<u8>(0)
+    let an = blood_motion.audio.analyze(wav.view_of(), 60u64)
+    let pulse = blood_motion.audio.reactive_band(an, 1u64, 0.22, 1.0)
+
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 60u64)
+    tl.add(shot_intro(pulse))
+    tl.link(blood_motion.timeline.wipe(0.45, 0.0, 0.05))
+    tl.add(shot_features())
+    tl.link(blood_motion.timeline.zoom(0.5, 0.3))
+    tl.add(shot_cta())
+    tl.set_audio(plan)
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, timeline(), fonts)? }
+}

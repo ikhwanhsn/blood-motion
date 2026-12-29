@@ -1,0 +1,183 @@
+/// The pleasant authoring API: shorthands, animation presets (`enter` / `exit` / text animators)
+/// and a `Choreo` cursor for sequenced, choreography-style scenes.
+/// Everything here builds on the primitives in `layer`, `track`, `ease` and `scene`; nothing
+/// is hidden — presets are plain track builders you can read and extend.
+namespace blood_motion.api
+
+pub fn color(hex: str) -> blood_motion.color.Rgba { blood_motion.color.hex(hex) }
+
+pub fn kf(at: f32, value: f32) -> blood_motion.track.Key { blood_motion.track.k(at, value) }
+
+pub fn kfe(at: f32, value: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Key { blood_motion.track.ke(at, value, e) }
+
+pub fn track(keys: [blood_motion.track.Key]) -> blood_motion.track.Track { blood_motion.track.Track.of(keys) }
+
+pub fn still(value: f32) -> blood_motion.track.Track { blood_motion.track.still(value) }
+
+/// A spring tween from `from` to `to` starting at `at` seconds.
+pub fn spring_to(at: f32, from: f32, to: f32, sp: blood_motion.ease.Spring) -> blood_motion.track.Track {
+    blood_motion.track.spring_track(at, from, to, sp)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Enter / exit presets. Each returns a track that replaces the layer's base value for one
+// property, starting at the layer's local time 0 unless noted.
+
+/// Y offset that rises into place (dy > 0 comes up from below).
+pub fn enter_rise_y(dy: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.ke(0.0, dy, e), blood_motion.track.k(dur, 0.0)])
+}
+
+/// Opacity that fades in over `dur`.
+pub fn enter_fade_opacity(dur: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(dur * 0.6, 1.0, blood_motion.ease.OUT_CUBIC)])
+}
+
+/// Scale that pops from `from` to 1 with a spring.
+pub fn enter_pop_scale(from: f32, sp: blood_motion.ease.Spring) -> blood_motion.track.Track {
+    blood_motion.track.spring_track(0.0, from, 1.0, sp)
+}
+
+/// X offset that slides into place from `dx` px away.
+pub fn enter_slide_x(dx: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.ke(0.0, dx, e), blood_motion.track.k(dur, 0.0)])
+}
+
+/// Rotation that spins into place from `deg` degrees.
+pub fn enter_spin_rotate(deg: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.ke(0.0, deg, e), blood_motion.track.k(dur, 0.0)])
+}
+
+/// Fade out to transparent ending at `at + dur` and staying hidden.
+pub fn exit_fade_opacity(at: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(0.0, 1.0), blood_motion.track.k(at, 1.0), blood_motion.track.ke(at + dur, 0.0, e)])
+}
+
+/// Slide out by `dy` px starting at `at`.
+pub fn exit_rise_y(at: f32, dur: f32, dy: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(at, 0.0), blood_motion.track.ke(at + dur, dy, e)])
+}
+
+/// A slow continuous float (loops by repeating the same offset at the ends).
+pub fn loop_float(amp: f32, period: f32) -> blood_motion.track.Track {
+    let tr = blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(period * 0.5, amp, blood_motion.ease.IN_OUT_SINE), blood_motion.track.ke(period, 0.0, blood_motion.ease.IN_OUT_SINE)])
+    tr.clone()
+}
+
+/// A slow breathing scale around 1.0.
+pub fn loop_breathe(amount: f32, period: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(0.0, 1.0), blood_motion.track.ke(period * 0.5, 1.0 + amount, blood_motion.ease.IN_OUT_SINE), blood_motion.track.ke(period, 1.0, blood_motion.ease.IN_OUT_SINE)])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text animator presets. They return a `TextAnim` ready for `layer.set_text_anim(ta)`.
+
+/// Characters rise in from `dy` px below with a fade; the default kinetic-type entrance.
+pub fn anim_rise(stagger: f32, dur: f32, dy: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track.of([blood_motion.track.ke(0.0, dy, blood_motion.ease.OUT_EXPO), blood_motion.track.k(dur, 0.0)])),
+        scale: .None,
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(dur * 0.45, 1.0)])),
+    }
+}
+
+/// Simple staggered fade per unit.
+pub fn anim_fade(stagger: f32, dur: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .None,
+        scale: .None,
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(dur, 1.0)])),
+    }
+}
+
+/// Characters pop from `from_scale` to 1 with a spring.
+pub fn anim_pop(stagger: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .None,
+        scale: .Some(blood_motion.track.spring_track(0.0, from_scale, 1.0, sp)),
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.08, 1.0)])),
+    }
+}
+
+/// Typewriter: each unit appears instantly at `stagger` intervals.
+pub fn anim_typewriter(stagger: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .None,
+        scale: .None,
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.02, 1.0, blood_motion.ease.HOLD)])),
+    }
+}
+
+/// Wave: each unit bobs up and down by `amp` px with a `period` second cycle.
+pub fn anim_wave(stagger: f32, amp: f32, period: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(period * 0.5, -amp, blood_motion.ease.IN_OUT_SINE), blood_motion.track.ke(period, 0.0, blood_motion.ease.IN_OUT_SINE)])),
+        scale: .None,
+        rotate: .None,
+        opacity: .None,
+    }
+}
+
+/// Per-word reveal (use with `unit: .Word`).
+pub fn anim_words_rise(stagger: f32, dur: f32, dy: f32) -> blood_motion.layer.TextAnim {
+    let ta = anim_rise(stagger, dur, dy)
+    blood_motion.layer.TextAnim { unit: .Word, stagger: ta.stagger, x: ta.x, y: ta.y, scale: ta.scale, rotate: ta.rotate, opacity: ta.opacity }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Choreography: a cursor that plays layers one after another.
+
+pub struct Choreo {
+    pub sc: blood_motion.scene.Scene
+    pub cursor: f32
+}
+
+pub fn choreo(sc: blood_motion.scene.Scene) -> Choreo { Choreo { sc: sc.clone(), cursor: 0.0 } }
+
+/// Starts `l` at the cursor, adds it to the scene, and advances the cursor by `secs`.
+pub fn Choreo.play(mut c: Choreo, mut l: blood_motion.layer.Layer, secs: f32) {
+    l.start_at(c.cursor)
+    c.sc.add(l)
+    c.cursor += secs
+}
+
+/// Starts `l` at the cursor and advances by `secs`, repeating the same start time for a set of
+/// layers in parallel (call `at` then `advance`).
+pub fn Choreo.at(mut c: Choreo, mut l: blood_motion.layer.Layer) {
+    l.start_at(c.cursor)
+    c.sc.add(l)
+}
+
+pub fn Choreo.advance(mut c: Choreo, secs: f32) { c.cursor += secs }
+
+/// Waits `secs` seconds without adding anything.
+pub fn Choreo.hold(mut c: Choreo, secs: f32) { c.cursor += secs }
+
+/// Rewinds the cursor by `secs` so the next block overlaps the previous one.
+pub fn Choreo.overlap(mut c: Choreo, secs: f32) { c.cursor = std.num.max(0.0, c.cursor - secs) }
+
+/// Finishes: the scene duration becomes the cursor position (or `min_duration` if larger).
+pub fn Choreo.finish(mut c: Choreo, min_duration: f32) -> blood_motion.scene.Scene {
+    c.sc.duration = std.num.max(c.cursor, min_duration)
+    c.sc.clone()
+}
+

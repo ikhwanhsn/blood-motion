@@ -1,0 +1,221 @@
+/// Colour model for Blood Motion: straight-alpha sRGB tuples, hex parsing, mixing,
+/// and paints (solid or linear gradient) that know how to emit SVG attributes.
+namespace blood_motion.color
+
+@derive(Copy, Show)
+pub struct Rgba {
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32 = 1.0
+}
+
+pub const TRANSPARENT: Rgba = Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+pub const WHITE: Rgba = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
+pub const BLACK: Rgba = Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+
+pub fn rgb(r: f32, g: f32, b: f32) -> Rgba { Rgba { r, g, b, a: 1.0 } }
+
+pub fn rgba(r: f32, g: f32, b: f32, a: f32) -> Rgba { Rgba { r, g, b, a } }
+
+fn hex_digit(c: u8) -> Option<u32> {
+    if c >= 48u8 && c <= 57u8 { .Some((c - 48u8).to_u32()) } else if c >= 97u8 && c <= 102u8 { .Some((c - 87u8).to_u32()) } else if c >= 65u8 && c <= 70u8 { .Some((c - 55u8).to_u32()) } else { .None }
+}
+
+fn hex_pair(s: str, at: u64) -> Option<u32> {
+    if at + 1u64 >= s.len() { return .None }
+    match (hex_digit(s.byte(at)), hex_digit(s.byte(at + 1u64))) {
+        (.Some(hi), .Some(lo)) => .Some(hi * 16u32 + lo)
+        (.None, .Some(_)) => .None
+        (.Some(_), .None) => .None
+        (.None, .None) => .None
+    }
+}
+
+priv fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+/// Parses `#RGB`, `#RRGGBB` or `#RRGGBBAA` (the leading `#` is optional). Unparseable input
+/// returns opaque magenta so mistakes are visible on screen instead of silent.
+pub fn hex(code: str) -> Rgba {
+    let s = code.trim()
+    let start: u64 = if s.len() > 0u64 && s.byte(0u64) == 35u8 { 1u64 } else { 0u64 }
+    let n = s.len() - start
+    if n == 3u64 {
+        match (hex_digit(s.byte(start)), hex_digit(s.byte(start + 1u64)), hex_digit(s.byte(start + 2u64))) {
+            (.Some(rv), .Some(gv), .Some(bv)) => {
+                return Rgba { r: (rv * 17u32).to_f32() / 255.0, g: (gv * 17u32).to_f32() / 255.0, b: (bv * 17u32).to_f32() / 255.0, a: 1.0 }
+            }
+            (.None, .Some(_), .Some(_)) => { return MAGENTA }
+            (.Some(_), .None, .Some(_)) => { return MAGENTA }
+            (.Some(_), .Some(_), .None) => { return MAGENTA }
+            (.None, .None, .Some(_)) => { return MAGENTA }
+            (.None, .Some(_), .None) => { return MAGENTA }
+            (.Some(_), .None, .None) => { return MAGENTA }
+            (.None, .None, .None) => { return MAGENTA }
+        }
+    }
+    if n < 6u64 { return MAGENTA }
+    match (hex_pair(s, start), hex_pair(s, start + 2u64), hex_pair(s, start + 4u64)) {
+        (.Some(rv), .Some(gv), .Some(bv)) => {
+            let a: f32 = if n >= 8u64 {
+                match hex_pair(s, start + 6u64) {
+                    .Some(av) => av.to_f32() / 255.0
+                    .None => 1.0
+                }
+            } else {
+                1.0
+            }
+            Rgba { r: rv.to_f32() / 255.0, g: gv.to_f32() / 255.0, b: bv.to_f32() / 255.0, a }
+        }
+        (.None, .Some(_), .Some(_)) => MAGENTA
+        (.Some(_), .None, .Some(_)) => MAGENTA
+        (.Some(_), .Some(_), .None) => MAGENTA
+        (.None, .None, .Some(_)) => MAGENTA
+        (.None, .Some(_), .None) => MAGENTA
+        (.Some(_), .None, .None) => MAGENTA
+        (.None, .None, .None) => MAGENTA
+    }
+}
+
+pub const MAGENTA: Rgba = Rgba { r: 1.0, g: 0.0, b: 1.0, a: 1.0 }
+
+pub fn Rgba.with_alpha(c: Rgba, a: f32) -> Rgba { Rgba { r: c.r, g: c.g, b: c.b, a: clamp01(c.a * a) } }
+
+pub fn mix(from: Rgba, to: Rgba, t: f32) -> Rgba {
+    let u = clamp01(t)
+    Rgba {
+        r: from.r + (to.r - from.r) * u
+        g: from.g + (to.g - from.g) * u
+        b: from.b + (to.b - from.b) * u
+        a: from.a + (to.a - from.a) * u
+    }
+}
+
+fn byte_hex(v: f32) -> str {
+    let x: u32 = (clamp01(v) * 255.0 + 0.5).to_u32()
+    std.text.fmt_hex_u64(x.to_u64(), 2)
+}
+
+/// `#rrggbb` for SVG attributes; carry alpha separately with `fill-opacity`.
+pub fn Rgba.svg(c: Rgba) -> str {
+    "#${byte_hex(c.r)}${byte_hex(c.g)}${byte_hex(c.b)}"
+}
+
+/// `#rrggbb` quantised to straight RGBA8 (used by post-effect pixel code).
+pub fn Rgba.to_rgba8(c: Rgba) -> (u8, u8, u8, u8) {
+    ((clamp01(c.r) * 255.0 + 0.5).to_u8(), (clamp01(c.g) * 255.0 + 0.5).to_u8(), (clamp01(c.b) * 255.0 + 0.5).to_u8(), (clamp01(c.a) * 255.0 + 0.5).to_u8())
+}
+
+pub struct Stop {
+    pub at: f32
+    pub color: Rgba
+}
+
+pub fn stop(at: f32, color: Rgba) -> Stop { Stop { at, color } }
+
+/// A linear gradient in object-bounding-box coordinates (0..1 across the painted box).
+pub struct Linear {
+    pub from: Rgba
+    pub to: Rgba
+    pub stops: Vec<Stop>
+    pub x1: f32 = 0.0
+    pub y1: f32 = 0.0
+    pub x2: f32 = 1.0
+    pub y2: f32 = 1.0
+}
+
+pub fn linear(from: Rgba, to: Rgba) -> Linear { Linear { from, to, stops: Vec.with_capacity<Stop>(0) } }
+
+pub fn Linear.angle(g: Linear, degrees: f32) -> Linear {
+    let rad = degrees * 0.017453292
+    let dx = std.f32.cos(rad) * 0.5
+    let dy = std.f32.sin(rad) * 0.5
+    Linear { from: g.from, to: g.to, stops: g.stops.clone(), x1: 0.5 - dx, y1: 0.5 - dy, x2: 0.5 + dx, y2: 0.5 + dy }
+}
+
+pub fn Linear.stops_of(g: Linear, stops: Vec<Stop>) -> Linear {
+    Linear { from: g.from, to: g.to, stops: stops.clone(), x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 }
+}
+
+/// What fills or strokes a shape.
+pub enum Paint {
+    None
+    Solid(Rgba)
+    Gradient(Linear)
+}
+
+pub fn paint_solid(c: Rgba) -> Paint { Paint.Solid(c) }
+
+pub fn paint_linear(from: Rgba, to: Rgba) -> Paint { Paint.Gradient(linear(from, to)) }
+
+pub fn Paint.opacity(p: Paint) -> f32 {
+    match p {
+        .None => 0.0
+        .Solid(c) => c.a
+        .Gradient(g) => g.from.a
+    }
+}
+
+/// Collector for `<defs>` entries (gradients) referenced by id from a document.
+pub struct Defs {
+    pub body: str
+    pub next_id: u64
+}
+
+pub fn defs_new() -> Defs { Defs { body: "", next_id: 0u64 } }
+
+fn num(v: f32) -> str {
+    blood_motion.doc.fmt(v)
+}
+
+/// Emits the attributes for a paint (` fill="#rrggbb" fill-opacity="0.5"` or a gradient reference),
+/// registering any gradient in the document's `<defs>`.
+pub fn paint_attr(p: Paint, mut d: Defs, kind: str) -> str {
+    match p {
+        .None => " ${kind}=\"none\""
+        .Solid(c) => {
+            if c.a <= 0.0005 {
+                " ${kind}=\"none\""
+            } else {
+                " ${kind}=\"${c.svg()}\" ${kind}-opacity=\"${num(clamp01(c.a))}\""
+            }
+        }
+        .Gradient(g) => {
+            let id = "g${d.next_id}"
+            d.next_id += 1u64
+            d.body.push("<linearGradient id=\"${id}\" x1=\"${num(g.x1)}\" y1=\"${num(g.y1)}\" x2=\"${num(g.x2)}\" y2=\"${num(g.y2)}\">")
+            if g.stops.len() > 0u64 {
+                for s in g.stops.view_of() {
+                    d.body.push("<stop offset=\"${num(clamp01(s.at))}\" stop-color=\"${s.color.svg()}\" stop-opacity=\"${num(clamp01(s.color.a))}\"/>")
+                }
+            } else {
+                d.body.push("<stop offset=\"0\" stop-color=\"${g.from.svg()}\" stop-opacity=\"${num(clamp01(g.from.a))}\"/>")
+                d.body.push("<stop offset=\"1\" stop-color=\"${g.to.svg()}\" stop-opacity=\"${num(clamp01(g.to.a))}\"/>")
+            }
+            d.body.push("</linearGradient>")
+            " ${kind}=\"url(#${id})\""
+        }
+    }
+}
+
+/// Applies an eased colour interpolation along a gradient's stops by parameter `t` in 0..1.
+pub fn gradient_at(g: Linear, t: f32) -> Rgba {
+    let u = clamp01(t)
+    if g.stops.len() == 0u64 { return mix(g.from, g.to, u) }
+    let n = g.stops.len()
+    if u <= g.stops[0u64].at { return g.stops[0u64].color }
+    let i: u64 = 1u64
+    while i < n {
+        let a = g.stops[i - 1u64]
+        let b = g.stops[i]
+        if u <= b.at {
+            let span = b.at - a.at
+            let k: f32 = if span <= 0.00001 { 1.0 } else { (u - a.at) / span }
+            return mix(a.color, b.color, k)
+        }
+        i += 1u64
+    }
+    g.stops[n - 1u64].color
+}

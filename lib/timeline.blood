@@ -1,0 +1,295 @@
+/// Timeline: an overlap-aware sequence of scenes (shots) joined by transitions.
+/// Each shot has a duration; a transition of `duration` seconds makes consecutive shots
+/// overlap by that much (NLE style), so the timeline is `sum(durations) - sum(overlaps)`.
+/// Everything is frame-pure: `render_frame(timeline, fonts, frame)` only depends on the frame.
+namespace blood_motion.timeline
+
+pub enum Kind {
+    /// Cross-dissolve.
+    Fade
+    /// Fade out to a colour, then in from that colour (classic dip).
+    DipToColor(blood_motion.color.Rgba)
+    /// Slides the outgoing shot out while the incoming shot slides in. `push` moves both.
+    Slide { angle: f32, push: bool }
+    /// Reveals the incoming shot along a directional wipe with a soft edge.
+    Wipe { angle: f32, soft: f32 }
+    /// Zoom-through dissolve (outgoing zooms in, incoming settles from slightly larger).
+    Zoom { amount: f32 }
+    /// Blur cross-dissolve.
+    Blur { amount: f32 }
+    /// Cross-dissolve with a full-frame flash peaking mid-transition.
+    Flash(blood_motion.color.Rgba)
+}
+
+pub struct Transition {
+    pub kind: Kind
+    pub duration: f32 = 0.4
+    pub ease: blood_motion.ease.Ease = .InOutCubic
+}
+
+fn tr(kind: Kind, duration: f32) -> Transition { Transition { kind: kind.clone(), duration, ease: .InOutCubic } }
+
+pub fn fade(duration: f32) -> Transition { tr(.Fade, duration) }
+
+pub fn dip(duration: f32, color: blood_motion.color.Rgba) -> Transition { tr(.DipToColor(color), duration) }
+
+pub fn slide(duration: f32, angle: f32, push: bool) -> Transition { tr(.Slide { angle, push }, duration) }
+
+pub fn wipe(duration: f32, angle: f32, soft: f32) -> Transition { tr(.Wipe { angle, soft }, duration) }
+
+pub fn zoom(duration: f32, amount: f32) -> Transition { tr(.Zoom { amount }, duration) }
+
+pub fn blur(duration: f32, amount: f32) -> Transition { tr(.Blur { amount }, duration) }
+
+pub fn flash(duration: f32, color: blood_motion.color.Rgba) -> Transition { tr(.Flash(color), duration) }
+
+pub fn Transition.with_ease(t: Transition, e: blood_motion.ease.Ease) -> Transition {
+    Transition { kind: t.kind.clone(), duration: t.duration, ease: e }
+}
+
+pub struct Shot {
+    pub scene: blood_motion.scene.Scene
+    pub duration: f32
+}
+
+pub fn shot(sc: blood_motion.scene.Scene, duration: f32) -> Shot { Shot { scene: sc.clone(), duration } }
+
+pub struct Timeline {
+    pub w: u64 = 1920
+    pub h: u64 = 1080
+    pub fps: u64 = 60
+    pub shots: Vec<Shot> = []
+    pub transitions: Vec<Transition> = []
+    pub audio: Option<blood_motion.audio.AudioPlan> = .None
+    priv pending: Option<Transition> = .None
+}
+
+pub fn Timeline.new(w: u64, h: u64, fps: u64) -> Timeline {
+    Timeline { w, h, fps, shots: [], transitions: [], audio: .None, pending: .None }
+}
+
+/// Appends a shot whose length is the scene's own `duration`.
+pub fn Timeline.add(mut tl: Timeline, sc: blood_motion.scene.Scene) {
+    let dur = sc.duration
+    add_shot(mut tl, shot(sc, dur))
+}
+
+pub fn Timeline.add_for(mut tl: Timeline, sc: blood_motion.scene.Scene, duration: f32) {
+    add_shot(mut tl, shot(sc, duration))
+}
+
+fn add_shot(mut tl: Timeline, s: Shot) {
+    if tl.shots.len() > 0u64 {
+        match tl.pending {
+            .Some(t) => { tl.transitions.push(t.clone()); tl.pending = .None }
+            .None => { tl.transitions.push(fade(0.35)) }
+        }
+    }
+    tl.shots.push(s.clone())
+}
+
+/// Sets the transition used between the current last shot and the next shot added.
+pub fn Timeline.link(mut tl: Timeline, t: Transition) { tl.pending = .Some(t.clone()) }
+
+pub fn Timeline.set_audio(mut tl: Timeline, plan: blood_motion.audio.AudioPlan) { tl.audio = .Some(plan.clone()) }
+
+fn overlaps(tl: Timeline) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity<f32>(tl.shots.len())
+    if tl.shots.len() < 2u64 { return out }
+    for i in 0..tl.shots.len() - 1u64 {
+        if i >= tl.transitions.len() {
+            out.push(0.0)
+        } else {
+            let a = tl.shots[i].duration
+            let b = tl.shots[i + 1u64].duration
+            let cap = std.num.min(a, b) * 0.9
+            out.push(std.num.max(0.0, std.num.min(tl.transitions[i].duration, cap)))
+        }
+    }
+    out
+}
+
+/// Start time of every shot, the total duration, and the per-boundary overlap.
+pub struct Schedule {
+    pub starts: Vec<f32>
+    pub total: f32
+    pub overlaps: Vec<f32>
+}
+
+pub fn schedule(tl: Timeline) -> Schedule {
+    let n = tl.shots.len()
+    let starts: Vec<f32> = Vec.with_capacity<f32>(n)
+    let ov = overlaps(tl)
+    let cur: f32 = 0.0
+    for i in 0..n {
+        starts.push(cur)
+        if i + 1u64 < n {
+            let o = if i < ov.len() { ov[i] } else { 0.0 }
+            cur += tl.shots[i].duration - o
+        }
+    }
+    let total: f32 = if n == 0u64 { 0.0 } else { starts[n - 1u64] + tl.shots[n - 1u64].duration }
+    Schedule { starts, total, overlaps: ov }
+}
+
+pub fn Timeline.duration(tl: Timeline) -> f32 { schedule(tl).total }
+
+pub fn Timeline.frame_count(tl: Timeline) -> u64 {
+    (tl.duration() * tl.fps.to_f32() + 0.5).to_u64()
+}
+
+/// The timeline's soundtrack as WAV bytes.
+pub fn timeline_wav(tl: Timeline) -> Option<Vec<u8>> {
+    match tl.audio {
+        .Some(plan) => blood_motion.audio.plan_wav(plan, tl.duration())
+        .None => .None
+    }
+}
+
+pub fn Timeline.has_audio(tl: Timeline) -> bool {
+    tl.audio is .Some(plan) && plan.cues.len() > 0u64
+}
+
+fn shot_frame(tl: Timeline, local_t: f32) -> u64 {
+    let f = local_t * tl.fps.to_f32()
+    if f < 0.0 { 0u64 } else { (f + 0.5).to_u64() }
+}
+
+fn mix_into(mut a: Vec<u8>, b: Vec<u8>, k: f32) {
+    let n = a.len()
+    let inv = 1.0 - k
+    let i: u64 = 0u64
+    while i < n {
+        a[i] = (a[i].to_f32() * inv + b[i].to_f32() * k).to_u8()
+        i += 1u64
+    }
+}
+
+fn wipe_mask(w: u64, h: u64, angle_deg: f32, p: f32, soft: f32) -> Vec<u8> {
+    let ang = angle_deg * 0.017453292
+    let ca = std.f32.cos(ang)
+    let sa = std.f32.sin(ang)
+    let cx = w.to_f32() * 0.5
+    let cy = h.to_f32() * 0.5
+    let range = std.f32.abs(ca) * cx + std.f32.abs(sa) * cy
+    let softw = std.num.max(0.0005, soft)
+    let mask: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let dy = y.to_f32() - cy
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let proj = ((dx * ca + dy * sa) / range + 1.0) * 0.5
+            let edge = p * (1.0 + softw)
+            let alpha = (edge - proj) / softw
+            let a = if alpha <= 0.0 { 0.0 } else if alpha >= 1.0 { 1.0 } else { alpha }
+            mask.push(255u8)
+            mask.push(255u8)
+            mask.push(255u8)
+            mask.push((a * 255.0 + 0.5).to_u8())
+            x += 1u64
+        }
+        y += 1u64
+    }
+    mask
+}
+
+/// Renders one frame of the timeline.
+pub fn render_frame(tl: Timeline, fonts: blood_motion.layer.FontBook, frame: u64) -> Vec<u8> {
+    let n = tl.shots.len()
+    if n == 0u64 { return Vec.filled(tl.w * tl.h * 4u64, 0u8) }
+    let sch = schedule(tl)
+    let t = frame.to_f32() / tl.fps.to_f32()
+    // A transition window between shot i and i+1 takes precedence while t is inside it.
+    for i in 0..n - 1u64 {
+        if i < sch.overlaps.len() {
+            let ov = sch.overlaps[i]
+            let b_start = sch.starts[i + 1u64]
+            if ov > 0.0 && t >= b_start && t < b_start + ov && i < tl.transitions.len() {
+                let trans = tl.transitions[i]
+                let raw_p = (t - b_start) / ov
+                let p = blood_motion.ease.apply(trans.ease, raw_p)
+                let buf_a = blood_motion.scene.render_frame(tl.shots[i].scene, fonts, shot_frame(tl, t - sch.starts[i]))
+                let buf_b = blood_motion.scene.render_frame(tl.shots[i + 1u64].scene, fonts, shot_frame(tl, t - b_start))
+                return blend_shot(buf_a, buf_b, trans.kind, p, tl.w, tl.h)
+            }
+        }
+    }
+    let idx: u64 = 0u64
+    for i in 0..n {
+        if sch.starts[i] <= t { idx = i }
+    }
+    blood_motion.scene.render_frame(tl.shots[idx].scene, fonts, shot_frame(tl, t - sch.starts[idx]))
+}
+
+fn crossfade(a: Vec<u8>, b: Vec<u8>, p: f32) -> Vec<u8> {
+    let out = a.clone()
+    blood_motion.fx.composite_into(mut out, b.clone(), [], p, .Normal)
+    out
+}
+
+fn tint_toward(mut buf: Vec<u8>, c: blood_motion.color.Rgba, k: f32) {
+    let n = buf.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        buf[i] = (buf[i].to_f32() * (1.0 - k) + c.r * 255.0 * k + 0.5).to_u8()
+        buf[i + 1u64] = (buf[i + 1u64].to_f32() * (1.0 - k) + c.g * 255.0 * k + 0.5).to_u8()
+        buf[i + 2u64] = (buf[i + 2u64].to_f32() * (1.0 - k) + c.b * 255.0 * k + 0.5).to_u8()
+        i += 4u64
+    }
+}
+
+fn blend_shot(a: Vec<u8>, b: Vec<u8>, kind: Kind, p: f32, w: u64, h: u64) -> Vec<u8> {
+    match kind {
+        .Fade => crossfade(a, b, p),
+        .Flash(c) => {
+            let out = crossfade(a, b, p)
+            let flash_a = 1.0 - std.f32.abs(p * 2.0 - 1.0)
+            if flash_a > 0.001 { tint_toward(mut out, c, flash_a) }
+            out
+        }
+        .DipToColor(c) => {
+            if p < 0.5 {
+                let out = a.clone()
+                tint_toward(mut out, c, p * 2.0)
+                out
+            } else {
+                let out = b.clone()
+                tint_toward(mut out, c, 1.0 - (p - 0.5) * 2.0)
+                out
+            }
+        }
+        .Slide { angle, push } => {
+            let ang = angle * 0.017453292
+            let dx = std.f32.cos(ang) * w.to_f32()
+            let dy = std.f32.sin(ang) * h.to_f32()
+            let base = if push {
+                blood_motion.fx.shifted(a.clone(), w, h, (-dx * p).to_i64(), (-dy * p).to_i64())
+            } else {
+                a.clone()
+            }
+            let incoming = blood_motion.fx.shifted(b.clone(), w, h, (dx * (1.0 - p)).to_i64(), (dy * (1.0 - p)).to_i64())
+            let out = base.clone()
+            blood_motion.fx.composite_into(mut out, incoming, [], 1.0, .Normal)
+            out
+        }
+        .Wipe { angle, soft } => {
+            let m = wipe_mask(w, h, angle, p, soft)
+            let out = a.clone()
+            blood_motion.fx.composite_into(mut out, b.clone(), m.view_of(), 1.0, .Normal)
+            out
+        }
+        .Zoom { amount } => {
+            let za = blood_motion.fx.zoom_buf(a.clone(), w, h, 1.0 + amount * p)
+            let zb = blood_motion.fx.zoom_buf(b.clone(), w, h, 1.0 + amount * (1.0 - p))
+            crossfade(za, zb, p)
+        }
+        .Blur { amount } => {
+            let k = std.f32.sin(3.14159265 * p)
+            let ba = blood_motion.fx.blurred(a.clone(), w, h, amount * k)
+            let bb = blood_motion.fx.blurred(b.clone(), w, h, amount * k)
+            crossfade(ba, bb, p)
+        }
+    }
+}

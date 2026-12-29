@@ -1,0 +1,91 @@
+/// The registry: one place where every named effect, transition, text animator, easing and
+/// spring is listed and resolved by name. Adding a new named thing means adding its builder
+/// function next to its implementation and one arm here — see docs/adding-effects.md.
+namespace blood_motion.registry
+
+pub fn effects() -> Vec<str> { ["shadow", "glow", "blur", "vignette", "grain", "chroma", "frameGlow"] }
+
+pub fn transitions() -> Vec<str> { ["fade", "dip", "slide", "wipe", "zoom", "blur", "flash"] }
+
+pub fn text_animators() -> Vec<str> { ["rise", "fade", "pop", "typewriter", "wave", "wordsRise"] }
+
+pub fn springs() -> Vec<str> { ["bouncy", "snappy", "gentle"] }
+
+pub fn easings() -> Vec<str> {
+    ["linear", "hold", "inSine", "outSine", "inOutSine", "inQuad", "outQuad", "inOutQuad", "inCubic", "outCubic", "inOutCubic", "inQuart", "outQuart", "inOutQuart", "inQuint", "outQuint", "inOutQuint", "inExpo", "outExpo", "inOutExpo", "inCirc", "outCirc", "inOutCirc", "inBack", "outBack", "inOutBack", "inElastic", "outElastic", "inOutElastic", "inBounce", "outBounce", "inOutBounce"]
+}
+
+fn includes(list: Vec<str>, name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in list.view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}
+
+pub fn has_effect(name: str) -> bool { includes(effects(), name) }
+pub fn has_transition(name: str) -> bool { includes(transitions(), name) }
+pub fn has_text_animator(name: str) -> bool { includes(text_animators(), name) }
+pub fn has_spring(name: str) -> bool { includes(springs(), name) }
+
+/// Resolves a spring preset by name (`bouncy`, `snappy`, `gentle`, or `stiffness/damping`).
+pub fn spring_by_name(name: str) -> blood_motion.ease.Spring {
+    match blood_motion.textutil.normalize(name) {
+        "bouncy" => blood_motion.ease.BOUNCY
+        "snappy" => blood_motion.ease.SNAPPY
+        "gentle" => blood_motion.ease.GENTLE
+        _ => blood_motion.ease.SNAPPY
+    }
+}
+
+/// Resolves a layer effect by name with one scalar parameter.
+pub fn effect_by_name(name: str, param: f32) -> Option<blood_motion.layer.Fx> {
+    match blood_motion.textutil.normalize(name) {
+        "shadow" => .Some(blood_motion.layer.shadow(0.0, param.max(0.0) * 0.5 + 6.0, param.max(1.0) * 2.0, 0.3))
+        "glow" => .Some(blood_motion.layer.glow(param.max(1.0), 0.85))
+        "blur" => .Some(blood_motion.layer.blur_fx(param.max(0.5)))
+        _ => .None
+    }
+}
+
+/// Resolves a frame-level post effect by name with one scalar parameter.
+pub fn post_by_name(name: str, param: f32) -> Option<blood_motion.scene.PostFx> {
+    match blood_motion.textutil.normalize(name) {
+        "vignette" => .Some(blood_motion.scene.PostFx.Vignette(param))
+        "grain" => .Some(blood_motion.scene.PostFx.Grain(param))
+        "chroma" => .Some(blood_motion.scene.PostFx.Chroma(param))
+        "frameglow" => .Some(blood_motion.scene.PostFx.Glow { radius: param, intensity: 0.6 })
+        _ => .None
+    }
+}
+
+/// Resolves a transition by name; `param` is the transition's main scalar
+/// (angle for slide/wipe, amount for zoom/blur; ignored by fade/flash/dip).
+pub fn transition_by_name(name: str, duration: f32, param: f32) -> Option<blood_motion.timeline.Transition> {
+    match blood_motion.textutil.normalize(name) {
+        "fade" => .Some(blood_motion.timeline.fade(duration))
+        "dissolve" => .Some(blood_motion.timeline.fade(duration))
+        "dip" => .Some(blood_motion.timeline.dip(duration, blood_motion.color.BLACK))
+        "diptocolor" => .Some(blood_motion.timeline.dip(duration, blood_motion.color.BLACK))
+        "slide" => .Some(blood_motion.timeline.slide(duration, param, true))
+        "push" => .Some(blood_motion.timeline.slide(duration, param, true))
+        "wipe" => .Some(blood_motion.timeline.wipe(duration, param, 0.04))
+        "zoom" => .Some(blood_motion.timeline.zoom(duration, param))
+        "blur" => .Some(blood_motion.timeline.blur(duration, param))
+        "flash" => .Some(blood_motion.timeline.flash(duration, blood_motion.color.WHITE))
+        _ => .None
+    }
+}
+
+/// Resolves a text animator preset by name with one scalar parameter (stagger).
+pub fn text_animator_by_name(name: str, param: f32) -> Option<blood_motion.layer.TextAnim> {
+    match blood_motion.textutil.normalize(name) {
+        "rise" => .Some(blood_motion.api.anim_rise(param, 0.5, 36.0))
+        "fade" => .Some(blood_motion.api.anim_fade(param, 0.4))
+        "pop" => .Some(blood_motion.api.anim_pop(param, 0.4, blood_motion.ease.BOUNCY))
+        "typewriter" => .Some(blood_motion.api.anim_typewriter(param))
+        "wave" => .Some(blood_motion.api.anim_wave(param, 8.0, 0.8))
+        "wordsrise" => .Some(blood_motion.api.anim_words_rise(param, 0.5, 24.0))
+        _ => .None
+    }
+}

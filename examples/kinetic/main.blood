@@ -1,0 +1,112 @@
+/// Kinetic: kinetic typography with per-word and per-character animators, a mask-revealed bar,
+/// a trim-path ring, a choreographed build and a dip-to-white transition. 4.6 s, 1280x720 @ 60.
+namespace examples.kinetic
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn back(move sc: blood_motion.scene.Scene, top: str, bottom: str) -> blood_motion.scene.Scene {
+    sc.background(blood_motion.color.hex("#eef0ff"))
+    let bg = blood_motion.layer.rect(sc.w.to_f32(), sc.h.to_f32())
+    bg.move_to(sc.w.to_f32() * 0.5, sc.h.to_f32() * 0.5)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex(top), blood_motion.color.hex(bottom)).angle(120.0)))
+    sc.add(bg)
+    sc
+}
+
+fn shot_words() -> blood_motion.scene.Scene {
+    let sc = back(move blood_motion.scene.scene(1280u64, 720u64, 60u64, 2.2), "#f8f7ff", "#d7dcff")
+
+    let l1 = blood_motion.layer.text("Make it", 120.0, "black")
+    l1.move_to(96.0, 200.0)
+    l1.anchor(.TopLeft)
+    l1.fill(blood_motion.color.hex("#1e1b4b"))
+    l1.set_text_anim(blood_motion.api.anim_words_rise(0.12, 0.6, 40.0))
+    l1.start_at(0.1)
+    sc.add(l1)
+
+    let l2 = blood_motion.layer.text("move.", 176.0, "black")
+    l2.move_to(96.0, 360.0)
+    l2.anchor(.TopLeft)
+    l2.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#4f46e5"), blood_motion.color.hex("#ec4899")).angle(15.0)))
+    l2.set_text_anim(blood_motion.api.anim_rise(0.045, 0.55, 60.0))
+    l2.start_at(0.75)
+    sc.add(l2)
+
+    let ring = blood_motion.layer.circle(46.0)
+    ring.move_to(1050.0, 470.0)
+    ring.stroke(blood_motion.color.hex("#ec4899"), 12.0)
+    ring.animate(.TrimEnd, blood_motion.track.Track.of([blood_motion.track.k(0.9, 0.0), blood_motion.track.ke(1.5, 1.0, blood_motion.ease.OUT_EXPO)]))
+    ring.loop_spin(1.0, 1.2)
+    sc.add(ring)
+    sc
+}
+
+fn shot_wordmark() -> blood_motion.scene.Scene {
+    let sc = back(move blood_motion.scene.scene(1280u64, 720u64, 60u64, 2.4), "#ffffff", "#eef0ff")
+
+    let title = blood_motion.layer.text("Blood Motion", 140.0, "black")
+    title.move_to(640.0, 300.0)
+    title.fill(blood_motion.color.hex("#1e1b4b"))
+    title.set_text_anim(blood_motion.api.anim_pop(0.028, 0.5, blood_motion.ease.BOUNCY))
+    title.start_at(0.1)
+    sc.add(title)
+
+    // A gradient bar revealed by an animated rectangular mask.
+    let bar = blood_motion.layer.round_rect(760.0, 26.0, 13.0)
+    bar.move_to(640.0, 430.0)
+    bar.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#4f46e5"), blood_motion.color.hex("#ec4899")).angle(0.0)))
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(780.0, 60.0, 0.0))
+    m.x = 250.0
+    m.y = 430.0
+    m.anims = [blood_motion.layer.anim(.X, blood_motion.track.Track.of([blood_motion.track.k(0.35, 250.0), blood_motion.track.ke(1.1, 640.0, blood_motion.ease.OUT_EXPO)]))]
+    bar.set_mask(m)
+    sc.add(bar)
+
+    let tag = blood_motion.layer.text("write video, not slides", 34.0, "regular")
+    tag.move_to(640.0, 520.0)
+    tag.fill(blood_motion.color.hex("#475569"))
+    tag.enter_fade(0.5)
+    tag.enter_rise(16.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    tag.start_at(1.15)
+    sc.add(tag)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.18))
+    sc
+}
+
+fn audio_plan() -> blood_motion.audio.AudioPlan {
+    let plan = blood_motion.audio.AudioPlan.new()
+    plan.bed(65.0, -34.0)
+    plan.impact(0.1, 1.1, -14.0)
+    plan.tick(0.75, 560.0, -0.3, -17.0)
+    plan.tick(1.35, 840.0, 0.3, -17.0)
+    plan.riser(2.28, 0.6, -18.0)
+    plan.impact(2.28, 0.85, -9.0)
+    plan.tick(3.1, 660.0, 0.0, -17.0)
+    plan.tick(3.6, 990.0, 0.0, -15.0)
+    plan
+}
+
+pub fn timeline() -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 60u64)
+    tl.add(shot_words())
+    tl.link(blood_motion.timeline.dip(0.46, blood_motion.color.WHITE))
+    tl.add(shot_wordmark())
+    tl.set_audio(audio_plan())
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, timeline(), fonts)? }
+}

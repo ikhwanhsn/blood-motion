@@ -1,0 +1,165 @@
+/// Keyframe tracks: the low-level way every animated property is expressed.
+/// A track is a list of keys sorted by time; each key owns the easing of the segment that
+/// starts at it. Tracks are frame-pure: `sample(track, t)` only depends on `t`.
+namespace blood_motion.track
+
+@derive(Copy)
+pub struct Key {
+    pub at: f32
+    pub value: f32
+    pub ease: blood_motion.ease.Ease = .Linear
+    pub spring: Option<blood_motion.ease.Spring> = .None
+}
+
+/// Linear key at time `at`.
+pub fn k(at: f32, value: f32) -> Key { Key { at, value, ease: .Linear, spring: .None } }
+
+/// Key whose outgoing segment uses an easing preset.
+pub fn ke(at: f32, value: f32, ease: blood_motion.ease.Ease) -> Key { Key { at, value, ease, spring: .None } }
+
+/// Key whose outgoing segment is driven by spring physics (time in seconds from this key).
+pub fn ks(at: f32, value: f32, spring: blood_motion.ease.Spring) -> Key { Key { at, value, ease: .Linear, spring: .Some(spring) } }
+
+pub struct Track {
+    pub keys: Vec<Key>
+}
+
+/// Sorts keys by time so callers may list them in any order.
+pub fn sort_keys(keys: [Key]) -> Vec<Key> {
+    let v: Vec<Key> = Vec.with_capacity<Key>(keys.len())
+    for key in keys {
+        v.push(key)
+    }
+    v.sort_by { a, b => if a.at < b.at { .Less } else if a.at > b.at { .Greater } else { .Equal } }
+    v
+}
+
+pub fn Track.of(keys: [Key]) -> Track { Track { keys: sort_keys(keys) } }
+
+/// Constant track.
+pub fn still(value: f32) -> Track {
+    let keys: Vec<Key> = Vec.with_capacity<Key>(1)
+    keys.push(k(0.0, value))
+    Track { keys }
+}
+
+pub fn Track.push(mut tr: Track, key: Key) {
+    tr.keys.push(key)
+    tr.keys.sort_by { a, b => if a.at < b.at { .Less } else if a.at > b.at { .Greater } else { .Equal } }
+}
+
+pub fn Track.is_empty(tr: Track) -> bool { tr.keys.len() == 0u64 }
+
+pub fn Track.start(tr: Track) -> f32 {
+    if tr.keys.len() == 0u64 { 0.0 } else { tr.keys[0u64].at }
+}
+
+pub fn Track.end(tr: Track) -> f32 {
+    let n = tr.keys.len()
+    if n == 0u64 { 0.0 } else { tr.keys[n - 1u64].at }
+}
+
+/// Value of the track at time `t` (seconds). Outside the key range the nearest value holds.
+pub fn Track.sample(tr: Track, t: f32) -> f32 {
+    let n = tr.keys.len()
+    if n == 0u64 { return 0.0 }
+    if n == 1u64 || t <= tr.keys[0u64].at { return tr.keys[0u64].value }
+    if t >= tr.keys[n - 1u64].at { return tr.keys[n - 1u64].value }
+    let i: u64 = 0u64
+    while i + 1u64 < n {
+        let a = tr.keys[i]
+        let b = tr.keys[i + 1u64]
+        if t < b.at {
+            let span = b.at - a.at
+            if span <= 0.000001 { return b.value }
+            let p: f32 = if a.spring is .Some(sp) {
+                blood_motion.ease.spring_at(sp, t - a.at)
+            } else {
+                blood_motion.ease.apply(a.ease, (t - a.at) / span)
+            }
+            return a.value + (b.value - a.value) * p
+        }
+        i += 1u64
+    }
+    tr.keys[n - 1u64].value
+}
+
+/// Optional track accessor: `.None` yields `default`, `.Some(tr)` samples at `t`.
+pub fn sample_opt(tr: Option<Track>, t: f32, default: f32) -> f32 {
+    match tr {
+        .None => default
+        .Some(track) => track.sample(t)
+    }
+}
+
+
+@derive(Copy)
+pub struct CKey {
+    pub at: f32
+    pub color: blood_motion.color.Rgba
+    pub ease: blood_motion.ease.Ease = .Linear
+}
+
+pub fn ck(at: f32, color: blood_motion.color.Rgba) -> CKey { CKey { at, color, ease: .Linear } }
+
+pub fn cke(at: f32, color: blood_motion.color.Rgba, ease: blood_motion.ease.Ease) -> CKey { CKey { at, color, ease } }
+
+pub struct ColorTrack {
+    pub keys: Vec<CKey>
+}
+
+pub fn ColorTrack.of(keys: [CKey]) -> ColorTrack {
+    let v: Vec<CKey> = Vec.with_capacity<CKey>(keys.len())
+    for key in keys {
+        v.push(key)
+    }
+    v.sort_by { a, b => if a.at < b.at { .Less } else if a.at > b.at { .Greater } else { .Equal } }
+    ColorTrack { keys: v }
+}
+
+pub fn ColorTrack.sample(tr: ColorTrack, t: f32) -> blood_motion.color.Rgba {
+    let n = tr.keys.len()
+    if n == 0u64 { return blood_motion.color.WHITE }
+    if n == 1u64 || t <= tr.keys[0u64].at { return tr.keys[0u64].color }
+    if t >= tr.keys[n - 1u64].at { return tr.keys[n - 1u64].color }
+    let i: u64 = 0u64
+    while i + 1u64 < n {
+        let a = tr.keys[i]
+        let b = tr.keys[i + 1u64]
+        if t < b.at {
+            let span = b.at - a.at
+            if span <= 0.000001 { return b.color }
+            return blood_motion.color.mix(a.color, b.color, blood_motion.ease.apply(a.ease, (t - a.at) / span))
+        }
+        i += 1u64
+    }
+    tr.keys[n - 1u64].color
+}
+
+/// Bakes a spring into a dense keyframe track (60 Hz samples until the spring settles), so a
+/// spring tween is just a track: deterministic and identical on every machine.
+pub fn spring_track(at: f32, from: f32, to: f32, sp: blood_motion.ease.Spring) -> Track {
+    let settle = blood_motion.ease.spring_settle(sp, 0.002)
+    let step: f32 = 1.0 / 60.0
+    let n: u64 = (settle / step).to_u64() + 2u64
+    let keys: Vec<Key> = Vec.with_capacity<Key>(n + 1u64)
+    keys.push(k(at, from))
+    for i in 1..=n {
+        let t = i.to_f32() * step
+        keys.push(k(at + t, from + (to - from) * blood_motion.ease.spring_at(sp, t)))
+    }
+    Track { keys }
+}
+
+/// Clamped interpolation helper: maps `t` in [t0, t1] onto [v0, v1] with an optional ease.
+pub fn interpolate(t: f32, t0: f32, t1: f32, v0: f32, v1: f32, ease: blood_motion.ease.Ease) -> f32 {
+    let span = t1 - t0
+    if span <= 0.000001 { return v1 }
+    let p = blood_motion.ease.apply(ease, (t - t0) / span)
+    v0 + (v1 - v0) * p
+}
+
+/// Remap `t` from [in0, in1] to [out0, out1] with clamping and easing.
+pub fn map_range(t: f32, in0: f32, in1: f32, out0: f32, out1: f32, ease: blood_motion.ease.Ease) -> f32 {
+    interpolate(t, in0, in1, out0, out1, ease)
+}

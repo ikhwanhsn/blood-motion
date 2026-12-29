@@ -1,0 +1,165 @@
+/// Scene: a single frame-pure composition. `render_frame(scene, fonts, frame)` is a pure
+/// function of the integer frame: it evaluates layers to SVG passes, rasterises them with
+/// `pkg/svg`, composites passes with masks / blend modes / layer effects in software, and
+/// applies frame-level post effects.
+namespace blood_motion.scene
+
+pub enum PostFx {
+    Vignette(f32)
+    Grain(f32)
+    Chroma(f32)
+    Glow { radius: f32, intensity: f32 }
+}
+
+pub struct Scene {
+    pub w: u64 = 1920
+    pub h: u64 = 1080
+    pub fps: u64 = 60
+    pub duration: f32 = 4.0
+    pub bg: blood_motion.color.Rgba = blood_motion.color.WHITE
+    pub layers: Vec<blood_motion.layer.Layer> = []
+    pub fx: Vec<PostFx> = []
+    pub audio: Option<blood_motion.audio.AudioPlan> = .None
+}
+
+pub fn scene(w: u64, h: u64, fps: u64, duration: f32) -> Scene {
+    Scene { w, h, fps, duration, bg: blood_motion.color.WHITE, layers: [], fx: [], audio: .None }
+}
+
+pub fn Scene.background(mut sc: Scene, c: blood_motion.color.Rgba) { sc.bg = c }
+
+pub fn Scene.add(mut sc: Scene, l: blood_motion.layer.Layer) { sc.layers.push(l.clone()) }
+
+pub fn Scene.post(mut sc: Scene, p: PostFx) { sc.fx.push(p.clone()) }
+
+pub fn Scene.set_audio(mut sc: Scene, plan: blood_motion.audio.AudioPlan) { sc.audio = .Some(plan.clone()) }
+
+/// True when the scene carries an audio plan with at least one cue.
+pub fn has_audio(sc: Scene) -> bool {
+    sc.audio is .Some(plan) && plan.cues.len() > 0u64
+}
+
+/// The scene's soundtrack as WAV bytes (empty when the scene has no audio plan).
+pub fn scene_wav(sc: Scene) -> Option<Vec<u8>> {
+    match sc.audio {
+        .Some(plan) => blood_motion.audio.plan_wav(plan, sc.duration)
+        .None => .None
+    }
+}
+
+/// Number of whole frames in the scene.
+pub fn Scene.frame_count(sc: Scene) -> u64 {
+    let n = (sc.duration * sc.fps.to_f32() + 0.5).to_u64()
+    n
+}
+
+fn raster(body: str, defs: str, w: u64, h: u64) -> Vec<u8> {
+    let doc = blood_motion.doc.document(w, h, defs, body)
+    let bytes: [u8] = doc
+    let surf = svg.render(bytes, w, h) ?? svg.Surface { width: w, height: h, pixels: Vec.with_capacity<u8>(0) }
+    if surf.pixels.len() == w * h * 4u64 { surf.pixels } else { Vec.filled(w * h * 4u64, 0u8) }
+}
+
+fn fill_bg(mut buf: Vec<u8>, c: blood_motion.color.Rgba) {
+    let (r, g, b, a) = c.to_rgba8()
+    let n = buf.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        buf[i] = r
+        buf[i + 1u64] = g
+        buf[i + 2u64] = b
+        buf[i + 3u64] = a
+        i += 4u64
+    }
+}
+
+fn mask_buffer(m: blood_motion.layer.Mask, t: f32, defs: str, w: u64, h: u64) -> Vec<u8> {
+    let d = blood_motion.color.defs_new()
+    let frag = blood_motion.layer.emit_mask(m, t, mut d)
+    let mut_mb = raster(frag, defs, w, h)
+    if m.feather > 0.5 {
+        mut_mb = blood_motion.fx.blurred(mut_mb, w, h, m.feather)
+    }
+    if m.invert {
+        blood_motion.fx.invert_alpha(mut mut_mb)
+    }
+    mut_mb
+}
+
+fn draw_pass(mut frame: Vec<u8>, body: str, defs: str, m: Option<blood_motion.layer.Mask>, fx_list: [blood_motion.layer.Fx], blend: blood_motion.fx.Blend, t: f32, w: u64, h: u64) {
+    if body.len() == 0u64 { return }
+    let buf = raster(body, defs, w, h)
+    if buf.len() != frame.len() { return }
+    let mb: Vec<u8> = match m {
+        .Some(mk) => mask_buffer(mk, t, defs, w, h)
+        .None => Vec.with_capacity<u8>(0)
+    }
+    // Layer blur folds into the pass buffer; each shadow is a tinted, blurred, offset silhouette
+    // drawn underneath; the main buffer is composited with the layer's blend mode; each glow is
+    // a blurred screen of the pass over the result.
+    for f in fx_list {
+        if f is .Blur(r) { buf = blood_motion.fx.blurred(buf, w, h, r) }
+    }
+    for f in fx_list {
+        if f is .Shadow(s) {
+            let sil = blood_motion.fx.tinted(blood_motion.fx.blurred(buf.clone(), w, h, s.blur), s.color.r, s.color.g, s.color.b)
+            let shifted = blood_motion.fx.shifted(sil, w, h, s.dx.to_i64(), s.dy.to_i64())
+            blood_motion.fx.composite_into(mut frame, shifted, mb.view_of(), s.opacity, .Normal)
+        }
+    }
+    blood_motion.fx.composite_into(mut frame, buf, mb.view_of(), 1.0, blend)
+    for f in fx_list {
+        if f is .Glow(g) {
+            let halo = blood_motion.fx.blurred(buf.clone(), w, h, g.radius)
+            blood_motion.fx.composite_into(mut frame, halo, mb.view_of(), g.intensity * g.opacity, .Screen)
+        }
+    }
+}
+
+/// Renders one frame of a scene (frames are 0-based; time = frame / fps).
+pub fn render_frame(sc: Scene, fonts: blood_motion.layer.FontBook, frame: u64) -> Vec<u8> {
+    let w = sc.w
+    let h = sc.h
+    let t = frame.to_f32() / sc.fps.to_f32()
+    let defs = blood_motion.color.defs_new()
+    let frame_buf: Vec<u8> = Vec.filled(w * h * 4u64, 0u8)
+    if sc.bg.a > 0.001 { fill_bg(mut frame_buf, sc.bg) }
+    let group = ""
+    for l in sc.layers.view_of() {
+        if blood_motion.layer.is_simple(l) {
+            let frag = blood_motion.layer.emit(l, fonts, t, mut defs)
+            group.push(frag)
+        } else {
+            if group.len() > 0u64 {
+                draw_pass(mut frame_buf, group, defs.body, .None, [], .Normal, t, w, h)
+                group = ""
+            }
+            let frag = blood_motion.layer.emit(l, fonts, t, mut defs)
+            let mk: Option<blood_motion.layer.Mask> = l.mask
+            draw_pass(mut frame_buf, frag, defs.body, mk, l.fx.view_of(), l.blend, t, w, h)
+        }
+    }
+    if group.len() > 0u64 {
+        draw_pass(mut frame_buf, group, defs.body, .None, [], .Normal, t, w, h)
+    }
+    for p in sc.fx.view_of() {
+        match p {
+            .Vignette(strength) => blood_motion.fx.vignette(mut frame_buf, w, h, strength)
+            .Grain(amount) => blood_motion.fx.grain(mut frame_buf, w, h, frame, amount)
+            .Chroma(px) => blood_motion.fx.chroma_split(mut frame_buf, w, h, px.to_i64())
+            .Glow { radius, intensity } => blood_motion.fx.glow_overlay(mut frame_buf, w, h, radius, intensity)
+        }
+    }
+    frame_buf
+}
+
+/// The SVG document for a frame's vector pass — for debugging and tooling.
+pub fn scene_svg(sc: Scene, fonts: blood_motion.layer.FontBook, frame: u64) -> str {
+    let t = frame.to_f32() / sc.fps.to_f32()
+    let defs = blood_motion.color.defs_new()
+    let body = ""
+    for l in sc.layers.view_of() {
+        body.push(blood_motion.layer.emit(l, fonts, t, mut defs))
+    }
+    blood_motion.doc.document(sc.w, sc.h, defs.body, body)
+}

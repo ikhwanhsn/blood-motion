@@ -1,0 +1,148 @@
+/// Text layout: turns a string plus a TrueType font (vendored `text.font`) into glyph outline
+/// paths with positions, kerning and per-glyph char/word/line indices for kinetic typography.
+namespace blood_motion.text
+
+pub struct Glyph {
+    pub d: str
+    pub x: f32
+    pub advance: f32
+    pub index: u64
+    pub word: u64
+    pub line: u64
+}
+
+pub struct Layout {
+    pub glyphs: Vec<Glyph>
+    pub width: f32
+    pub height: f32
+    pub px: f32
+}
+
+struct PathSink {
+    d: str
+    scale: f32
+}
+
+impl text.font.OutlineSink for PathSink {
+    fn move_to(mut sink: PathSink, x: f32, y: f32) {
+        sink.d.push("M ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+    }
+
+    fn line_to(mut sink: PathSink, x: f32, y: f32) {
+        sink.d.push("L ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+    }
+
+    fn quad_to(mut sink: PathSink, cx: f32, cy: f32, x: f32, y: f32) {
+        sink.d.push("Q ${blood_motion.doc.fmt(cx * sink.scale)} ${blood_motion.doc.fmt(-cy * sink.scale)} ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+    }
+
+    fn cubic_to(mut sink: PathSink, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
+        sink.d.push("C ${blood_motion.doc.fmt(c1x * sink.scale)} ${blood_motion.doc.fmt(-c1y * sink.scale)} ${blood_motion.doc.fmt(c2x * sink.scale)} ${blood_motion.doc.fmt(-c2y * sink.scale)} ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+    }
+
+    fn close(mut sink: PathSink) {
+        sink.d.push("Z ")
+    }
+}
+
+/// Measures and outlines a single line of text. Outlines are emitted in a local coordinate
+/// system with the origin at the line's start on the baseline, y down, sized in pixels.
+pub fn layout_line(font_data: [u8], content: str, px: f32, tracking: f32) -> Layout fails { text.font.Error } {
+    let face = text.font.Face.from_bytes(font_data)?
+    let m = face.metrics()
+    let scale = px / m.units_per_em.to_f32()
+    let glyphs: Vec<Glyph> = Vec.with_capacity<Glyph>(content.len())
+    let cursor: f32 = 0.0
+    let prev: Option<text.font.GlyphId> = .None
+    let idx: u64 = 0u64
+    let word: u64 = 0u64
+    for ch in content.chars() {
+        let cp: u32 = ch
+        if cp == 32u32 || cp == 160u32 {
+            if cp == 32u32 { word += 1u64 }
+            cursor += face.advance_width(face.glyph_id(cp) ?? text.font.GlyphId.NOTDEF).to_f32() * scale + tracking
+            prev = .None
+        } else {
+            match face.glyph_id(cp) {
+                .Some(gid) => {
+                    if prev is .Some(pg) {
+                        cursor += face.kern_advance(pg, gid).to_f32() * scale
+                    }
+                    let sink = PathSink { d: "", scale }
+                    let scratch = text.font.Scratch.new()
+                    face.outline_into(gid, mut scratch, mut sink)?
+                    let adv = face.advance_width(gid).to_f32() * scale
+                    glyphs.push(Glyph { d: sink.d, x: cursor, advance: adv, index: idx, word, line: 0u64 })
+                    cursor += adv + tracking
+                    prev = .Some(gid)
+                    idx += 1u64
+                }
+                .None => {
+                    cursor += px * 0.5 + tracking
+                }
+            }
+        }
+    }
+    let width: f32 = if glyphs.len() > 0u64 { cursor - tracking } else { 0.0 }
+    Layout { glyphs, width, height: px, px }
+}
+
+pub struct TextLine {
+    pub layout: Layout
+    pub y: f32
+}
+
+pub struct Block {
+    pub lines: Vec<TextLine>
+    pub width: f32
+    pub height: f32
+}
+
+/// Lays out `content` (which may contain newlines) into aligned lines. The block's origin is
+/// the first line's baseline start, so `y` values are baseline offsets in pixels.
+pub fn layout_block(font_data: [u8], content: str, px: f32, tracking: f32, line_height: f32, align: str) -> Block fails { text.font.Error } {
+    let rows = std.text.lines(content)
+    let lines: Vec<TextLine> = Vec.with_capacity<TextLine>(rows.len())
+    let mut_max: f32 = 0.0
+    let mut_y: f32 = 0.0
+    let mut_n: u64 = 0u64
+    for row in rows {
+        let lay = layout_line(font_data, row, px, tracking)?
+        if lay.width > mut_max { mut_max = lay.width }
+        lines.push(TextLine { layout: lay, y: mut_y })
+        mut_y += px * line_height
+        mut_n += 1u64
+    }
+    let a = blood_motion.textutil.normalize(align)
+    if a == "center" || a == "centre" {
+        for i in 0..lines.len() {
+            let dx = (mut_max - lines[i].layout.width) * 0.5
+            for g in mut lines[i].layout.glyphs {
+                g.x += dx
+            }
+        }
+    } else if a == "right" {
+        for i in 0..lines.len() {
+            let dx = mut_max - lines[i].layout.width
+            for g in mut lines[i].layout.glyphs {
+                g.x += dx
+            }
+        }
+    }
+    let height: f32 = if mut_n == 0u64 { 0.0 } else { px * line_height * (mut_n - 1u64).to_f32() + px }
+    Block { lines, width: mut_max, height }
+}
+
+/// Font metrics summary for layout decisions: units-per-em, ascent and descent in font units.
+pub struct Metrics {
+    pub units_per_em: u32
+    pub ascent: f32
+    pub descent: f32
+    pub cap_height: f32
+}
+
+pub fn metrics(font_data: [u8]) -> Metrics fails { text.font.Error } {
+    let face = text.font.Face.from_bytes(font_data)?
+    let m = face.metrics()
+    Metrics { units_per_em: m.units_per_em.to_u32(), ascent: m.ascent.to_f32(), descent: m.descent.to_f32(), cap_height: m.cap_height.to_f32() }
+}

@@ -1,0 +1,5 @@
+*.tmp.mp4
+*.tmp.wav
+/out/
+/target/
+.DS_Store
