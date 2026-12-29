@@ -1,0 +1,134 @@
+/// Shared palette, backgrounds, footer chrome and small helpers for the Grok 4.8 concept film.
+namespace examples.grok_launch.common
+
+pub const W: f32 = 1280.0
+pub const H: f32 = 720.0
+pub const BPM: f32 = 123.0
+pub const FOOTER: str = "concept film · unofficial · figures from public leaks"
+
+pub fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+pub fn ink() -> blood_motion.color.Rgba { col("#141329") }
+pub fn ink_soft() -> blood_motion.color.Rgba { col("#55527a") }
+pub fn night() -> blood_motion.color.Rgba { col("#f6f7ff") }
+pub fn night_soft() -> blood_motion.color.Rgba { col("#a9b1e0") }
+pub fn indigo() -> blood_motion.color.Rgba { col("#4f46e5") }
+pub fn violet() -> blood_motion.color.Rgba { col("#7c3aed") }
+pub fn blue() -> blood_motion.color.Rgba { col("#2f6bff") }
+pub fn cyan() -> blood_motion.color.Rgba { col("#22d3ee") }
+pub fn pink() -> blood_motion.color.Rgba { col("#ec4899") }
+pub fn mint() -> blood_motion.color.Rgba { col("#10b981") }
+pub fn amber() -> blood_motion.color.Rgba { col("#f59e0b") }
+
+/// Seconds for `n` beats at the film's 123 BPM.
+pub fn beats(n: f32) -> f32 { n * (60.0 / BPM) }
+
+/// Light lavender dot-matrix ground (the reference field).
+pub fn light_scene(dur: f32, seed: u64, speed: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#edecf3"))
+    let p = effects.backgrounds.common.Params {
+        w: W, h: H,
+        palette: effects.backgrounds.palettes.LAVENDER,
+        density: 0.78, speed, seed, intensity: 0.85
+    }
+    for l in effects.backgrounds.dot_matrix.layers(p).view_of() { sc.add(l.clone()) }
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc
+}
+
+/// Bold dark variant: navy wash, drifting dot lattice.
+pub fn dark_scene(dur: f32, seed: u64, speed: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#07061a"))
+    let wash = blood_motion.layer.rect(W, H)
+    wash.move_to(W * 0.5, H * 0.5)
+    wash.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#06051a"), col("#16143e")).angle(140.0)))
+    sc.add(wash)
+    let p = effects.backgrounds.common.Params {
+        w: W, h: H,
+        palette: effects.backgrounds.palettes.MIDNIGHT,
+        density: 1.05, speed, seed, intensity: 0.9
+    }
+    for l in effects.backgrounds.dot_grid.layers(p).view_of() { sc.add(l.clone()) }
+    sc.post(blood_motion.scene.PostFx.Vignette(0.20))
+    sc
+}
+
+/// Soft radial glow from stacked translucent discs.
+pub fn glow(mut sc: blood_motion.scene.Scene, x: f32, y: f32, r: f32, c: blood_motion.color.Rgba, alpha: f32, rings: u64) {
+    let n = std.num.max(1u64, rings)
+    for i in 0..n {
+        let k = (i + 1u64).to_f32() / n.to_f32()
+        let d = blood_motion.layer.circle(r * (1.0 - 0.66 * k))
+        d.move_to(x, y)
+        d.fill(c.with_alpha(alpha * (0.35 + 0.65 * k)))
+        sc.add(d)
+    }
+}
+
+/// Persistent compliance footer: concept film · unofficial · figures from public leaks.
+pub fn footer(mut sc: blood_motion.scene.Scene, dark: bool) {
+    let c = if dark { night_soft().with_alpha(0.88) } else { ink_soft().with_alpha(0.9) }
+    let dot = blood_motion.layer.circle(3.2)
+    dot.move_to(34.0, 692.0)
+    dot.fill(if dark { cyan() } else { indigo() })
+    sc.add(dot)
+    let t = blood_motion.layer.text(FOOTER, 13.0, "regular")
+    t.anchor(.TopLeft)
+    t.move_to(46.0, 684.0)
+    t.fill(c)
+    sc.add(t)
+}
+
+/// Overline + headline block anchored top-left at (x, y).
+pub fn heading(mut sc: blood_motion.scene.Scene, x: f32, y: f32, over: str, title: str, title_px: f32, title_fill: blood_motion.color.Rgba, over_fill: blood_motion.color.Rgba, at: f32) {
+    let o = blood_motion.layer.text(over, 16.0, "bold")
+    o.anchor(.TopLeft)
+    o.move_to(x, y)
+    o.fill(over_fill)
+    o.tracking(1.2)
+    o.start_at(at)
+    o.enter_fade(0.3)
+    sc.add(o)
+    let t = blood_motion.layer.text(title, title_px, "black")
+    t.anchor(.TopLeft)
+    t.move_to(x, y + 36.0)
+    t.fill(title_fill)
+    t.start_at(at + 0.08)
+    t.set_text_anim(blood_motion.api.anim_rise(0.014, 0.5, 22.0))
+    sc.add(t)
+}
+
+/// Rounded card with soft shadow.
+pub fn card(w: f32, h: f32, rx: f32, fill: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let c = blood_motion.layer.round_rect(w, h, rx)
+    c.fill(fill)
+    c.add_fx(blood_motion.layer.shadow(0.0, 12.0, 28.0, 0.16))
+    c
+}
+
+/// A pill label group centred on the origin.
+pub fn pill(label: str, px: f32, w: f32, h: f32, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba, font: str) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let b = blood_motion.layer.round_rect(w, h, h * 0.5)
+    b.fill(bg)
+    b.add_fx(blood_motion.layer.shadow(0.0, 5.0, 12.0, 0.14))
+    kids.push(b)
+    let t = blood_motion.layer.text(label, px, font)
+    t.fill(fg)
+    kids.push(t)
+    blood_motion.layer.group(kids)
+}
+
+/// White icon disc (circle + stroked icon) centred on the origin.
+pub fn icon_disc(icon_name: str, size: f32, radius: f32, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let disc = blood_motion.layer.circle(radius)
+    disc.fill(bg)
+    kids.push(disc)
+    if effects.icons.icons.icon(icon_name, size, fg, effects.icons.geom.weight_for(size)) is .Some(ic) {
+        kids.push(ic)
+    }
+    blood_motion.layer.group(kids)
+}

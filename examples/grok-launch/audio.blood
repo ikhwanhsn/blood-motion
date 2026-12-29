@@ -1,0 +1,92 @@
+/// Grok 4.8 concept film soundtrack: a 123 BPM mini-track (intro / build / drop / outro, 5 bars
+/// per section) built by `effects.sound.music.mini_track_audio`, plus cue accents on every cut.
+namespace examples.grok_launch.audio
+
+pub const TOTAL_S: f32 = 39.96
+
+fn track() -> audio.sfx.Track {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(39960.0), audio.SR)
+    // 123 BPM, 5 bars per section: intro 0–9.76, build 9.76–19.51, drop 19.51–29.27, outro 29.27–39.02.
+    effects.sound.music.mini_track_audio(mut tr, 0.0, 123.0, 5u64, -7.0)
+
+    // S01 cold open.
+    let _ = effects.sound.registry.play(mut tr, "impact", 0.0, -7.0)
+    effects.sound.cues.sparkle_chime(mut tr, 0.16, 7u64, 0.0, -15.0)
+
+    // S02 date (2.71) — reverse whoosh in, pop on the highlight swipe (3.55), tick on the subline.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_reverse", 2.42, -13.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 2.71, -8.0)
+    effects.sound.cues.pop(mut tr, 3.46, 660.0, -0.15, -13.0)
+    effects.sound.cues.tick(mut tr, 3.6, 990.0, 0.1, -18.0)
+
+    // S03 title (5.05) — riser, impact, bell on the wordmark, sparkle.
+    effects.sound.cues.riser(mut tr, 4.55, 0.5, -13.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 5.05, -6.0)
+    effects.sound.cues.bell(mut tr, 5.3, 880.0, 0.0, -14.0)
+    effects.sound.cues.sparkle_chime(mut tr, 5.62, 9u64, 0.0, -15.0)
+
+    // S04 parameters (8.75) — data ticks while the counter runs, bell on the dot row.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 8.58, -15.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 8.75, -8.0)
+    for i in 0..8u64 {
+        effects.sound.cues.tick(mut tr, 8.98 + i.to_f32() * 0.15, 760.0 + i.to_f32() * 55.0, 0.0, -22.0)
+    }
+    effects.sound.cues.bell(mut tr, 10.3, 1320.0, 0.0, -17.0)
+
+    // S05 benchmark bars (12.45) — ticks as each bar lands, chime on the leader.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 12.28, -15.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 12.45, -8.0)
+    effects.sound.cues.tick(mut tr, 13.05, 660.0, -0.1, -17.0)
+    effects.sound.cues.tick(mut tr, 13.3, 880.0, 0.1, -17.0)
+    effects.sound.cues.sparkle_chime(mut tr, 13.72, 6u64, 0.0, -16.0)
+
+    // S06 stat cards (17.11) — impact, pops on each card.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 16.94, -14.0)
+    let _ = effects.sound.registry.play(mut tr, "sub_boom", 17.11, -10.0)
+    effects.sound.cues.pop(mut tr, 17.45, 520.0, -0.25, -13.0)
+    effects.sound.cues.pop(mut tr, 17.67, 600.0, 0.25, -13.0)
+
+    // S07 chat (20.77) — keys, ping, streaming keys, karaoke ticks.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 20.6, -14.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 20.77, -8.0)
+    for i in 0..5u64 {
+        effects.sound.cues.type_key(mut tr, 21.08 + i.to_f32() * 0.09, 0.0, -16.0)
+    }
+    effects.sound.cues.notification_ping(mut tr, 21.4, 0.0, -18.0)
+    for i in 0..7u64 {
+        effects.sound.cues.type_key(mut tr, 21.82 + i.to_f32() * 0.16, 0.1, -23.0)
+    }
+    for i in 0..5u64 {
+        effects.sound.cues.tick(mut tr, 22.97 + i.to_f32() * 0.38, 700.0, 0.0, -20.0)
+    }
+
+    // S08 feature cards (25.47) — pops on each card.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 25.3, -14.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 25.47, -8.0)
+    effects.sound.cues.pop(mut tr, 25.73, 520.0, -0.3, -13.0)
+    effects.sound.cues.pop(mut tr, 25.89, 580.0, 0.0, -13.0)
+    effects.sound.cues.pop(mut tr, 26.05, 660.0, 0.3, -13.0)
+    effects.sound.cues.sparkle_chime(mut tr, 28.6, 6u64, 0.0, -17.0)
+
+    // S09 CTA (30.17) — impact, click at 32.12, success chord.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 30.0, -14.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 30.17, -8.0)
+    effects.sound.cues.click(mut tr, 32.12, 0.0, -11.0)
+    let _ = effects.sound.registry.play(mut tr, "success_chord", 32.16, -14.0)
+
+    // S10 end card (32.95) — sub boom, bell, chime, closing chord.
+    let _ = effects.sound.registry.play(mut tr, "whoosh_short", 32.78, -13.0)
+    let _ = effects.sound.registry.play(mut tr, "sub_boom", 32.95, -9.0)
+    let _ = effects.sound.registry.play(mut tr, "impact", 32.95, -7.0)
+    effects.sound.cues.bell(mut tr, 33.3, 880.0, 0.0, -13.0)
+    effects.sound.cues.sparkle_chime(mut tr, 33.9, 9u64, 0.0, -15.0)
+    let _ = effects.sound.registry.play(mut tr, "success_chord", 38.15, -14.0)
+    let _ = effects.sound.registry.play(mut tr, "sub_boom", 38.95, -11.0)
+    effects.sound.cues.bell(mut tr, 38.98, 660.0, 0.0, -13.0)
+    tr
+}
+
+/// Mastered 48 kHz stereo WAV for the CLI to mux.
+pub fn wav() -> Vec<u8> {
+    blood_motion.audio.track_wav(track(), -16.0, -1.5)
+}

@@ -1,0 +1,242 @@
+/// Shots S08–S10: three feature cards, the "tipped to launch today" CTA and the logo end card.
+namespace examples.grok_launch.shots_c
+
+fn col(h: str) -> blood_motion.color.Rgba { examples.grok_launch.common.col(h) }
+fn ink() -> blood_motion.color.Rgba { examples.grok_launch.common.ink() }
+
+// ---------------------------------------------------------------------------------------------
+// S08 — three feature cards.
+
+fn feature_card(icon_name: str, accent: blood_motion.color.Rgba, title: str, body: str) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    let bg = blood_motion.layer.round_rect(352.0, 372.0, 28.0)
+    bg.fill(blood_motion.color.WHITE)
+    bg.add_fx(blood_motion.layer.shadow(0.0, 16.0, 34.0, 0.15))
+    kids.push(bg)
+
+    let disc = examples.grok_launch.common.icon_disc(icon_name, 34.0, 38.0, accent.with_alpha(0.14), accent)
+    disc.move_to(0.0, -116.0)
+    kids.push(disc)
+
+    let t = blood_motion.layer.text(title, 28.0, "black")
+    t.move_to(0.0, -34.0)
+    t.fill(ink())
+    kids.push(t)
+
+    let b = blood_motion.layer.text(body, 18.0, "regular")
+    b.move_to(0.0, 68.0)
+    b.align("center")
+    b.leading(1.38)
+    b.fill(examples.grok_launch.common.ink_soft())
+    kids.push(b)
+
+    blood_motion.layer.group(kids)
+}
+
+pub fn features(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let _ = fonts
+    let dur = examples.grok_launch.common.beats(10.0)
+    let sc = examples.grok_launch.common.light_scene(dur, 79u64, 0.4)
+    examples.grok_launch.common.glow(mut sc, 640.0, 420.0, 480.0, examples.grok_launch.common.violet(), 0.08, 5)
+
+    let over = blood_motion.layer.text("THREE REASONS TO CARE", 18.0, "bold")
+    over.move_to(640.0, 92.0)
+    over.fill(examples.grok_launch.common.indigo())
+    over.tracking(3.0)
+    over.start_at(0.04)
+    over.enter_fade(0.3)
+    sc.add(over)
+
+    let title = blood_motion.layer.text("Built for the hard problems", 42.0, "black")
+    title.move_to(640.0, 144.0)
+    title.fill(ink())
+    title.start_at(0.08)
+    title.set_text_anim(blood_motion.api.anim_rise(0.014, 0.5, 20.0))
+    sc.add(title)
+
+    let c1 = feature_card("brain", examples.grok_launch.common.indigo(), "2.5T scale",
+        "A reported ~2.5 trillion-\nparameter model built for\ndeep reasoning.")
+    sc.add(effects.uikit.motion.pop_box([c1], 236.0, 430.0, 0.26, 0.82, blood_motion.ease.SNAPPY))
+
+    let c2 = feature_card("cash", examples.grok_launch.common.mint(), "Lower cost",
+        "Lower cost per task than\nthe models it outpaces,\nper leaked comparisons.")
+    sc.add(effects.uikit.motion.pop_box([c2], 640.0, 430.0, 0.42, 0.82, blood_motion.ease.SNAPPY))
+
+    let c3 = feature_card("rocket", examples.grok_launch.common.violet(), "#1 CursorBench",
+        "Leads CursorBench 4.1,\nthe coding benchmark, on\npublic leaks.")
+    sc.add(effects.uikit.motion.pop_box([c3], 1044.0, 430.0, 0.58, 0.82, blood_motion.ease.SNAPPY))
+
+    examples.grok_launch.common.footer(mut sc, false)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S09 — "Tipped to launch today." + CTA button, cursor click and particle burst.
+
+pub fn cta(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let _ = fonts
+    let dur = examples.grok_launch.common.beats(6.0)
+    let sc = examples.grok_launch.common.light_scene(dur, 83u64, 0.45)
+    examples.grok_launch.common.glow(mut sc, 640.0, 340.0, 430.0, examples.grok_launch.common.indigo(), 0.10, 5)
+
+    let over = blood_motion.layer.text("GROK 4.8 · DECEMBER 29, 2026", 18.0, "bold")
+    over.move_to(640.0, 172.0)
+    over.fill(examples.grok_launch.common.indigo())
+    over.tracking(3.0)
+    over.start_at(0.04)
+    over.enter_fade(0.3)
+    sc.add(over)
+
+    let px = 78.0
+    let w_a = blood_motion.layer.text_width(fonts.clone(), "Tipped to launch ", px, "black", 0.0)
+    let w_b = blood_motion.layer.text_width(fonts.clone(), "today.", px, "black", 0.0)
+    let x0 = 640.0 - (w_a + w_b) * 0.5
+
+    let a = blood_motion.layer.text("Tipped to launch", px, "black")
+    a.move_to(x0 + w_a * 0.5 - 14.0, 300.0)
+    a.fill(ink())
+    a.start_at(0.1)
+    a.set_text_anim(blood_motion.api.anim_rise(0.018, 0.55, 34.0))
+    sc.add(a)
+
+    let b = effects.typeanim.gradient_text.gradient_text("today.", px, "black",
+        examples.grok_launch.common.indigo(), examples.grok_launch.common.violet(), 90.0)
+    b.move_to(x0 + w_a + w_b * 0.5 + 14.0, 300.0)
+    b.start_at(0.34)
+    b.set_text_anim(blood_motion.api.anim_rise(0.022, 0.55, 34.0))
+    sc.add(b)
+
+    let sub = blood_motion.layer.text("A concept film — not an official announcement", 22.0, "bold")
+    sub.move_to(640.0, 384.0)
+    sub.fill(examples.grok_launch.common.ink_soft())
+    sub.start_at(0.72)
+    sub.enter_fade(0.3)
+    sc.add(sub)
+
+    let btn = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts { label: "Watch the launch".clone(), w: 300.0, h: 64.0 })
+    sc.add(effects.uikit.motion.pop_box(btn, 640.0, 490.0, 0.9, 0.75, blood_motion.ease.SNAPPY))
+
+    // Cursor glides to the button's arrow disc and clicks.
+    let click_x: f32 = 748.0
+    let click_y: f32 = 494.0
+    for l in effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "os", size: 44.0 }).view_of() {
+        let c = l.clone()
+        c.move_to(880.0, 640.0)
+        c.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 880.0),
+            blood_motion.track.ke(0.45, 880.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.ke(1.0, click_x, blood_motion.ease.OUT_CUBIC),
+        ]))
+        c.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 640.0),
+            blood_motion.track.ke(0.45, 640.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.ke(1.0, click_y, blood_motion.ease.OUT_CUBIC),
+        ]))
+        c.start_at(0.95)
+        sc.add(c)
+    }
+
+    let ring = blood_motion.layer.circle(42.0)
+    ring.move_to(click_x, click_y)
+    ring.stroke(examples.grok_launch.common.indigo(), 3.0)
+    ring.start_at(1.95)
+    ring.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.3),
+        blood_motion.track.ke(0.45, 2.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    ring.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.ke(0.45, 0.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    sc.add(ring)
+
+    let pr = effects.motion.preset.p(click_x, click_y)
+    pr.count = 20u64
+    pr.size = 4.0
+    pr.spread = 80.0
+    pr.speed = 170.0
+    pr.color = examples.grok_launch.common.indigo()
+    pr.color2 = examples.grok_launch.common.violet()
+    pr.duration = 0.9
+    pr.seed = 13u64
+    pr.looping = false
+    for l in effects.motion.click_burst.click_burst(pr).view_of() {
+        let x = l.clone()
+        x.start_at(1.95)
+        sc.add(x)
+    }
+
+    examples.grok_launch.common.footer(mut sc, false)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S10 — squiggle logo end card, spring pop, glow, fade to black.
+
+pub fn end_card() -> blood_motion.scene.Scene {
+    let dur = 7.0
+    let sc = examples.grok_launch.common.dark_scene(dur, 97u64, 0.6)
+    examples.grok_launch.common.glow(mut sc, 640.0, 280.0, 360.0, examples.grok_launch.common.violet(), 0.3, 7)
+    examples.grok_launch.common.glow(mut sc, 640.0, 280.0, 200.0, examples.grok_launch.common.cyan(), 0.16, 5)
+
+    // Logo tile: gradient rounded square with the white squiggle mark.
+    let tile = blood_motion.layer.round_rect(136.0, 136.0, 36.0)
+    tile.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        examples.grok_launch.common.cyan(), examples.grok_launch.common.violet()).angle(135.0)))
+    tile.add_fx(blood_motion.layer.shadow(0.0, 18.0, 44.0, 0.5))
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    kids.push(tile)
+    if effects.icons.squiggle.squiggle("loop", 86.0, blood_motion.color.WHITE,
+        effects.icons.squiggle.weight_for(86.0)) is .Some(m) {
+        kids.push(m)
+    }
+    let logo = blood_motion.layer.group(kids)
+    logo.move_to(640.0, 268.0)
+    logo.start_at(0.14)
+    logo.enter_pop(0.25, blood_motion.ease.BOUNCY)
+    sc.add(logo)
+
+    let ring = blood_motion.layer.circle(104.0)
+    ring.move_to(640.0, 268.0)
+    ring.stroke(examples.grok_launch.common.cyan().with_alpha(0.5), 2.0)
+    ring.start_at(0.3)
+    ring.enter_pop(0.5, blood_motion.ease.SNAPPY)
+    ring.loop_breathe(0.08, 2.2)
+    sc.add(ring)
+
+    let wm = effects.typeanim.gradient_text.gradient_text("GROK 4.8", 104.0, "black",
+        examples.grok_launch.common.night(), examples.grok_launch.common.cyan(), 90.0)
+    wm.move_to(640.0, 424.0)
+    wm.start_at(0.42)
+    wm.enter_pop(0.84, blood_motion.ease.SNAPPY)
+    sc.add(wm)
+
+    let tag = blood_motion.layer.text("The next frontier model.", 30.0, "bold")
+    tag.move_to(640.0, 502.0)
+    tag.fill(examples.grok_launch.common.night_soft())
+    tag.start_at(0.74)
+    tag.enter_fade(0.35)
+    tag.enter_slide_y(12.0, 0.4, blood_motion.ease.OUT_CUBIC)
+    sc.add(tag)
+
+    let date = blood_motion.layer.text("December 29, 2026 · concept film · by xAI (unofficial)", 19.0, "regular")
+    date.move_to(640.0, 548.0)
+    date.fill(examples.grok_launch.common.night_soft().with_alpha(0.75))
+    date.start_at(0.95)
+    date.enter_fade(0.4)
+    sc.add(date)
+
+    examples.grok_launch.common.footer(mut sc, true)
+
+    let black = blood_motion.layer.rect(examples.grok_launch.common.W, examples.grok_launch.common.H)
+    black.move_to(examples.grok_launch.common.W * 0.5, examples.grok_launch.common.H * 0.5)
+    black.fill(blood_motion.color.BLACK)
+    black.start_at(6.0)
+    black.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.85, 1.0, blood_motion.ease.IN_OUT_SINE),
+    ]))
+    sc.add(black)
+
+    sc
+}

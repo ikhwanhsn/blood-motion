@@ -1,0 +1,214 @@
+/// Shots S05–S07: the benchmark bar chart, the CursorBench / cost stat cards and the chat demo.
+namespace examples.grok_launch.shots_b
+
+fn col(h: str) -> blood_motion.color.Rgba { examples.grok_launch.common.col(h) }
+fn ink() -> blood_motion.color.Rgba { examples.grok_launch.common.ink() }
+
+// ---------------------------------------------------------------------------------------------
+// S05 — leaked Artificial Analysis score: horizontal bars inside a white chart card.
+
+pub fn benchmarks(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let _ = fonts
+    let dur = examples.grok_launch.common.beats(10.0)
+    let sc = examples.grok_launch.common.light_scene(dur, 53u64, 0.4)
+    examples.grok_launch.common.glow(mut sc, 640.0, 430.0, 470.0, examples.grok_launch.common.indigo(), 0.09, 5)
+
+    examples.grok_launch.common.heading(mut sc, 108.0, 84.0, "ARTIFICIAL ANALYSIS · LEAKED SCORE",
+        "Grok 4.8 leads the leaked board", 42.0, ink(), examples.grok_launch.common.indigo(), 0.05)
+
+    let card = examples.grok_launch.common.card(1000.0, 316.0, 30.0, blood_motion.color.WHITE)
+    card.move_to(640.0, 400.0)
+    card.start_at(0.1)
+    card.enter_pop(0.94, blood_motion.ease.SNAPPY)
+    sc.add(card)
+
+    let chart = effects.dataviz.bars.bar_chart_h(effects.dataviz.bars.BarChartOpts {
+        data: [60.0, 59.0],
+        labels: ["Grok 4.8", "Gemini Neon"],
+        width: 830.0, height: 230.0,
+        label_size: 20.0, value_size: 22.0,
+        max_value: 70.0, ticks: 5u64, gap: 0.46,
+        decimals: 0u64, prefix: "~",
+        colors: [examples.grok_launch.common.indigo(), col("#b6bcdc")],
+        animate: true, delay: 0.15, dur: 0.95, stagger: 0.2,
+    })
+    chart.move_to(650.0, 398.0)
+    chart.start_at(0.28)
+    sc.add(chart)
+
+    let note = blood_motion.layer.text("Leaked scores: Grok 4.8 ~60 vs Gemini Neon ~59 · Sonnet 5.6 tipped close behind", 18.0, "regular")
+    note.move_to(640.0, 606.0)
+    note.fill(examples.grok_launch.common.ink_soft())
+    note.start_at(1.55)
+    note.enter_fade(0.35)
+    sc.add(note)
+
+    let tag = examples.grok_launch.common.pill("not an official score", 14.0, 196.0, 32.0,
+        examples.grok_launch.common.ink().with_alpha(0.07), examples.grok_launch.common.ink_soft(), "bold")
+    tag.move_to(1086.0, 110.0)
+    tag.start_at(1.7)
+    tag.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    sc.add(tag)
+
+    examples.grok_launch.common.footer(mut sc, false)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S06 — two dark stat cards: #1 CursorBench 4.1 and lower cost per task.
+
+fn stat_card(icon_name: str, big: str, label: str, sub: str, big_from: blood_motion.color.Rgba, big_to: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, big_px: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let bg = blood_motion.layer.round_rect(470.0, 330.0, 30.0)
+    bg.fill(col("#15143c").with_alpha(0.95))
+    bg.stroke(col("#3d4290"), 1.5)
+    bg.add_fx(blood_motion.layer.shadow(0.0, 18.0, 40.0, 0.45))
+    kids.push(bg)
+
+    let disc = examples.grok_launch.common.icon_disc(icon_name, 32.0, 34.0, accent.with_alpha(0.18), accent)
+    disc.move_to(0.0, -112.0)
+    kids.push(disc)
+
+    let big_l = effects.typeanim.gradient_text.gradient_text(big, big_px, "black", big_from, big_to, 90.0)
+    big_l.move_to(0.0, -18.0)
+    kids.push(big_l)
+
+    let lab = blood_motion.layer.text(label, 30.0, "bold")
+    lab.move_to(0.0, 68.0)
+    lab.fill(examples.grok_launch.common.night())
+    kids.push(lab)
+
+    let s = blood_motion.layer.text(sub, 17.0, "regular")
+    s.move_to(0.0, 114.0)
+    s.fill(examples.grok_launch.common.night_soft())
+    kids.push(s)
+
+    blood_motion.layer.group(kids)
+}
+
+pub fn lead_dark(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let _ = fonts
+    let dur = examples.grok_launch.common.beats(8.0)
+    let sc = examples.grok_launch.common.dark_scene(dur, 61u64, 0.7)
+    examples.grok_launch.common.glow(mut sc, 360.0, 420.0, 320.0, examples.grok_launch.common.cyan(), 0.18, 5)
+    examples.grok_launch.common.glow(mut sc, 920.0, 420.0, 320.0, examples.grok_launch.common.violet(), 0.2, 5)
+
+    let over = blood_motion.layer.text("WHY IT MATTERS", 18.0, "bold")
+    over.move_to(640.0, 96.0)
+    over.fill(examples.grok_launch.common.cyan())
+    over.tracking(3.0)
+    over.start_at(0.05)
+    over.enter_fade(0.3)
+    sc.add(over)
+
+    let title = blood_motion.layer.text("Top of the board. Cheaper per task.", 42.0, "black")
+    title.move_to(640.0, 148.0)
+    title.fill(examples.grok_launch.common.night())
+    title.start_at(0.1)
+    title.set_text_anim(blood_motion.api.anim_rise(0.014, 0.5, 20.0))
+    sc.add(title)
+
+    let c1 = stat_card("chart", "#1", "CursorBench 4.1", "leading score · per public leaks",
+        examples.grok_launch.common.cyan(), examples.grok_launch.common.blue(), examples.grok_launch.common.cyan(), 112.0)
+    sc.add(effects.uikit.motion.pop_box([c1], 356.0, 416.0, 0.34, 0.82, blood_motion.ease.SNAPPY))
+
+    let c2 = stat_card("cash", "Lower", "cost per task", "vs. the models it outpaces · reported",
+        examples.grok_launch.common.violet(), examples.grok_launch.common.cyan(), examples.grok_launch.common.violet(), 82.0)
+    sc.add(effects.uikit.motion.pop_box([c2], 924.0, 416.0, 0.56, 0.82, blood_motion.ease.SNAPPY))
+
+    examples.grok_launch.common.footer(mut sc, true)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S07 — chat demo: prompt bubble, typing indicator, streaming answer, karaoke captions.
+
+pub fn chat_demo(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let dur = examples.grok_launch.common.beats(10.0)
+    let sc = examples.grok_launch.common.light_scene(dur, 71u64, 0.35)
+
+    let over = blood_motion.layer.text("CONCEPT PREVIEW · STREAMING ANSWER", 16.0, "bold")
+    over.move_to(640.0, 82.0)
+    over.fill(examples.grok_launch.common.indigo())
+    over.tracking(2.4)
+    over.start_at(0.04)
+    over.enter_fade(0.3)
+    sc.add(over)
+
+    let win = examples.grok_launch.common.card(840.0, 412.0, 28.0, blood_motion.color.WHITE)
+    win.move_to(640.0, 340.0)
+    win.start_at(0.02)
+    win.enter_pop(0.92, blood_motion.ease.SNAPPY)
+    sc.add(win)
+
+    // Pop-in content that rides on the same 0.02 s offset as the window.
+    let avatar = blood_motion.layer.circle(18.0)
+    avatar.move_to(272.0, 180.0)
+    avatar.fill(examples.grok_launch.common.indigo())
+    avatar.start_at(0.1)
+    avatar.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    sc.add(avatar)
+
+    let name = blood_motion.layer.text("Grok 4.8", 20.0, "bold")
+    name.anchor(.TopLeft)
+    name.move_to(300.0, 168.0)
+    name.fill(ink())
+    name.start_at(0.12)
+    name.enter_fade(0.25)
+    sc.add(name)
+
+    let badge = examples.grok_launch.common.pill("concept", 13.0, 104.0, 28.0,
+        examples.grok_launch.common.indigo().with_alpha(0.1), examples.grok_launch.common.indigo(), "bold")
+    badge.move_to(970.0, 180.0)
+    badge.start_at(0.15)
+    badge.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    sc.add(badge)
+
+    let rule = blood_motion.layer.rect(760.0, 1.5)
+    rule.move_to(640.0, 214.0)
+    rule.fill(col("#e4e7f4"))
+    rule.start_at(0.1)
+    rule.enter_fade(0.3)
+    sc.add(rule)
+
+    // User prompt bubble (right-aligned inside the card).
+    let b1 = effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts {
+        text: "Plan a 3-day Kyoto trip for a foodie.".clone(), user: true, px: 18.0, max_w: 420.0,
+        user_fill: examples.grok_launch.common.indigo(), font: "bold",
+    })
+    sc.add(effects.uikit.motion.slide_box(b1, 900.0, 262.0, 0.32, 70.0, 0.0, 0.5, blood_motion.ease.OUT_EXPO))
+
+    // Typing indicator, then the streaming answer.
+    let typing = effects.uikit.chat.typing_indicator(effects.uikit.chat.TypingOpts {})
+    let tg = effects.uikit.motion.box(typing)
+    tg.move_to(304.0, 330.0)
+    tg.start_at(0.62)
+    tg.enter_pop(0.5, blood_motion.ease.SNAPPY)
+    tg.exit_fade(0.34, 0.14, blood_motion.ease.OUT_CUBIC)
+    sc.add(tg)
+
+    let answer = blood_motion.layer.text(
+        "Day 1 — Fushimi Inari at dawn, then Gion after dark.\nDay 2 — Nishiki Market crawl, Arashiyama bamboo grove.\nDay 3 — teamLab, then a late ramen bowl by the station.",
+        21.0, "regular")
+    answer.anchor(.TopLeft)
+    answer.move_to(288.0, 310.0)
+    answer.align("left")
+    answer.leading(1.5)
+    answer.fill(ink())
+    answer.start_at(1.02)
+    answer.set_text_anim(blood_motion.api.anim_typewriter(0.018))
+    sc.add(answer)
+
+    // Karaoke captions over the answer.
+    let caps = effects.typeanim.karaoke_captions.karaoke_captions(fonts.clone(),
+        "Temples at dawn, ramen by night, a perfect three-day Kyoto plan.",
+        21.0, "bold", 760.0, 54.0,
+        examples.grok_launch.common.ink(), col("#c6caf0"), examples.grok_launch.common.cyan(), ink(),
+        2.2, 0.19)
+    let cg = blood_motion.layer.group(caps)
+    cg.move_to(640.0, 632.0)
+    sc.add(cg)
+
+    examples.grok_launch.common.footer(mut sc, false)
+    sc
+}

@@ -1,0 +1,78 @@
+namespace examples.grok_launch.grok_tests
+
+fn fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    fb
+}
+
+fn non_bg_pixels(buf: Vec<u8>, w: u64, h: u64) -> u64 {
+    let n: u64 = 0u64
+    let i: u64 = 0u64
+    let len = buf.len()
+    while i + 3u64 < len {
+        let r = buf[i].to_f32()
+        let g = buf[i + 1u64].to_f32()
+        let b = buf[i + 2u64].to_f32()
+        let mx = std.num.max(r, std.num.max(g, b))
+        let mn = std.num.min(r, std.num.min(g, b))
+        // ink, white surfaces or saturated accents — never the flat lavender/navy field
+        if mx - mn > 60.0 || mx < 70.0 || mx > 245.0 { n += 1u64 }
+        i += 4u64
+    }
+    let _ = (w, h)
+    n
+}
+
+test "grok launch timeline has 10 shots, ~40 s, and the planned cut list" {
+    provide { std.sys.Host } {
+        let fb = fonts() ?? blood_motion.layer.FontBook.new()
+        let tl = examples.grok_launch.timeline(fb.clone())
+        let sched = blood_motion.timeline.schedule(tl.clone())
+        assert tl.shots.len() == 10u64
+        assert std.f32.abs(sched.total - 39.95) < 0.1
+        let want: Vec<f32> = [0.0, 2.707, 5.046, 8.748, 12.451, 17.109, 20.771, 25.469, 30.167, 32.954]
+        for i in 0..10u64 {
+            assert std.f32.abs(sched.starts[i] - want[i]) < 0.02
+        }
+    }
+}
+
+test "grok launch soundtrack renders to a non-silent ~40 s WAV" {
+    let wav = examples.grok_launch.audio.wav()
+    // 48 kHz stereo 16-bit, 39.96 s -> ~7.7 MB of PCM plus a 44-byte header
+    assert wav.len() > 192000u64 * 39u64
+    let nz: u64 = 0u64
+    let i: u64 = 4096u64
+    while i < wav.len() {
+        if wav[i] != 0u8 { nz += 1u64 }
+        i += 4096u64
+    }
+    assert nz > 50u64
+}
+
+test "grok launch frames render deterministically and are non-blank" {
+    provide { std.sys.Host } {
+        let fb = fonts() ?? blood_motion.layer.FontBook.new()
+        let tl = examples.grok_launch.timeline(fb.clone())
+        // one frame inside each shot (seconds * 60)
+        for f in [60u64, 240u64, 400u64, 640u64, 900u64, 1140u64, 1380u64, 1680u64, 1900u64, 2200u64] {
+            let a = blood_motion.timeline.render_frame(tl.clone(), fb.clone(), f)
+            let b = blood_motion.timeline.render_frame(tl.clone(), fb.clone(), f)
+            assert a.len() == 1280u64 * 720u64 * 4u64
+            assert non_bg_pixels(a.clone(), 1280u64, 720u64) > 800u64
+            let same = a.len() == b.len()
+            assert same
+            let i: u64 = 0u64
+            while i < a.len() {
+                if a[i] != b[i] { assert false }
+                i += 1u64
+            }
+        }
+    }
+}
