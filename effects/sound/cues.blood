@@ -1,0 +1,427 @@
+/// The procedural cue library of the Blood Motion sound pack: 30+ named, deterministic
+/// sound-design cues (whooshes, UI pops/clicks, impacts, risers, musical blips, foley, tape
+/// stop, vinyl crackle, music one-shots) synthesised in pure Blood on top of `audio.sfx`.
+///
+/// Every function takes a mutable `audio.sfx.Track`, a start time in seconds, and a gain in
+/// dBFS, and writes stereo samples into the track. All output is deterministic (seeded noise,
+/// no wall-clock) and clamped finite.
+namespace effects.sound.cues
+
+priv fn ns(tr: audio.sfx.Track, at_s: f32) -> u64 {
+    audio.frame_to_ns(effects.sound.synth.sec_frame(tr, at_s), tr.sample_rate)
+}
+
+priv fn gain(gain_db: f32) -> f64 {
+    effects.sound.synth.db_lin(gain_db)
+}
+
+// ── Whooshes & swishes ──────────────────────────────────────────────────────────────────────────
+
+/// Short centered air whoosh (0.30 s) sweeping 480 -> 3400 Hz across the stereo field.
+pub fn whoosh_short(mut tr: audio.sfx.Track, at_s: f32, pan0: f32, pan1: f32, gain_db: f32) {
+    effects.sound.synth.noise_sweep(mut tr, at_s, 0.30, 480.0, 3400.0, 1.6, pan0, pan1, gain_db - 3.0, 0u64)
+}
+
+/// Long travel whoosh (`dur` seconds, default 1.5 s): low-to-high bloom plus a high-to-low
+/// tail that fills the stereo field.
+pub fn whoosh_long(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, pan0: f32, pan1: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.4, 6.0).to_f32()
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 160.0, 2600.0, 1.4, pan0, pan1, gain_db - 4.0, 0u64)
+    effects.sound.synth.noise_sweep(mut tr, at_s + d * 0.15, d * 0.85, 2200.0, 420.0, 1.2, pan0, pan1, gain_db - 8.0, 0u64)
+}
+
+/// Reverse "suck" swell that rises into a hard cut at `at_s + dur_s` (pre-drop inhale).
+pub fn whoosh_reverse(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, pan0: f32, pan1: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.15, 4.0).to_f32()
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 300.0, 5200.0, 2.2, pan0, pan1, gain_db, 1u64)
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 90.0, 280.0, 0.9, 0.0, 0.0, gain_db - 6.0, 1u64)
+}
+
+/// Band-passed noise sweep with explicit `f0/f1/q` (filtered whoosh).
+pub fn whoosh_filtered(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, f0: f32, f1: f32, q: f32, pan0: f32, pan1: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.05, 8.0).to_f32()
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, f0, f1, q, pan0, pan1, gain_db, 0u64)
+}
+
+/// Fast bright swoosh (0.18 s) with an upper shimmer layer crossing opposite the swoosh.
+pub fn swoosh(mut tr: audio.sfx.Track, at_s: f32, pan0: f32, pan1: f32, gain_db: f32) {
+    effects.sound.synth.noise_sweep(mut tr, at_s, 0.16, 1500.0, 7000.0, 1.1, pan0, pan1, gain_db - 4.0, 2u64)
+    effects.sound.synth.noise_sweep(mut tr, at_s + 0.01, 0.19, 5200.0, 1200.0, 1.3, pan1, pan0, gain_db - 8.0, 2u64)
+}
+
+/// Wide scene-transition swish (default 0.55 s) with a low air body under a bright band.
+pub fn transition_swish(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.15, 2.5).to_f32()
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 600.0, 4200.0, 1.3, -0.75, 0.75, gain_db - 2.0, 0u64)
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 240.0, 1400.0, 1.0, 0.75, -0.75, gain_db - 7.0, 0u64)
+}
+
+// ── UI vocabulary ───────────────────────────────────────────────────────────────────────────────
+
+/// Soft pitch-dropping sine pop with a tiny click (cards, pills, mascots).
+pub fn pop(mut tr: audio.sfx.Track, at_s: f32, freq_hz: f32, pan: f32, gain_db: f32) {
+    let f = audio.clamp_f64(freq_hz.to_f64(), 80.0, 2000.0)
+    tr.tap(ns(tr, at_s), f, 0.35, 95.0, 0.22, pan, gain(gain_db))
+}
+
+/// Two-stage mouse button click (press + release 52 ms later).
+pub fn click(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    tr.mouse_click(ns(tr, at_s), pan, gain(gain_db))
+}
+
+/// Short pitched UI tick (~32 ms) for hover markers, sliders and beat markers.
+pub fn tick(mut tr: audio.sfx.Track, at_s: f32, freq_hz: f32, pan: f32, gain_db: f32) {
+    let f = audio.clamp_f64(freq_hz.to_f64(), 120.0, 4000.0)
+    tr.tap(ns(tr, at_s), f, 0.9, 32.0, 0.12, pan, gain(gain_db))
+}
+
+/// Mechanical keyboard key press: wood key tick plus a faint metal switch click.
+pub fn type_key(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.key_tick(n, pan, gg)
+    tr.strike(n, audio.sfx.ModalMaterial.Metal, 2400.0, 12.0, 0.9, pan, gg * 0.25)
+}
+
+/// Tiny rising cursor blip (glide 1600 -> 2200 Hz) with a soft glass fingertip.
+pub fn cursor_blip(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.glide_tone(n, 70.0, 1600.0, 2200.0, pan, pan, gg * 0.75)
+    tr.chime(n, 2200.0, 90.0, 0.08, pan, gg * 0.25)
+}
+
+/// Soft felt hover tick (very short low-mid blip).
+pub fn ui_hover(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db) * 0.55
+    tr.tap(ns(tr, at_s), 1380.0, 0.82, 34.0, 0.1, pan, gg)
+}
+
+// ── Hits, impacts & low end ─────────────────────────────────────────────────────────────────────
+
+/// Soft low thump: 115 -> 55 Hz sub lock under a felt body (no bright transient).
+pub fn hit_soft(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.sub_lock(n, 115.0, 55.0, 170.0, gg * 1.2)
+    tr.strike(n, audio.sfx.ModalMaterial.Felt, 150.0, 90.0, 0.4, pan, gg * 0.7)
+}
+
+/// Hard hit: 150 -> 42 Hz sub lock, wood body and a crisp metal edge.
+pub fn hit_hard(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.sub_lock(n, 150.0, 42.0, 230.0, gg * 1.4)
+    tr.strike(n, audio.sfx.ModalMaterial.Wood, 190.0, 80.0, 0.9, pan, gg * 0.85)
+    tr.strike(n, audio.sfx.ModalMaterial.Metal, 2300.0, 22.0, 0.9, pan, gg * 0.35)
+}
+
+/// Deep sub boom (78 -> 28 Hz, ~0.95 s) with a soft felt body — the "dot becomes bullet" drop.
+pub fn sub_boom(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.sub_lock(n, 78.0, 28.0, 950.0, gg * 1.5)
+    tr.strike(n, audio.sfx.ModalMaterial.Felt, 70.0, 240.0, 0.25, 0.0, gg * 0.5)
+}
+
+/// Cinematic impact on top of the Wave-1 `add_cinema_impact` (sub drop + felt/wood/metal layers).
+/// `pitch` 0.5 (deep) .. 2.0 (bright).
+pub fn impact(mut tr: audio.sfx.Track, at_s: f32, pitch: f32, gain_db: f32) {
+    tr.add_cinema_impact(at_s.to_f64(), pitch.to_f64(), gain_db)
+}
+
+// ── Risers, downlifters & transitions ───────────────────────────────────────────────────────────
+
+/// A riser that swells for `dur_s` and peaks at `at_s + dur_s` (dBFS peak `gain_db`).
+pub fn riser(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.1, 8.0)
+    tr.add_anticipation_riser(at_s.to_f64() + d, d, gain_db)
+}
+
+/// 2-second anticipation riser peaking at `at_s + 2.0`.
+pub fn riser_2s(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    tr.add_anticipation_riser(at_s.to_f64() + 2.0, 2.0, gain_db)
+}
+
+/// 4-second anticipation riser peaking at `at_s + 4.0`.
+pub fn riser_4s(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    tr.add_anticipation_riser(at_s.to_f64() + 4.0, 4.0, gain_db)
+}
+
+/// Descending tonal downlifter with a falling air sweep (post-drop release).
+pub fn downlifter(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.15, 4.0).to_f32()
+    effects.sound.synth.swept_tone(mut tr, at_s, d, 1800.0, 90.0, 0.22, -0.35, 0.35, gain_db - 4.0, 0u64)
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 4200.0, 240.0, 1.4, 0.4, -0.4, gain_db - 8.0, 0u64)
+}
+
+/// Zipper glissando: fast tone glide plus a matching air sweep (element zips, reorders).
+pub fn zip(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, f0: f32, f1: f32, pan0: f32, pan1: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.04, 1.0).to_f32()
+    let gg = gain(gain_db)
+    tr.glide_tone(ns(tr, at_s), d.to_f64() * 1000.0, f0.to_f64(), f1.to_f64(), pan0, pan1, gg * 0.8)
+    effects.sound.synth.noise_sweep(mut tr, at_s, d * 0.7, f0 * 0.9, f1 * 1.1, 2.0, pan0, pan1, gain_db - 8.0, 2u64)
+}
+
+/// Shuffle of short pitched taps and brushes (deck shuffle, card fan, reorder).
+pub fn shuffle(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.15, 2.0)
+    let gg = gain(gain_db)
+    let steps: u64 = 12u64
+    let mut_seed: u64 = effects.sound.synth.SEED_A
+    for k in 0..steps {
+        let (s1, jitter) = effects.sound.synth.rng_step(mut_seed)
+        let (s2, pitch_n) = effects.sound.synth.rng_step(s1)
+        mut_seed = s2
+        let t = at_s + (k.to_f64() * d / steps.to_f64() + jitter * 0.006 * d).to_f32()
+        let freq = 760.0 + 380.0 * (pitch_n * 0.5 + 0.5)
+        let pan = if k % 2u64 == 0u64 { -0.28 } else { 0.28 }
+        let amp = gain_db + (-6.0 + 3.0 * pitch_n).to_f32()
+        tr.tap(ns(tr, t), freq, 0.8, 26.0, 0.35, pan, gain(amp))
+        effects.sound.synth.noise_burst(mut tr, t, 0.025, (3200.0 + 900.0 * (pitch_n * 0.5 + 0.5)).to_f32(), 1.2, pan, amp - 6.0, 3.0)
+    }
+}
+
+// ── Tonal accents, sparkles & chimes ────────────────────────────────────────────────────────────
+
+/// Cluster of glass chimes walking the D major pentatonic (`count` notes, 45 ms apart).
+pub fn sparkle_chime(mut tr: audio.sfx.Track, at_s: f32, count: u64, pan: f32, gain_db: f32) {
+    let n_notes = std.num.max(1u64, std.num.min(count, 16u64))
+    let gg = gain(gain_db)
+    let penta: [f64; 7] = [1174.66, 1318.51, 1479.98, 1760.0, 1975.53, 2349.32, 2637.02]
+    for k in 0..n_notes {
+        let octave = if k >= 7u64 { 2.0 } else { 1.0 }
+        let freq = penta[k % 7u64] * octave
+        let t = at_s + (k.to_f64() * 0.045).to_f32()
+        let p = audio.clamp_f64(pan.to_f64() + (if k % 2u64 == 0u64 { -0.22 } else { 0.22 }), -1.0, 1.0).to_f32()
+        let amp = gg * (1.0 - 0.05 * k.to_f64())
+        tr.chime(ns(tr, t), freq, 420.0, 0.12, p, amp)
+    }
+}
+
+/// Single modal bell strike with a soft octave shimmer (`freq_hz`, ~0.8 s ring).
+pub fn bell(mut tr: audio.sfx.Track, at_s: f32, freq_hz: f32, pan: f32, gain_db: f32) {
+    let f = audio.clamp_f64(freq_hz.to_f64(), 80.0, 4000.0)
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.strike(n, audio.sfx.ModalMaterial.Bell, f, 800.0, 0.85, pan, gg)
+    tr.chime(n, f * 0.5, 520.0, 0.06, pan, gg * 0.35)
+}
+
+/// Bright short ding: glass chime plus a tight glass strike (~0.3 s).
+pub fn ding(mut tr: audio.sfx.Track, at_s: f32, freq_hz: f32, pan: f32, gain_db: f32) {
+    let f = audio.clamp_f64(freq_hz.to_f64(), 200.0, 6000.0)
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.chime(n, f, 320.0, 0.18, pan, gg)
+    tr.strike(n, audio.sfx.ModalMaterial.Glass, f * 0.5, 60.0, 0.8, pan, gg * 0.35)
+}
+
+/// Two-note notification ping (E6 -> B6) with a glass tail (~0.7 s).
+pub fn notification_ping(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let t2 = at_s + 0.11
+    let n1 = ns(tr, at_s)
+    let n2 = ns(tr, t2)
+    tr.chime(n1, 1318.51, 520.0, 0.14, audio.clamp_f64(pan.to_f64() - 0.12, -1.0, 1.0).to_f32(), gg)
+    tr.chime(n2, 1975.53, 620.0, 0.12, audio.clamp_f64(pan.to_f64() + 0.12, -1.0, 1.0).to_f32(), gg * 0.85)
+    tr.strike(n1, audio.sfx.ModalMaterial.Glass, 1318.51, 180.0, 0.7, pan, gg * 0.3)
+}
+
+/// Rising success chord: C6 -> E6 -> G6 chimes with a bell cap.
+pub fn success_chord(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let freqs: [f64; 3] = [1046.5, 1318.51, 1567.98]
+    for k in 0..3u64 {
+        let t = at_s + (k.to_f64() * 0.07).to_f32()
+        tr.chime(ns(tr, t), freqs[k], 620.0, 0.1, -0.25 + 0.25 * k.to_f64().to_f32(), gg * 0.85)
+    }
+    tr.strike(ns(tr, at_s + 0.21), audio.sfx.ModalMaterial.Bell, 2093.0, 520.0, 0.8, 0.0, gg * 0.45)
+}
+
+/// Low buzz for errors / invalid targets: two detuned odd-harmonic tones with a gate chop.
+pub fn error_buzz(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    let gg = gain(gain_db) * 0.6
+    let start = effects.sound.synth.sec_frame(tr, at_s)
+    let n = effects.sound.synth.dur_frames(tr, 0.22)
+    let sr = tr.sample_rate.to_f64()
+    let mut_pl: f64 = 0.0
+    let mut_pr: f64 = 0.0
+    for i in 0..n {
+        let u = i.to_f64() / n.to_f64()
+        let gate = if u < 0.42 { 1.0 } else if u < 0.5 { 0.0 } else if u < 0.92 { 1.0 } else { 0.0 }
+        mut_pl = mut_pl + std.f64.TAU * 174.0 / sr
+        mut_pr = mut_pr + std.f64.TAU * 185.0 / sr
+        let wave_l = std.f64.sin(mut_pl) + 0.33 * std.f64.sin(mut_pl * 3.0) + 0.2 * std.f64.sin(mut_pl * 5.0)
+        let wave_r = std.f64.sin(mut_pr) + 0.33 * std.f64.sin(mut_pr * 3.0) + 0.2 * std.f64.sin(mut_pr * 5.0)
+        let fade = std.num.min(1.0, i.to_f64() / 96.0) * (1.0 - u * 0.15)
+        let amp = gate * fade * gg
+        effects.sound.synth.mix_frame(mut tr, start + i, wave_l * amp, wave_r * amp)
+    }
+}
+
+// ── Foley, texture & effects ────────────────────────────────────────────────────────────────────
+
+/// Camera shutter: mirror flip, curtain brush and the closing click (~110 ms).
+pub fn camera_shutter(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n1 = ns(tr, at_s)
+    let n2 = ns(tr, at_s + 0.075)
+    tr.strike(n1, audio.sfx.ModalMaterial.Metal, 2600.0, 26.0, 0.95, pan, gg * 0.75)
+    tr.strike(n1, audio.sfx.ModalMaterial.Wood, 900.0, 22.0, 0.6, pan, gg * 0.5)
+    effects.sound.synth.noise_burst(mut tr, at_s, 0.03, 4200.0, 1.0, pan, gain_db - 6.0, 3.5)
+    tr.strike(n2, audio.sfx.ModalMaterial.Metal, 1900.0, 22.0, 0.95, pan, gg * 0.7)
+    tr.strike(n2, audio.sfx.ModalMaterial.Wood, 700.0, 20.0, 0.55, pan, gg * 0.45)
+    effects.sound.synth.noise_burst(mut tr, at_s + 0.075, 0.035, 3400.0, 1.0, pan, gain_db - 7.0, 4.0)
+}
+
+/// Unlock open: latch click, rising mechanical glide and a small glass confirmation.
+pub fn unlock_open(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.strike(n, audio.sfx.ModalMaterial.Metal, 1500.0, 30.0, 0.85, pan, gg * 0.55)
+    tr.strike(n, audio.sfx.ModalMaterial.Wood, 520.0, 26.0, 0.6, pan, gg * 0.5)
+    tr.glide_tone(ns(tr, at_s + 0.035), 180.0, 420.0, 1250.0, pan, pan, gg * 0.55)
+    tr.chime(ns(tr, at_s + 0.2), 1567.98, 420.0, 0.1, pan, gg * 0.5)
+}
+
+/// Bit-crushed glitch blip: sample-and-hold pitch steps, 4-bit quantisation and a fast decay.
+pub fn glitch_blip(mut tr: audio.sfx.Track, at_s: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let start = effects.sound.synth.sec_frame(tr, at_s)
+    let n = effects.sound.synth.dur_frames(tr, 0.14)
+    let sr = tr.sample_rate.to_f64()
+    let (gl, gr) = effects.sound.synth.pan_gains(pan)
+    let mut_seed: u64 = effects.sound.synth.SEED_B
+    let mut_phase: f64 = 0.0
+    let step_len = std.num.max(1u64, (0.009 * sr).to_u64())
+    let mut_freq: f64 = 1400.0
+    for i in 0..n {
+        let u = i.to_f64() / n.to_f64()
+        if i % step_len == 0u64 {
+            let (s1, r) = effects.sound.synth.rng_step(mut_seed)
+            mut_seed = s1
+            let v = r * 0.5 + 0.5
+            mut_freq = 420.0 + v * v * 3600.0
+        }
+        mut_phase = mut_phase + mut_freq / sr
+        let raw: f64 = if (mut_phase % 1.0) < 0.5 { 1.0 } else { -1.0 }
+        let crushed = (raw * 6.0).round() / 6.0
+        let env = (1.0 - u) * std.num.min(1.0, i.to_f64() / 60.0)
+        let s = crushed * env * gg * 0.55
+        effects.sound.synth.mix_frame(mut tr, start + i, s * gl, s * gr)
+    }
+}
+
+/// Vinyl crackle bed: sparse seeded pops over a soft low hiss (`dur_s`, default 2 s).
+pub fn vinyl_crackle(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.2, 12.0)
+    let gg = gain(gain_db)
+    let start = effects.sound.synth.sec_frame(tr, at_s)
+    let n = effects.sound.synth.dur_frames(tr, d.to_f32())
+    let sr = tr.sample_rate.to_f64()
+    let (gl, gr) = effects.sound.synth.pan_gains(0.0)
+    let mut_seed: u64 = effects.sound.synth.SEED_A ^ 0x51ED270Bu64
+    let mut_hiss: f64 = 0.0
+    let mut_pop: f64 = 0.0
+    let fade_n = std.num.max(1.0, 0.05 * sr)
+    for i in 0..n {
+        let (s1, r1) = effects.sound.synth.rng_step(mut_seed)
+        let (s2, r2) = effects.sound.synth.rng_step(s1)
+        mut_seed = s2
+        mut_hiss = 0.92 * mut_hiss + 0.08 * r1
+        if r2 > 0.9985 {
+            mut_pop = r1 * 1.4
+        } else {
+            mut_pop = mut_pop * 0.82
+        }
+        let fade = std.num.min(1.0, i.to_f64() / fade_n) * std.num.min(1.0, (n - i).to_f64() / fade_n)
+        let s = (mut_hiss * 0.22 + mut_pop * 0.9) * fade * gg * 0.7
+        effects.sound.synth.mix_frame(mut tr, start + i, s * gl, s * gr)
+    }
+}
+
+/// Breath / room tone: a soft airy noise swell across two band-passed layers.
+pub fn breath_room_tone(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.3, 12.0).to_f32()
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 420.0, 720.0, 0.75, -0.3, 0.3, gain_db - 4.0, 3u64)
+    effects.sound.synth.noise_sweep(mut tr, at_s, d, 1500.0, 2300.0, 0.65, 0.3, -0.3, gain_db - 12.0, 3u64)
+}
+
+/// Tape-stop: a tone that drops in pitch while its envelope and brightness collapse.
+pub fn tape_stop(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, gain_db: f32) {
+    let d = audio.clamp_f64(dur_s.to_f64(), 0.15, 3.0)
+    let gg = gain(gain_db)
+    let start = effects.sound.synth.sec_frame(tr, at_s)
+    let n = effects.sound.synth.dur_frames(tr, d.to_f32())
+    let sr = tr.sample_rate.to_f64()
+    let mut_phase: f64 = 0.0
+    for i in 0..n {
+        let u = i.to_f64() / n.to_f64()
+        let speed = std.f64.pow(1.0 - u, 2.2)
+        let fc = 32.0 + 408.0 * speed
+        mut_phase = mut_phase + std.f64.TAU * fc / sr
+        let amb = 1.0 - 0.75 * u
+        let raw = (std.f64.sin(mut_phase) + 0.35 * std.f64.sin(mut_phase * 2.0) + 0.18 * std.f64.sin(mut_phase * 3.0)) * amb
+        let fade = std.num.min(1.0, i.to_f64() / (0.004 * sr)) * std.f64.pow(1.0 - u, 0.6)
+        let s = raw * fade * gg * 0.6
+        effects.sound.synth.mix_frame(mut tr, start + i, s, s)
+    }
+    effects.sound.synth.noise_sweep(mut tr, at_s, d.to_f32(), 2600.0, 180.0, 1.1, 0.0, 0.0, gain_db - 8.0, 0u64)
+}
+
+// ── Drum / synth one-shots for the music generators ────────────────────────────────────────────
+
+/// Synth kick: 135 -> 44 Hz sub lock, wood body and a tiny transient click.
+pub fn kick(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.sub_lock(n, 135.0, 44.0, 250.0, gg * 1.35)
+    tr.strike(n, audio.sfx.ModalMaterial.Wood, 110.0, 40.0, 0.6, 0.0, gg * 0.5)
+    effects.sound.synth.noise_burst(mut tr, at_s, 0.006, 3200.0, 1.0, 0.0, gain_db - 8.0, 2.0)
+}
+
+/// Synth snare: band-passed noise burst plus a 195 Hz wood tone.
+pub fn snare(mut tr: audio.sfx.Track, at_s: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let n = ns(tr, at_s)
+    tr.brush(n, 130.0, 1900.0, 0.0, gg * 0.9)
+    tr.tap(n, 195.0, 0.72, 140.0, 0.3, 0.0, gg * 0.6)
+    effects.sound.synth.noise_burst(mut tr, at_s, 0.14, 3200.0, 0.7, 0.0, gain_db - 2.0, 4.0)
+}
+
+/// Hi-hat: high-passed noise tick; `open` lengthens the tail (~40 ms closed, ~160 ms open).
+pub fn hat(mut tr: audio.sfx.Track, at_s: f32, open: bool, gain_db: f32) {
+    let dur: f32 = if open { 0.16 } else { 0.045 }
+    let decay: f64 = if open { 3.5 } else { 6.5 }
+    let gg = gain(gain_db)
+    tr.brush(ns(tr, at_s), (dur * 1000.0).to_f64(), 8200.0, 0.0, gg * 0.55)
+    effects.sound.synth.noise_burst(mut tr, at_s, dur, 9000.0, 0.9, 0.0, gain_db, decay)
+}
+
+/// Bass pluck: a decaying additive note (fundamental + 3 harmonics) with a tiny pitch drop.
+pub fn pluck(mut tr: audio.sfx.Track, at_s: f32, freq_hz: f32, pan: f32, gain_db: f32) {
+    let gg = gain(gain_db)
+    let f = audio.clamp_f64(freq_hz.to_f64(), 30.0, 2000.0)
+    let start = effects.sound.synth.sec_frame(tr, at_s)
+    let n = effects.sound.synth.dur_frames(tr, 0.36)
+    let sr = tr.sample_rate.to_f64()
+    let (gl, gr) = effects.sound.synth.pan_gains(pan)
+    let mut_phase: f64 = 0.0
+    let amps: [f64; 4] = [1.0, 0.42, 0.2, 0.1]
+    for i in 0..n {
+        let u = i.to_f64() / n.to_f64()
+        let t = i.to_f64() / sr
+        let fc = f * (1.0 + 0.06 * std.f64.exp(-t * 40.0))
+        mut_phase = mut_phase + std.f64.TAU * fc / sr
+        let mut_sum: f64 = 0.0
+        for k in 1..5u64 {
+            let decay = std.f64.exp(-t * (5.0 + 6.0 * k.to_f64()))
+            mut_sum = mut_sum + amps[k - 1u64] * decay * std.f64.sin(mut_phase * k.to_f64())
+        }
+        let att = std.num.min(1.0, i.to_f64() / 96.0)
+        let rel = (1.0 - u)
+        let s = mut_sum * att * rel * gg * 0.55
+        effects.sound.synth.mix_frame(mut tr, start + i, s * gl, s * gr)
+    }
+}

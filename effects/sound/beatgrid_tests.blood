@@ -1,0 +1,64 @@
+namespace effects.sound.beatgrid_tests
+
+priv fn peak(tr: audio.sfx.Track) -> f64 {
+    let pk: f64 = 0.0
+    for i in 0..tr.samples.len() {
+        let v = tr.samples[i].to_f64().abs()
+        if v > pk { pk = v }
+    }
+    pk
+}
+
+test "timeline.json beats[] decode into a beat grid with BPM and snapping" {
+    let json = """
+{"source": "ref", "beats": [{"t": 0.093, "bar": 1, "beat_in_bar": 1}, {"t": 0.591, "bar": 1, "beat_in_bar": 2}, {"t": 1.089, "bar": 1, "beat_in_bar": 3}, {"t": 1.587, "bar": 1, "beat_in_bar": 4}]}
+"""
+    let grid = effects.sound.beatgrid.from_timeline_json(json)
+    let .Some(g) = grid else { assert false; return }
+    assert g.times.len() == 4u64
+    assert std.f32.abs(g.times[0u64] - 0.093) < 0.001
+    assert std.f32.abs(g.bpm - 120.0) < 0.8
+    assert std.f32.abs(effects.sound.beatgrid.snap(g, 0.62) - 0.591) < 0.001
+    let win = effects.sound.beatgrid.beats_between(g, 0.0, 0.6)
+    assert win.len() == 2u64
+    let bar_time = effects.sound.beatgrid.time_at_bar(g, 1u64, 3u64)
+    assert std.f32.abs(bar_time - 1.093) < 0.03
+}
+
+test "invalid or empty timeline JSON yields no grid" {
+    let bad = effects.sound.beatgrid.from_timeline_json("{not json")
+    assert bad is .None
+    let empty = effects.sound.beatgrid.from_timeline_json("{\"beats\":[]}")
+    assert empty is .None
+}
+
+test "schedule_on_beats places one cue per beat and is audible" {
+    let json = """
+{"beats": [{"t": 0.05, "bar": 1, "beat_in_bar": 1}, {"t": 0.25, "bar": 1, "beat_in_bar": 2}, {"t": 0.45, "bar": 1, "beat_in_bar": 3}]}
+"""
+    let .Some(g) = effects.sound.beatgrid.from_timeline_json(json) else { assert false; return }
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(900.0), audio.SR)
+    let count = effects.sound.beatgrid.schedule_on_beats(mut tr, g, "tick", 0u64, 1u64, 0.0)
+    assert count == 3u64
+    assert peak(tr) > 0.001
+    // Compare with an explicit-time schedule: identical sample data.
+    let tr2 = audio.sfx.Track.new(audio.ms_to_ns(900.0), audio.SR)
+    let count2 = effects.sound.beatgrid.schedule_on_times(mut tr2, g.times.view_of(), "tick", 0.0)
+    assert count2 == 3u64
+    let mut_same = true
+    for i in 0..tr.samples.len() {
+        if tr.samples[i] != tr2.samples[i] { mut_same = false }
+    }
+    assert mut_same
+}
+
+test "stride scheduling and unknown cue names are handled" {
+    let times: [f32; 4] = [0.05, 0.25, 0.45, 0.65]
+    let g = effects.sound.beatgrid.from_times(times)
+    assert std.f32.abs(g.bpm - 300.0) < 0.5
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(900.0), audio.SR)
+    let count = effects.sound.beatgrid.schedule_on_beats(mut tr, g, "pop", 0u64, 2u64, 0.0)
+    assert count == 2u64
+    let tr_unknown = audio.sfx.Track.new(audio.ms_to_ns(900.0), audio.SR)
+    assert effects.sound.beatgrid.schedule_on_beats(mut tr_unknown, g, "bogus", 0u64, 1u64, 0.0) == 0u64
+}
