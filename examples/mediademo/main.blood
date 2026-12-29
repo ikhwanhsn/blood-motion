@@ -1,0 +1,239 @@
+/// Media layers demo: a real JPEG still graded and scrimmed as the hero background, a white UI
+/// card composited over it, and a looping mp4 clip in a rounded picture-in-picture window, then
+/// a full-bleed video cutaway with cropped still thumbnails. 1280x720 @ 60 fps, ~4.1 s.
+namespace examples.mediademo
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn video_options() -> effects.media.video.VideoOptions {
+    effects.media.video.VideoOptions { w: 640u64, h: 360u64, fps: 30u64, looping: true }
+}
+
+fn shot_hero(still: blood_motion.media.Raster, clip: blood_motion.media.Clip) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 2.8)
+    sc.background(blood_motion.color.hex("#0b1020"))
+
+    // 1. The still fills the frame, graded cool and slowly pushing in.
+    let bg = blood_motion.layer.image(still)
+    bg.move_to(640.0, 360.0)
+    bg.grade(blood_motion.media.Grade.cool())
+    bg.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 1.0), blood_motion.track.k(2.8, 1.07)]))
+    sc.add(bg)
+
+    // 2. A left-to-right gradient scrim (pure media helper) keeps the headline legible.
+    let scrim_raster = blood_motion.media.scrim(still, blood_motion.color.hex("#0b1020cc"), blood_motion.color.hex("#0b102000"), 0.0, 1.0)
+    let scrim = blood_motion.layer.image(scrim_raster)
+    scrim.move_to(640.0, 360.0)
+    sc.add(scrim)
+
+    // 3. Brand chip.
+    let chip_bg = blood_motion.layer.round_rect(480.0, 46.0, 23.0)
+    chip_bg.move_to(324.0, 66.0)
+    chip_bg.fill(blood_motion.color.hex("#ffffff").with_alpha(0.16))
+    chip_bg.start_at(0.05)
+    chip_bg.enter_fade(0.4)
+    sc.add(chip_bg)
+    let chip = blood_motion.layer.text("BLOOD MOTION · MEDIA", 15.0, "bold")
+    chip.move_to(324.0, 66.0)
+    chip.tracking(1.0)
+    chip.fill(blood_motion.color.WHITE)
+    chip.start_at(0.05)
+    chip.enter_fade(0.4)
+    sc.add(chip)
+
+    // 4. Headline over the still.
+    let headline = blood_motion.layer.text("Real photos.\nReal footage.\nOne layer stack.", 70.0, "black")
+    headline.move_to(84.0, 150.0)
+    headline.anchor(.TopLeft)
+    headline.align("left")
+    headline.leading(1.04)
+    headline.fill(blood_motion.color.WHITE)
+    headline.set_text_anim(blood_motion.api.anim_words_rise(0.06, 0.5, 26.0))
+    headline.start_at(0.12)
+    sc.add(headline)
+
+    let sub = blood_motion.layer.text("PNG + JPEG stills and mp4 frames composite through\nthe same layer, mask, grade and fx pipeline.", 22.0, "regular")
+    sub.move_to(88.0, 398.0)
+    sub.anchor(.TopLeft)
+    sub.align("left")
+    sub.leading(1.25)
+    sub.fill(blood_motion.color.WHITE.with_alpha(0.84))
+    sub.enter_fade(0.5)
+    sub.enter_rise(16.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    sub.start_at(0.6)
+    sc.add(sub)
+
+    // 5. Looping video in a rounded, shadowed PiP window.
+    let pip = blood_motion.layer.video(clip)
+    pip.move_to(310.0, 575.0)
+    pip.size(420.0, 236.0)
+    pip.corner(26.0)
+    pip.rotate_to(-2.0)
+    pip.add_fx(blood_motion.layer.shadow(0.0, 20.0, 38.0, 0.5))
+    pip.start_at(0.5)
+    pip.enter_pop(0.9, blood_motion.ease.SNAPPY)
+    pip.enter_slide_y(70.0, 0.75, blood_motion.ease.OUT_EXPO)
+    sc.add(pip)
+
+    let live_bg = blood_motion.layer.round_rect(92.0, 34.0, 17.0)
+    live_bg.move_to(158.0, 482.0)
+    live_bg.fill(blood_motion.color.hex("#ef4444"))
+    live_bg.add_fx(blood_motion.layer.shadow(0.0, 6.0, 14.0, 0.35))
+    live_bg.start_at(0.95)
+    live_bg.enter_fade(0.3)
+    sc.add(live_bg)
+    let live = blood_motion.layer.text("LIVE", 15.0, "bold")
+    live.move_to(158.0, 482.0)
+    live.tracking(2.0)
+    live.fill(blood_motion.color.WHITE)
+    live.start_at(0.95)
+    live.enter_fade(0.3)
+    sc.add(live)
+
+    // 6. UI card floating on the right.
+    let card = blood_motion.layer.round_rect(440.0, 410.0, 32.0)
+    card.move_to(960.0, 370.0)
+    card.fill(blood_motion.color.WHITE)
+    card.alpha(0.97)
+    card.add_fx(blood_motion.layer.shadow(0.0, 26.0, 48.0, 0.28))
+    card.start_at(0.35)
+    card.enter_slide_x(140.0, 0.7, blood_motion.ease.OUT_EXPO)
+    card.loop_float(-6.0, 3.6)
+    sc.add(card)
+
+    let card_img = blood_motion.layer.image(still)
+    card_img.move_to(960.0, 250.0)
+    card_img.size(392.0, 160.0)
+    card_img.fit(.Cover)
+    card_img.corner(20.0)
+    card_img.grade(blood_motion.media.Grade.vivid())
+    card_img.start_at(0.5)
+    card_img.enter_pop(0.9, blood_motion.ease.SNAPPY)
+    sc.add(card_img)
+
+    let card_title = blood_motion.layer.text("Studio preview", 30.0, "bold")
+    card_title.move_to(764.0, 374.0)
+    card_title.anchor(.TopLeft)
+    card_title.fill(blood_motion.color.hex("#111827"))
+    card_title.start_at(0.62)
+    card_title.enter_fade(0.4)
+    card_title.enter_slide_x(-18.0, 0.5, blood_motion.ease.OUT_EXPO)
+    sc.add(card_title)
+
+    let card_sub = blood_motion.layer.text("Frames from clip.mp4 · 30 fps · cached", 16.0, "regular")
+    card_sub.move_to(764.0, 416.0)
+    card_sub.anchor(.TopLeft)
+    card_sub.fill(blood_motion.color.hex("#6b7280"))
+    card_sub.start_at(0.7)
+    card_sub.enter_fade(0.4)
+    sc.add(card_sub)
+
+    let btn = blood_motion.layer.round_rect(190.0, 48.0, 24.0)
+    btn.move_to(859.0, 492.0)
+    btn.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#6366f1"), blood_motion.color.hex("#a855f7")).angle(20.0)))
+    btn.add_fx(blood_motion.layer.shadow(0.0, 8.0, 16.0, 0.22))
+    btn.start_at(0.78)
+    btn.enter_pop(0.9, blood_motion.ease.SNAPPY)
+    sc.add(btn)
+    let btn_label = blood_motion.layer.text("Open media", 18.0, "bold")
+    btn_label.move_to(859.0, 492.0)
+    btn_label.fill(blood_motion.color.WHITE)
+    btn_label.start_at(0.78)
+    btn_label.enter_fade(0.35)
+    sc.add(btn_label)
+
+    let meta = blood_motion.layer.text("1280 × 720 · deterministic", 14.0, "bold")
+    meta.move_to(764.0, 534.0)
+    meta.anchor(.TopLeft)
+    meta.fill(blood_motion.color.hex("#6366f1"))
+    meta.start_at(0.85)
+    meta.enter_fade(0.4)
+    sc.add(meta)
+
+    let caption = blood_motion.layer.text("media still + UI card + mp4 pip", 15.0, "bold")
+    caption.move_to(1150.0, 690.0)
+    caption.anchor(.Center)
+    caption.fill(blood_motion.color.WHITE.with_alpha(0.7))
+    caption.start_at(1.0)
+    caption.enter_fade(0.4)
+    sc.add(caption)
+    sc
+}
+
+fn shot_clip(still: blood_motion.media.Raster, clip: blood_motion.media.Clip) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.7)
+    sc.background(blood_motion.color.hex("#0b1020"))
+
+    let vid = blood_motion.layer.video(clip)
+    vid.move_to(640.0, 360.0)
+    vid.size(1280.0, 720.0)
+    vid.fit(.Cover)
+    vid.grade(blood_motion.media.Grade.vivid())
+    sc.add(vid)
+
+    let shade = blood_motion.layer.rect(1280.0, 720.0)
+    shade.move_to(640.0, 360.0)
+    shade.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#0b102000"), blood_motion.color.hex("#0b1020d9")).angle(90.0)))
+    sc.add(shade)
+
+    let title = blood_motion.layer.text("Frame-accurate\nvideo layers", 80.0, "black")
+    title.move_to(88.0, 150.0)
+    title.anchor(.TopLeft)
+    title.align("left")
+    title.leading(1.04)
+    title.fill(blood_motion.color.WHITE)
+    title.set_text_anim(blood_motion.api.anim_rise(0.03, 0.5, 40.0))
+    title.start_at(0.05)
+    sc.add(title)
+
+    let foot = blood_motion.layer.text("mp4 to cached raw frames to literal frame index at time t", 22.0, "regular")
+    foot.move_to(94.0, 344.0)
+    foot.anchor(.TopLeft)
+    foot.fill(blood_motion.color.WHITE.with_alpha(0.82))
+    foot.enter_fade(0.45)
+    foot.start_at(0.35)
+    sc.add(foot)
+
+    // Cropped still thumbnails showing the pure crop/thumbnail helpers.
+    let i: u64 = 0u64
+    while i < 3u64 {
+        let th = blood_motion.media.thumbnail(clip.frames[i * 4u64], 192u64, 120u64)
+        let layer = blood_motion.layer.image(th)
+        layer.move_to(884.0 + i.to_f32() * 140.0, 590.0)
+        layer.corner(14.0)
+        layer.add_fx(blood_motion.layer.shadow(0.0, 12.0, 22.0, 0.4))
+        layer.start_at(0.35 + i.to_f32() * 0.1)
+        layer.enter_fade(0.4)
+        layer.enter_slide_y(36.0, 0.5, blood_motion.ease.OUT_EXPO)
+        sc.add(layer)
+        i += 1u64
+    }
+    sc
+}
+
+pub fn timeline(cache: str) -> blood_motion.timeline.Timeline needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let still = effects.media.image.load("assets/media/still.jpg")
+    let clip = effects.media.video.decode("assets/media/clip.mp4", cache, video_options())
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 30u64)
+    tl.add(shot_hero(still, clip.clone()))
+    tl.link(blood_motion.timeline.fade(0.35))
+    tl.add(shot_clip(still, clip))
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    let cache = blood_motion_cli.app.media_cache_dir(args)
+    let tl = timeline(cache)
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, tl, fonts)? }
+}

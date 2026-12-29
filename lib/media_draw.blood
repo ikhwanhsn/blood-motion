@@ -1,0 +1,170 @@
+/// Rasterises image and video layers into a frame-sized pass buffer: inverse-transform each
+/// output pixel to layer-local space, sample the source with bilinear filtering, apply the
+/// fitted box, rounded-corner coverage, colour grade and opacity. The pass then flows through
+/// the same mask / fx / blend compositing as a vector pass.
+namespace blood_motion.media_draw
+
+fn clamp01(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+fn clamp_i(x: i64, lo: i64, hi: i64) -> i64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+/// Bilinear sample at continuous source coordinates (pixel `i` spans `[i, i + 1)`); returns
+/// straight-alpha RGBA in 0..1. Outside is transparent.
+fn sample_px(src: blood_motion.media.Raster, u: f32, v: f32) -> (f32, f32, f32, f32) {
+    let sw = src.w.to_f32()
+    let sh = src.h.to_f32()
+    if u < 0.0 || v < 0.0 || u > sw || v > sh { return (0.0, 0.0, 0.0, 0.0) }
+    let xf = u - 0.5
+    let yf = v - 0.5
+    let x0f = std.f32.floor(xf)
+    let y0f = std.f32.floor(yf)
+    let fx = xf - x0f
+    let fy = yf - y0f
+    let iw = src.w.to_i64()
+    let ih = src.h.to_i64()
+    let x0 = clamp_i(x0f.to_i64(), 0i64, iw - 1i64)
+    let x1 = clamp_i(x0f.to_i64() + 1i64, 0i64, iw - 1i64)
+    let y0 = clamp_i(y0f.to_i64(), 0i64, ih - 1i64)
+    let y1 = clamp_i(y0f.to_i64() + 1i64, 0i64, ih - 1i64)
+    let row0 = y0.to_u64() * src.w
+    let row1 = y1.to_u64() * src.w
+    let o00 = (row0 + x0.to_u64()) * 4u64
+    let o10 = (row0 + x1.to_u64()) * 4u64
+    let o01 = (row1 + x0.to_u64()) * 4u64
+    let o11 = (row1 + x1.to_u64()) * 4u64
+    let w00 = (1.0 - fx) * (1.0 - fy)
+    let w10 = fx * (1.0 - fy)
+    let w01 = (1.0 - fx) * fy
+    let w11 = fx * fy
+    let p = src.pixels
+    let a00 = p[o00 + 3u64].to_f32()
+    let a10 = p[o10 + 3u64].to_f32()
+    let a01 = p[o01 + 3u64].to_f32()
+    let a11 = p[o11 + 3u64].to_f32()
+    let ac = w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11
+    if ac <= 0.0255 { return (0.0, 0.0, 0.0, 0.0) }
+    let inv = 1.0 / (255.0 * ac)
+    let r = (w00 * p[o00].to_f32() * a00 + w10 * p[o10].to_f32() * a10 + w01 * p[o01].to_f32() * a01 + w11 * p[o11].to_f32() * a11) * inv
+    let g = (w00 * p[o00 + 1u64].to_f32() * a00 + w10 * p[o10 + 1u64].to_f32() * a10 + w01 * p[o01 + 1u64].to_f32() * a01 + w11 * p[o11 + 1u64].to_f32() * a11) * inv
+    let b = (w00 * p[o00 + 2u64].to_f32() * a00 + w10 * p[o10 + 2u64].to_f32() * a10 + w01 * p[o01 + 2u64].to_f32() * a01 + w11 * p[o11 + 2u64].to_f32() * a11) * inv
+    (r, g, b, ac * 0.00392156863)
+}
+
+/// Signed-distance coverage of a rounded rectangle centred on the origin (half sizes `hw`,
+/// `hh`, corner radius `r`); `aa` is the local-space size of one screen pixel.
+fn rrect_cov(lx: f32, ly: f32, hw: f32, hh: f32, r: f32, aa: f32) -> f32 {
+    let qx = std.f32.abs(lx) - (hw - r)
+    let qy = std.f32.abs(ly) - (hh - r)
+    let d = if qx > 0.0 && qy > 0.0 {
+        std.f32.sqrt(qx * qx + qy * qy) - r
+    } else {
+        std.num.max(qx, qy) - r
+    }
+    clamp01(0.5 - d / aa)
+}
+
+fn draw_px(mut out: Vec<u8>, off: u64, r: f32, g: f32, b: f32, a: f32) {
+    out[off] = (r * 255.0 + 0.5).to_u8()
+    out[off + 1u64] = (g * 255.0 + 0.5).to_u8()
+    out[off + 2u64] = (b * 255.0 + 0.5).to_u8()
+    out[off + 3u64] = (a * 255.0 + 0.5).to_u8()
+}
+
+fn draw_raster(mut out: Vec<u8>, fw: u64, fh: u64, src: blood_motion.media.Raster, box_w: f32, box_h: f32, rx: f32, fit: blood_motion.media.Fit, grade: blood_motion.media.Grade, tf: blood_motion.layer.Transform) {
+    if src.w == 0u64 || src.h == 0u64 || box_w <= 0.0 || box_h <= 0.0 { return }
+    if src.pixels.len() < src.w * src.h * 4u64 { return }
+    let sc = if std.f32.abs(tf.scale) < 0.0001 { 0.0001 } else { tf.scale }
+    let asc = std.f32.abs(sc)
+    let ang = tf.rotate * 0.017453292
+    let ca = std.f32.cos(ang)
+    let sa = std.f32.sin(ang)
+    let hw = box_w * 0.5
+    let hh = box_h * 0.5
+    let ex = (std.f32.abs(ca) * hw + std.f32.abs(sa) * hh) * asc
+    let ey = (std.f32.abs(sa) * hw + std.f32.abs(ca) * hh) * asc
+    let x0 = std.num.max(0i64, std.f32.floor(tf.x - ex).to_i64())
+    let x1 = std.num.min(fw.to_i64(), std.f32.ceil(tf.x + ex).to_i64() + 1i64)
+    let y0 = std.num.max(0i64, std.f32.floor(tf.y - ey).to_i64())
+    let y1 = std.num.min(fh.to_i64(), std.f32.ceil(tf.y + ey).to_i64() + 1i64)
+    if x1 <= x0 || y1 <= y0 { return }
+    let sw = src.w.to_f32()
+    let sh = src.h.to_f32()
+    let cover_k = std.num.max(box_w / sw, box_h / sh)
+    let contain_k = std.num.min(box_w / sw, box_h / sh)
+    let kx = match fit { .Cover => cover_k, .Contain => contain_k, .Fill => box_w / sw }
+    let ky = match fit { .Cover => cover_k, .Contain => contain_k, .Fill => box_h / sh }
+    let inv_kx = if kx > 0.000001 { 1.0 / kx } else { 0.0 }
+    let inv_ky = if ky > 0.000001 { 1.0 / ky } else { 0.0 }
+    let inv_sc = 1.0 / sc
+    let aa = 1.0 / asc
+    let op = tf.opacity
+    let rmax = std.num.min(hw, hh)
+    let rr = if rx < 0.0 { 0.0 } else if rx > rmax { rmax } else { rx }
+    let plain = grade.brightness == 0.0 && grade.contrast == 1.0 && grade.saturation == 1.0 && grade.temperature == 0.0
+    // Per-pixel increments in local space and sampling space (rotated, scaled).
+    let step_lx = ca * inv_sc
+    let step_ly = -sa * inv_sc
+    let step_u = step_lx * inv_kx
+    let step_v = step_ly * inv_ky
+    let u_bias = sw * 0.5
+    let v_bias = sh * 0.5
+    let py = y0
+    while py < y1 {
+        let wy = py.to_f32() + 0.5 - tf.y
+        let wx0 = x0.to_f32() + 0.5 - tf.x
+        let lx_row = (wx0 * ca + wy * sa) * inv_sc
+        let ly_row = (-wx0 * sa + wy * ca) * inv_sc
+        let out_row = py.to_u64() * fw
+        let px = x0
+        while px < x1 {
+            let k = px - x0
+            let lx = lx_row + step_lx * k.to_f32()
+            let ly = ly_row + step_ly * k.to_f32()
+            if std.f32.abs(lx) <= hw + 1.0 && std.f32.abs(ly) <= hh + 1.0 {
+                let cov = rrect_cov(lx, ly, hw, hh, rr, aa)
+                if cov > 0.001 {
+                    let (sr, sg, sb, sa_) = sample_px(src, lx * inv_kx + u_bias, ly * inv_ky + v_bias)
+                    if sa_ > 0.001 {
+                        let a = clamp01(sa_ * cov * op)
+                        if plain {
+                            draw_px(mut out, (out_row + px.to_u64()) * 4u64, sr, sg, sb, a)
+                        } else {
+                            let (gr, gg, gb) = blood_motion.media.grade_px(grade, sr, sg, sb)
+                            draw_px(mut out, (out_row + px.to_u64()) * 4u64, gr, gg, gb, a)
+                        }
+                    }
+                }
+            }
+            px += 1i64
+        }
+        py += 1i64
+    }
+}
+
+/// Rasterises an image or video layer at time `t` into a frame-sized straight-alpha RGBA pass.
+/// Returns an empty buffer when the layer is outside its time window or has nothing to show.
+pub fn render_layer(l: blood_motion.layer.Layer, t: f32, w: u64, h: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(w * h * 4u64, 0u8)
+    let tf = match blood_motion.layer.eval_transform(l, t) {
+        .Some(v) => v,
+        .None => { return out }
+    }
+    let lt = t - l.from
+    match l.kind {
+        .Image { raster, box_w, box_h, rx, fit, grade } => {
+            draw_raster(mut out, w, h, raster, box_w, box_h, rx, fit, grade, tf)
+        }
+        .Video { clip, box_w, box_h, rx, fit, grade } => {
+            match blood_motion.media.clip_frame(clip, lt) {
+                .Some(idx) => {
+                    draw_raster(mut out, w, h, clip.frames[idx], box_w, box_h, rx, fit, grade, tf)
+                }
+                .None => {}
+            }
+        }
+        _ => {}
+    }
+    out
+}

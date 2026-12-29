@@ -1,0 +1,50 @@
+/// File-level still-image helpers: save decoded/derived rasters as PNG or JPEG, and write
+/// thumbnails, crops and cover-fits produced by the pure `blood_motion.media` helpers.
+namespace effects.media.stills
+
+pub fn save_png(path: str, r: blood_motion.media.Raster) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    match blood_motion.media.encode_png(r) {
+        .Some(bytes) => {
+            let ok = try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
+            ok
+        }
+        .None => {
+            std.sys.Stdio.eprintln("effects.media: png encode failed for ${path}")
+            false
+        }
+    }
+}
+
+pub fn save_jpeg(path: str, r: blood_motion.media.Raster, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    match blood_motion.media.encode_jpeg(r, quality) {
+        .Some(bytes) => {
+            let ok = try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
+            ok
+        }
+        .None => {
+            std.sys.Stdio.eprintln("effects.media: jpeg encode failed for ${path}")
+            false
+        }
+    }
+}
+
+/// Writes a `w x h` cover-fit thumbnail of `in_path` to `out_path` as PNG.
+pub fn thumbnail_file(in_path: str, out_path: str, w: u64, h: u64) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    let src = effects.media.image.load(in_path)
+    if blood_motion.media.is_empty(src) { return false }
+    save_png(out_path, blood_motion.media.thumbnail(src, w, h))
+}
+
+/// Writes a `w x h` crop starting at `(x, y)` of `in_path` to `out_path` as PNG.
+pub fn crop_file(in_path: str, out_path: str, x: u64, y: u64, w: u64, h: u64) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    let src = effects.media.image.load(in_path)
+    if blood_motion.media.is_empty(src) { return false }
+    save_png(out_path, blood_motion.media.crop(src, x, y, w, h))
+}
+
+/// Writes a `w x h` cover-fit of `in_path` to `out_path` as JPEG.
+pub fn cover_file(in_path: str, out_path: str, w: u64, h: u64, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    let src = effects.media.image.load(in_path)
+    if blood_motion.media.is_empty(src) { return false }
+    save_jpeg(out_path, blood_motion.media.cover_fit(src, w, h), quality)
+}

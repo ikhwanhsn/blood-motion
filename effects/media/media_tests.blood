@@ -1,0 +1,163 @@
+namespace effects.media.media_tests
+
+fn solid(w: u64, h: u64, r: u8, g: u8, b: u8, a: u8) -> blood_motion.media.Raster {
+    let p: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let i: u64 = 0u64
+    while i < w * h {
+        p.push(r); p.push(g); p.push(b); p.push(a)
+        i += 1u64
+    }
+    blood_motion.media.Raster { w, h, pixels: p }
+}
+
+fn px(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+fn write_bytes(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path, bytes)?
+}
+
+test "image file loads (png and jpeg) and renders as a layer" {
+    provide { std.sys.Host } {
+        let raster = solid(32u64, 24u64, 30u8, 140u8, 220u8, 255u8)
+        let png = blood_motion.media.encode_png(raster) ?? Vec.with_capacity<u8>(0)
+        write_bytes("/tmp/blood_media_img.png", png)?
+        let jpg = blood_motion.media.encode_jpeg(raster, 92u32) ?? Vec.with_capacity<u8>(0)
+        write_bytes("/tmp/blood_media_img.jpg", jpg)?
+
+        let loaded = effects.media.image.load("/tmp/blood_media_img.png")
+        assert loaded.w == 32u64 && loaded.h == 24u64
+        let jloaded = effects.media.image.load("/tmp/blood_media_img.jpg")
+        assert jloaded.w == 32u64 && jloaded.h == 24u64
+        let missing = effects.media.image.load("/tmp/blood_media_does_not_exist.png")
+        assert blood_motion.media.is_empty(missing)
+
+        let l = effects.media.image.layer_fit("/tmp/blood_media_img.png", 64.0, 48.0, .Cover)
+        l.move_to(80.0, 45.0)
+        l.corner(12.0)
+        let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+        sc.background(blood_motion.color.hex("#000000"))
+        sc.add(l)
+        let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+        let c = px(buf, 160u64, 80u64, 45u64)
+        assert c.2 > 180u8 && c.0 < 80u8
+        // Rounded corner is clipped.
+        assert px(buf, 160u64, 49u64, 22u64).2 < 40u8
+    }
+}
+
+test "stills helpers write thumbnails, crops and cover-fits" {
+    provide { std.sys.Host } {
+        let src = solid(40u64, 20u64, 200u8, 100u8, 50u8, 255u8)
+        let png = blood_motion.media.encode_png(src) ?? Vec.with_capacity<u8>(0)
+        write_bytes("/tmp/blood_media_still_src.png", png)?
+        assert effects.media.stills.thumbnail_file("/tmp/blood_media_still_src.png", "/tmp/blood_media_thumb.png", 16u64, 16u64)
+        let th = effects.media.image.load("/tmp/blood_media_thumb.png")
+        assert th.w == 16u64 && th.h == 16u64
+        let tc = px(th.pixels, 16u64, 8u64, 8u64)
+        assert tc.0 > 150u8 && tc.1 > 60u8
+
+        assert effects.media.stills.crop_file("/tmp/blood_media_still_src.png", "/tmp/blood_media_crop.png", 0u64, 0u64, 8u64, 8u64)
+        let cr = effects.media.image.load("/tmp/blood_media_crop.png")
+        assert cr.w == 8u64 && cr.h == 8u64
+
+        assert effects.media.stills.cover_file("/tmp/blood_media_still_src.png", "/tmp/blood_media_cover.jpg", 20u64, 40u64, 90u32)
+        let cv = effects.media.image.load("/tmp/blood_media_cover.jpg")
+        assert cv.w == 20u64 && cv.h == 40u64
+
+        // Pure pipeline: scrim over a still then save.
+        let clear = blood_motion.color.hex("#00000000")
+        let dark = blood_motion.color.hex("#000000ff")
+        let scrimmed = blood_motion.media.scrim(src, clear, dark, 90.0, 1.0)
+        assert effects.media.stills.save_png("/tmp/blood_media_scrim.png", scrimmed)
+        let back = effects.media.image.load("/tmp/blood_media_scrim.png")
+        let top_v = px(back.pixels, 40u64, 20u64, 1u64).0
+        let bottom_v = px(back.pixels, 40u64, 20u64, 18u64).0
+        assert top_v > bottom_v + 50u8
+    }
+}
+
+fn make_mp4(path: str) needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("ffmpeg")
+    std.sys.arg(mut cmd, "-y")
+    std.sys.arg(mut cmd, "-hide_banner")
+    std.sys.arg(mut cmd, "-loglevel"); std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-f"); std.sys.arg(mut cmd, "lavfi")
+    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, "color=c=red:s=64x48:r=10:d=0.5")
+    std.sys.arg(mut cmd, "-f"); std.sys.arg(mut cmd, "lavfi")
+    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, "color=c=blue:s=64x48:r=10:d=0.5")
+    std.sys.arg(mut cmd, "-filter_complex"); std.sys.arg(mut cmd, "[0:v][1:v]concat=n=2:v=1:a=0")
+    std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "yuv420p")
+    std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "libx264")
+    std.sys.arg(mut cmd, "-preset"); std.sys.arg(mut cmd, "ultrafast")
+    std.sys.arg(mut cmd, path)
+    let out = std.sys.Process.run(cmd)?
+    let _ = out.stdout.len()
+}
+
+test "video decode caches frames and renders the matching frame at time t" {
+    provide { std.sys.Host } {
+        let path = "/tmp/blood_media_clip.mp4"
+        make_mp4(path)?
+        let cache = "/tmp/blood_media_cache"
+        let opts = effects.media.video.VideoOptions { w: 64u64, h: 48u64, fps: 10u64 }
+        let clip = effects.media.video.decode(path, cache, opts)
+        assert clip.frames.len() == 10u64
+        assert clip.fps == 10.0
+        assert blood_motion.media.clip_frame(clip, 0.05) is .Some(0u64)
+        assert blood_motion.media.clip_frame(clip, 0.55) is .Some(5u64)
+        // Frame 0 is red, frame 9 is blue (yuv420p x264: red ~250,0,0; blue ~0,0,250).
+        let f0 = clip.frames[0u64]
+        let f9 = clip.frames[9u64]
+        let c0 = px(f0.pixels.clone(), 64u64, 32u64, 24u64)
+        let c9 = px(f9.pixels.clone(), 64u64, 32u64, 24u64)
+        assert c0.0 > 180u8 && c0.2 < 80u8
+        assert c9.2 > 180u8 && c9.0 < 80u8
+
+        // The layer selects frames by timeline time: frame 1 (0.033s) is red, frame 17 (0.567s) is blue.
+        let l = blood_motion.layer.video(clip)
+        l.move_to(80.0, 45.0)
+        l.corner(8.0)
+        let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+        sc.background(blood_motion.color.hex("#000000"))
+        sc.add(l)
+        let fonts = blood_motion.layer.FontBook.new()
+        let early = blood_motion.scene.render_frame(sc, fonts, 0u64)
+        let late = blood_motion.scene.render_frame(sc, fonts, 17u64)
+        assert px(early, 160u64, 80u64, 45u64).0 > 180u8
+        assert px(late, 160u64, 80u64, 45u64).2 > 180u8
+
+        // Re-decoding hits the same deterministic cache folder.
+        let clip2 = effects.media.video.decode(path, cache, opts)
+        assert clip2.frames.len() == 10u64
+        let dir_ok = try { std.sys.Fs.exists("/tmp/blood_media_cache")? } catch { std.sys.IoError { .. } => false }
+        assert dir_ok
+    }
+}
+
+test "video layer trims and plays at speed in pure frame selection" {
+    provide { std.sys.Host } {
+        let frames: Vec<blood_motion.media.Raster> = Vec.with_capacity<blood_motion.media.Raster>(6)
+        for i in 0..6u64 {
+            frames.push(solid(8u64, 8u64, (i * 40u64).to_u8(), 20u8, 200u8, 255u8))
+        }
+        let clip = blood_motion.media.Clip.new(move frames, 10.0)
+        clip.with_timing(0.2, 0.6, 0.0, 2.0, false)
+        assert blood_motion.media.Clip.play_duration(clip) > 0.19 && blood_motion.media.Clip.play_duration(clip) < 0.21
+        assert blood_motion.media.clip_frame(clip, 0.0) is .Some(2u64)
+        assert blood_motion.media.clip_frame(clip, 0.1) is .Some(4u64)
+        assert blood_motion.media.clip_frame(clip, 0.25) is .None
+        let l = blood_motion.layer.video(clip)
+        l.move_to(80.0, 45.0)
+        let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+        sc.background(blood_motion.color.hex("#000000"))
+        sc.add(l)
+        let fonts = blood_motion.layer.FontBook.new()
+        let early = blood_motion.scene.render_frame(sc, fonts, 1u64)
+        assert px(early, 160u64, 80u64, 45u64).2 > 150u8
+        let late = blood_motion.scene.render_frame(sc, fonts, 10u64)
+        assert px(late, 160u64, 80u64, 45u64).2 < 40u8
+    }
+}

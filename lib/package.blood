@@ -1,6 +1,6 @@
 Package {
     name: "blood_motion"
     version: "0.1.0"
-    deps: [Dep { name: "text.font" }, Dep { name: "svg", source: .Blood }, Dep { name: "audio", source: .Blood }, Dep { name: "audio.sfx", source: .Blood }]
+    deps: [Dep { name: "text.font" }, Dep { name: "svg", source: .Blood }, Dep { name: "audio", source: .Blood }, Dep { name: "audio.sfx", source: .Blood }, Dep { name: "image", source: .Blood }]
     caps: []
 }
