@@ -1,0 +1,46 @@
+namespace effects.uikit.cards_tests
+
+test "plain card layers: background, subtitle, title, body with left padding" {
+    let ls = effects.uikit.cards.card(effects.uikit.cards.CardOpts { title: "Connections", subtitle: "OVERVIEW", body: "All your apps in one place.", w: 360.0, h: 220.0 })
+    assert ls.len() == 4u64
+    assert ls[0u64].fx.len() == 1u64
+    assert ls[1u64].x == -180.0 + 28.0
+    assert ls[2u64].y > ls[1u64].y
+    assert ls[3u64].y > ls[2u64].y
+}
+
+test "glass, gradient-border and tilted variants" {
+    let g = effects.uikit.cards.glass_card(effects.uikit.cards.CardOpts { title: "Glass" })
+    assert g.len() == 3u64
+    let gb = effects.uikit.cards.gradient_border_card(effects.uikit.cards.CardOpts { title: "Border", w: 320.0, h: 200.0 })
+    assert gb.len() == 3u64
+    assert gb[0u64].fill is .Gradient { .. }
+    let tc = effects.uikit.cards.tilted_card(effects.uikit.cards.TiltOpts {})
+    assert tc.len() == 1u64
+    assert tc[0u64].rotate == -7.0
+    assert tc[0u64].kind is .Group { .. }
+}
+
+test "pricing card handles highlight variant and feature list" {
+    let p = effects.uikit.cards.pricing_card(effects.uikit.cards.PricingOpts { features: ["One", "Two"] })
+    assert p.len() >= 9u64
+    let hl = effects.uikit.cards.pricing_card(effects.uikit.cards.PricingOpts { highlight: true })
+    assert hl.len() >= 10u64
+    assert hl[0u64].fill is .Gradient { .. }
+}
+
+test "metric card draws default sparkline bars and delta pill" {
+    let m = effects.uikit.cards.metric_card(effects.uikit.cards.MetricOpts {})
+    assert m.len() == 12u64
+    let custom = effects.uikit.cards.metric_card(effects.uikit.cards.MetricOpts { bars: [0.2, 0.8], up: false })
+    assert custom.len() == 7u64
+}
+
+test "feature and profile cards lay out their parts" {
+    let f = effects.uikit.cards.feature_card(effects.uikit.cards.FeatureOpts {})
+    assert f.len() >= 5u64
+    let p = effects.uikit.cards.profile_card(effects.uikit.cards.ProfileOpts {})
+    assert p.len() >= 11u64
+    let p1 = effects.uikit.cards.profile_card(effects.uikit.cards.ProfileOpts { stats: ["12 Projects"] })
+    assert p1.len() >= 9u64
+}

@@ -1,0 +1,90 @@
+namespace effects.uikit.inputs_tests
+
+test "search bar builds pill, icon, placeholder and send button" {
+    let s = effects.uikit.inputs.search_bar(effects.uikit.inputs.SearchBarOpts {})
+    assert s.len() == 7u64
+    assert s[0u64].fx.len() == 1u64
+    let plain = effects.uikit.inputs.search_bar(effects.uikit.inputs.SearchBarOpts { send: false })
+    assert plain.len() == 4u64
+}
+
+test "command palette highlights the active row and adds hint pills" {
+    let p = effects.uikit.inputs.command_palette(effects.uikit.inputs.CommandPaletteOpts {})
+    assert p.len() == 18u64
+    assert p[0u64].kind is .Rect { .. }
+    let hinted = effects.uikit.inputs.command_palette(effects.uikit.inputs.CommandPaletteOpts { items: ["One", "Two"], hints: ["Enter"], active: 1u64 })
+    assert hinted.len() > 10u64
+}
+
+test "keycap and shortcut hint size keys to labels" {
+    let k = effects.uikit.inputs.keycap(effects.uikit.inputs.KeycapOpts { label: "K" })
+    assert k.len() == 3u64
+    let sk = effects.uikit.inputs.shortcut_hint(effects.uikit.inputs.ShortcutOpts {})
+    assert sk.len() == 7u64
+    let custom = effects.uikit.inputs.shortcut_hint(effects.uikit.inputs.ShortcutOpts { keys: ["Cmd", "Shift", "K"], label: "" })
+    assert custom.len() == 9u64
+}
+
+test "toggle, checkbox and radio reflect their state" {
+    let t = effects.uikit.inputs.toggle(effects.uikit.inputs.ToggleOpts { on: true })
+    assert t.len() == 2u64
+    let t_off = effects.uikit.inputs.toggle(effects.uikit.inputs.ToggleOpts { on: false })
+    assert t_off[1u64].x < 0.0 && t[1u64].x > 0.0
+    let cb = effects.uikit.inputs.checkbox(effects.uikit.inputs.CheckOpts { checked: true, label: "Remember me" })
+    assert cb.len() == 3u64
+    let cb2 = effects.uikit.inputs.checkbox(effects.uikit.inputs.CheckOpts { checked: false })
+    assert cb2.len() == 1u64
+    let r = effects.uikit.inputs.radio(effects.uikit.inputs.RadioOpts { selected: true, label: "Weekly" })
+    assert r.len() == 3u64
+    let r2 = effects.uikit.inputs.radio(effects.uikit.inputs.RadioOpts { selected: false })
+    assert r2.len() == 1u64
+}
+
+test "slider places knob and bubble at the value fraction" {
+    let s = effects.uikit.inputs.slider(effects.uikit.inputs.SliderOpts { value: 0.5 })
+    assert s.len() == 7u64
+    assert s[2u64].x == 0.0
+    let low = effects.uikit.inputs.slider(effects.uikit.inputs.SliderOpts { value: 0.1 })
+    assert low[2u64].x < -100.0
+}
+
+test "progress bar trims its fill and animates from zero" {
+    let p = effects.uikit.inputs.progress_bar(effects.uikit.inputs.ProgressOpts { value: 0.7, label: "70%" })
+    assert p.len() == 3u64
+    assert p[1u64].trim_end > 0.69 && p[1u64].trim_end < 0.71
+    let a = effects.uikit.inputs.progress_anim(effects.uikit.inputs.ProgressOpts { value: 0.8 }, 0.2, 0.8)
+    assert a[1u64].from == 0.2
+    let mut_v0: f32 = 1.0
+    let mut_v1: f32 = 0.0
+    for an in a[1u64].anims.view_of() {
+        if an.prop is .TrimEnd { mut_v0 = an.track.sample(0.0); mut_v1 = an.track.sample(0.8) }
+    }
+    assert mut_v0 < 0.05 && mut_v1 > 0.79
+}
+
+test "stepper marks done, current and upcoming steps" {
+    let s = effects.uikit.inputs.stepper(effects.uikit.inputs.StepperOpts {})
+    assert s.len() == 16u64
+    let two = effects.uikit.inputs.stepper(effects.uikit.inputs.StepperOpts { steps: ["A", "B"], current: 0u64 })
+    assert two.len() == 8u64
+}
+
+test "tabs draw an indicator under the active slot" {
+    let t = effects.uikit.inputs.tabs(effects.uikit.inputs.TabsOpts {})
+    assert t.len() == 5u64
+    let t2 = effects.uikit.inputs.tabs(effects.uikit.inputs.TabsOpts { labels: ["A", "B"], active: 1u64 })
+    assert t[1u64].x < 0.0 && t2[1u64].x > 0.0
+}
+
+test "list rows, schedule slots and calendar grid have expected structure" {
+    let lr = effects.uikit.inputs.list_rows(effects.uikit.inputs.ListRowsOpts {})
+    assert lr.len() == 16u64
+    let lrh = effects.uikit.inputs.list_rows(effects.uikit.inputs.ListRowsOpts { headers: ["Session", "Guests"], titles: ["A"] })
+    assert lrh.len() == 6u64
+    let ss = effects.uikit.inputs.schedule_slots(effects.uikit.inputs.ScheduleSlotsOpts {})
+    assert ss.len() == 12u64
+    let cal = effects.uikit.inputs.calendar_grid(effects.uikit.inputs.CalendarOpts {})
+    assert cal.len() == 43u64
+    let cal2 = effects.uikit.inputs.calendar_grid(effects.uikit.inputs.CalendarOpts { days: 30u64, selected: 1u64, start_offset: 0u64 })
+    assert cal2.len() == 42u64
+}

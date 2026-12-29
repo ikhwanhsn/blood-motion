@@ -1,0 +1,32 @@
+namespace effects.uikit.buttons_tests
+
+test "pill button returns background and centred label with optional icons" {
+    let p = effects.uikit.buttons.pill_button(effects.uikit.buttons.PillOpts { label: "Continue" })
+    assert p.len() == 2u64
+    assert p[0u64].kind is .Rect { .. }
+    assert p[1u64].x == 0.0
+    let with_icon = effects.uikit.buttons.pill_button(effects.uikit.buttons.PillOpts { label: "Next", icon_right: "arrow-right", shadow: false })
+    assert with_icon.len() >= 4u64
+    assert with_icon[1u64].x < -5.0
+}
+
+test "cta button builds a gradient pill with a white arrow disc" {
+    let c = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts { label: "Try it" })
+    assert c.len() >= 5u64
+    assert c[0u64].fill is .Gradient { .. }
+    assert c[2u64].kind is .Circle { .. }
+    assert c[2u64].x > 30.0
+    let plain = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts { arrow: false })
+    assert plain.len() == 2u64
+}
+
+test "icon button and segmented control size their active pill from labels" {
+    let ib = effects.uikit.buttons.icon_button(effects.uikit.buttons.IconButtonOpts { icon: "search", size: 48.0 })
+    assert ib.len() >= 2u64
+    let sg = effects.uikit.buttons.segmented_control(effects.uikit.buttons.SegmentedOpts { active: 2u64 })
+    assert sg.len() == 5u64
+    assert sg[1u64].x > 80.0
+    let custom = effects.uikit.buttons.segmented_control(effects.uikit.buttons.SegmentedOpts { labels: ["One", "Two"], active: 1u64, w: 240.0 })
+    assert custom.len() == 4u64
+    assert custom[1u64].x > 50.0
+}

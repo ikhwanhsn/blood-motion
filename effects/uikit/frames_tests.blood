@@ -1,0 +1,26 @@
+namespace effects.uikit.frames_tests
+
+test "browser window builds chrome, address pill and inbox mock content" {
+    let b = effects.uikit.frames.browser_window(effects.uikit.frames.BrowserOpts {})
+    assert b.len() >= 12u64
+    assert b[0u64].fx.len() == 1u64
+    let blank = effects.uikit.frames.browser_window(effects.uikit.frames.BrowserOpts { content: false })
+    assert blank.len() == 7u64
+}
+
+test "phone frame has bezel, screen, island, home bar and content rows" {
+    let p = effects.uikit.frames.phone_frame(effects.uikit.frames.PhoneOpts {})
+    assert p.len() >= 20u64
+    assert p[0u64].kind is .Rect { .. }
+    let bare = effects.uikit.frames.phone_frame(effects.uikit.frames.PhoneOpts { content: false })
+    assert bare.len() == 4u64
+}
+
+test "laptop frame adds base and notch and video player draws progress knob" {
+    let l = effects.uikit.frames.laptop_frame(effects.uikit.frames.LaptopOpts {})
+    assert l.len() == 7u64
+    let v = effects.uikit.frames.video_player(effects.uikit.frames.VideoOpts { progress: 0.5 })
+    assert v.len() >= 10u64
+    let zero = effects.uikit.frames.video_player(effects.uikit.frames.VideoOpts { progress: 0.0 })
+    assert zero.len() == v.len() - 1u64
+}

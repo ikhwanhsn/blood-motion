@@ -1,0 +1,180 @@
+/// Shared design tokens and small layer helpers for the UI kit: the reference's
+/// light-lavender/white palette, accent colours, soft shadows, gradients and the
+/// text/shape builders every component assembles from.
+namespace effects.uikit.theme
+
+pub const BG_TOP: blood_motion.color.Rgba = blood_motion.color.hex("#edecf3")
+pub const BG_BOTTOM: blood_motion.color.Rgba = blood_motion.color.hex("#d8ddef")
+pub const SURFACE: blood_motion.color.Rgba = blood_motion.color.hex("#ffffff")
+pub const SURFACE_SOFT: blood_motion.color.Rgba = blood_motion.color.hex("#f4f5fb")
+pub const LAVENDER: blood_motion.color.Rgba = blood_motion.color.hex("#eef0ff")
+pub const SELECTED: blood_motion.color.Rgba = blood_motion.color.hex("#d6ddf1")
+pub const SELECT_BLUE: blood_motion.color.Rgba = blood_motion.color.hex("#d0e0fc")
+pub const INK: blood_motion.color.Rgba = blood_motion.color.hex("#15162b")
+pub const INK_SOFT: blood_motion.color.Rgba = blood_motion.color.hex("#3c3f57")
+pub const MUTED: blood_motion.color.Rgba = blood_motion.color.hex("#7c8098")
+pub const LINE: blood_motion.color.Rgba = blood_motion.color.hex("#e4e7f3")
+pub const ACCENT: blood_motion.color.Rgba = blood_motion.color.hex("#2f6bfa")
+pub const ACCENT_DEEP: blood_motion.color.Rgba = blood_motion.color.hex("#4f46e5")
+pub const VIOLET: blood_motion.color.Rgba = blood_motion.color.hex("#8b5cf6")
+pub const PINK: blood_motion.color.Rgba = blood_motion.color.hex("#ec4899")
+pub const MINT: blood_motion.color.Rgba = blood_motion.color.hex("#2dd4bf")
+pub const GREEN: blood_motion.color.Rgba = blood_motion.color.hex("#22c55e")
+pub const AMBER: blood_motion.color.Rgba = blood_motion.color.hex("#f59e0b")
+pub const ROSE: blood_motion.color.Rgba = blood_motion.color.hex("#f43f5e")
+pub const DARK: blood_motion.color.Rgba = blood_motion.color.hex("#111118")
+pub const DARK_SOFT: blood_motion.color.Rgba = blood_motion.color.hex("#1c1d2e")
+
+/// A two-stop linear gradient paint at `angle` degrees.
+pub fn grad(from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, angle: f32) -> blood_motion.color.Paint {
+    blood_motion.color.Paint.Gradient(blood_motion.color.linear(from, to).angle(angle))
+}
+
+/// A paint from three stops.
+pub fn grad3(a: blood_motion.color.Rgba, b: blood_motion.color.Rgba, c: blood_motion.color.Rgba, angle: f32) -> blood_motion.color.Paint {
+    let g = blood_motion.color.linear(a, c).angle(angle)
+    blood_motion.color.Paint.Gradient(blood_motion.color.Linear.stops_of(g, [blood_motion.color.stop(0.0, a), blood_motion.color.stop(0.5, b), blood_motion.color.stop(1.0, c)]))
+}
+
+/// Centred text layer.
+pub fn txt(content: str, px: f32, font: str, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.fill(color)
+    l
+}
+
+/// Left-aligned text block whose top-left corner sits at the layer position.
+pub fn txt_left(content: str, px: f32, font: str, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.align("left")
+    l.anchor(.TopLeft)
+    l.fill(color)
+    l
+}
+
+/// Right-aligned text block whose top-left corner sits at the layer position.
+pub fn txt_right(content: str, px: f32, font: str, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.align("right")
+    l.anchor(.TopLeft)
+    l.fill(color)
+    l
+}
+
+/// Filled rounded rectangle centred on the origin.
+pub fn rrect(w: f32, h: f32, rx: f32, fill: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.round_rect(w, h, rx)
+    l.fill(fill)
+    l
+}
+
+/// Soft ambient shadow used under cards and pills.
+pub fn shadow_soft() -> blood_motion.layer.Fx { blood_motion.layer.shadow(0.0, 10.0, 24.0, 0.14) }
+
+/// Deeper, larger card shadow.
+pub fn shadow_card() -> blood_motion.layer.Fx { blood_motion.layer.shadow(0.0, 18.0, 38.0, 0.16) }
+
+/// Tight shadow for keycaps and small controls.
+pub fn shadow_tight() -> blood_motion.layer.Fx { blood_motion.layer.shadow(0.0, 4.0, 10.0, 0.16) }
+
+/// Wrap layers in a group positioned at `(x, y)`.
+pub fn group_at(layers: Vec<blood_motion.layer.Layer>, x: f32, y: f32) -> blood_motion.layer.Layer {
+    let g = blood_motion.layer.group(layers)
+    g.move_to(x, y)
+    g
+}
+
+/// Wrap layers in a group scaled by `s` (around the origin) and positioned at `(x, y)`.
+pub fn group_scaled(layers: Vec<blood_motion.layer.Layer>, s: f32, x: f32, y: f32) -> blood_motion.layer.Layer {
+    let g = blood_motion.layer.group(layers)
+    g.scale_to(s)
+    g.move_to(x, y)
+    g
+}
+
+/// Wrap layers in a single group scaled by `s` (for placing scaled components in layouts).
+pub fn scaled_box(layers: Vec<blood_motion.layer.Layer>, s: f32) -> Vec<blood_motion.layer.Layer> {
+    let g = blood_motion.layer.group(layers)
+    g.scale_to(s)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    out.push(g)
+    out
+}
+
+/// Shift every layer in a component by `(dx, dy)`.
+pub fn place(layers: Vec<blood_motion.layer.Layer>, dx: f32, dy: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(layers.len())
+    for l in layers.view_of() {
+        let c = l.clone()
+        c.move_to(c.x + dx, c.y + dy)
+        out.push(c)
+    }
+    out
+}
+
+/// Concatenate two layer lists (no flattening, clones preserved).
+pub fn merge(a: Vec<blood_motion.layer.Layer>, b: Vec<blood_motion.layer.Layer>) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(a.len() + b.len())
+    for l in a.view_of() { out.push(l.clone()) }
+    for l in b.view_of() { out.push(l.clone()) }
+    out
+}
+
+/// Estimate the rendered width of a single line of text without a font file.
+pub fn text_w(content: str, px: f32) -> f32 {
+    content.len().to_f32() * px * 0.56
+}
+
+/// Split `content` on newlines and return the longest line's length in characters.
+pub fn longest_line_len(content: str) -> u64 {
+    let best: u64 = 0u64
+    let cur: u64 = 0u64
+    for i in 0..content.len() {
+        if content.byte(i) == 10u8 {
+            if cur > best { best = cur }
+            cur = 0u64
+        } else {
+            cur += 1u64
+        }
+    }
+    if cur > best { best = cur }
+    best
+}
+
+/// Number of lines in `content` (at least 1).
+pub fn line_count(content: str) -> u64 {
+    let n: u64 = 1u64
+    for i in 0..content.len() {
+        if content.byte(i) == 10u8 { n += 1u64 }
+    }
+    n
+}
+
+/// The reference's lavender field: gradient wash plus a faint dot-matrix overlay.
+pub fn backdrop(w: f32, h: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let bg = blood_motion.layer.rect(w, h)
+    bg.move_to(w * 0.5, h * 0.5)
+    bg.fill_paint(grad(BG_TOP, BG_BOTTOM, 120.0))
+    out.push(bg)
+    let dots: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(1024)
+    let step: f32 = 44.0
+    let cols = (w / step).to_u64()
+    let rows = (h / step).to_u64()
+    for ry in 0..rows {
+        for cx in 0..cols {
+            let ix = cx.to_f32() * step + 22.0
+            let iy = ry.to_f32() * step + 22.0
+            let jx = (cx * 7u64 + ry * 13u64) % 5u64
+            let jy = (cx * 5u64 + ry * 11u64) % 5u64
+            if jx != 0u64 && jy != 0u64 {
+                let d = blood_motion.layer.circle(1.7)
+                d.move_to(ix, iy)
+                d.fill(INK.with_alpha(0.07))
+                dots.push(d)
+            }
+        }
+    }
+    if dots.len() > 0u64 { out.push(blood_motion.layer.group(dots)) }
+    out
+}

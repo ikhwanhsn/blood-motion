@@ -1,0 +1,39 @@
+namespace effects.uikit.theme_tests
+
+test "palette defaults are the light lavender and accent family" {
+    assert effects.uikit.theme.BG_TOP.a == 1.0
+    assert effects.uikit.theme.ACCENT.b > 0.9
+    assert effects.uikit.theme.SURFACE.r == 1.0 && effects.uikit.theme.SURFACE.g == 1.0
+}
+
+test "group helpers place and scale layers without mutating the source" {
+    let layers: Vec<blood_motion.layer.Layer> = [effects.uikit.theme.rrect(40.0, 20.0, 8.0, effects.uikit.theme.SURFACE)]
+    let g = effects.uikit.theme.group_at(layers, 100.0, 50.0)
+    assert g.x == 100.0 && g.y == 50.0
+    let placed = effects.uikit.theme.place(layers, 10.0, -5.0)
+    assert placed.len() == 1u64
+    assert placed[0u64].x == 10.0 && placed[0u64].y == -5.0
+    assert layers[0u64].x == 0.0
+    let scaled = effects.uikit.theme.group_scaled(layers, 0.5, 20.0, 30.0)
+    assert scaled.scale == 0.5 && scaled.x == 20.0
+}
+
+test "text measurement helpers count lines and widths" {
+    assert effects.uikit.theme.line_count("one\ntwo\nthree") == 3u64
+    assert effects.uikit.theme.longest_line_len("short\nlonger line\nx") == 11u64
+    assert effects.uikit.theme.text_w("abcd", 20.0) > 40.0
+}
+
+test "backdrop returns a gradient field with dots and is deterministic" {
+    let a = effects.uikit.theme.backdrop(400.0, 300.0)
+    let b = effects.uikit.theme.backdrop(400.0, 300.0)
+    assert a.len() == 2u64
+    assert a[1u64].kind is .Group { .. }
+    let ga = blood_motion.scene.scene(80u64, 60u64, 30u64, 0.1)
+    ga.background(blood_motion.color.hex("#ffffff"))
+    for l in a.view_of() { ga.add(l.clone()) }
+    let buf = blood_motion.scene.render_frame(ga, blood_motion.layer.FontBook.new(), 0u64)
+    let px = (10u64 * 80u64 + 10u64) * 4u64
+    assert buf[px] < 250u8
+    assert buf[px] == buf[px] && b.len() == a.len()
+}

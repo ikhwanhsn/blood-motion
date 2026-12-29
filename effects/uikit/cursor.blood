@@ -1,0 +1,189 @@
+/// Cursor and text-editing primitives from the reference: pointer arrows in four styles,
+/// round dot cursor, click ripple (static + animated), blinking text caret, blue selection
+/// box with resize handles and a leader line.
+namespace effects.uikit.cursor
+
+pub struct CursorOpts {
+    pub style: str = "os"
+    pub size: f32 = 44.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub outline: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub outline_width: f32 = 2.5
+    pub shadow: bool = true
+}
+
+fn arrow_path(k: f32) -> str {
+    "M ${-8.0 * k} ${-11.0 * k} L ${-8.0 * k} ${9.0 * k} L ${-3.0 * k} ${4.5 * k} L ${0.5 * k} ${12.5 * k} L ${3.5 * k} ${11.0 * k} L ${0.0 * k} ${3.0 * k} L ${6.5 * k} ${3.0 * k} Z"
+}
+
+/// A pointer arrow. Styles: `os` (ink fill, white outline, shadow), `solid` (fill colour,
+/// no outline), `outline` (white fill, ink outline), `glove` (white glove-like pointer with a
+/// bold ink outline and soft shadow).
+pub fn cursor_arrow(o: CursorOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let l = blood_motion.layer.path(arrow_path(o.size / 24.0))
+    if o.style == "os" {
+        l.fill(o.fill)
+        l.stroke(o.outline, o.outline_width)
+        if o.shadow { l.add_fx(blood_motion.layer.shadow(0.0, 6.0, 10.0, 0.25)) }
+    } else if o.style == "solid" {
+        l.fill(o.fill)
+        if o.shadow { l.add_fx(blood_motion.layer.shadow(0.0, 6.0, 12.0, 0.22)) }
+    } else if o.style == "outline" {
+        l.fill(blood_motion.color.WHITE)
+        l.stroke(o.fill, o.outline_width)
+        if o.shadow { l.add_fx(blood_motion.layer.shadow(0.0, 5.0, 10.0, 0.16)) }
+    } else if o.style == "glove" {
+        l.fill(blood_motion.color.WHITE)
+        l.stroke(effects.uikit.theme.INK, o.outline_width + 0.5)
+        if o.shadow { l.add_fx(blood_motion.layer.shadow(0.0, 8.0, 14.0, 0.22)) }
+    } else {
+        l.fill(o.fill)
+        l.stroke(o.outline, o.outline_width)
+    }
+    out.push(l)
+    out
+}
+
+pub struct DotCursorOpts {
+    pub size: f32 = 26.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub ring: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub ring_width: f32 = 4.0
+    pub shadow: bool = true
+}
+
+/// A round soft-halo cursor dot (live-collaboration cursor).
+pub fn cursor_dot(o: DotCursorOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    let c = blood_motion.layer.circle(o.size * 0.5)
+    c.fill(o.fill)
+    c.stroke(o.ring, o.ring_width)
+    if o.shadow { c.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(c)
+    out
+}
+
+pub struct RippleOpts {
+    pub radius: f32 = 38.0
+    pub color: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub width: f32 = 3.0
+}
+
+/// A click ripple ring centred on the origin.
+pub fn click_ripple(o: RippleOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    let ring = blood_motion.layer.circle(o.radius)
+    ring.stroke(o.color, o.width)
+    out.push(ring)
+    out
+}
+
+/// A click ripple that expands from 30% to 150% of its radius while fading out.
+pub fn click_ripple_anim(o: RippleOpts, delay: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let ring = blood_motion.layer.circle(o.radius)
+    ring.stroke(o.color, o.width)
+    ring.start_at(delay)
+    ring.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, 0.3, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(dur, 1.5),
+    ]))
+    ring.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.9),
+        blood_motion.track.ke(dur * 0.75, 0.35, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(dur, 0.0),
+    ]))
+    out.push(ring)
+    let dot = blood_motion.layer.circle(o.radius * 0.18)
+    dot.fill(o.color.with_alpha(0.85))
+    dot.start_at(delay)
+    dot.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(dur * 0.6, 0.0),
+    ]))
+    out.push(dot)
+    out
+}
+
+pub struct CaretOpts {
+    pub height: f32 = 44.0
+    pub width: f32 = 3.5
+    pub color: blood_motion.color.Rgba = effects.uikit.theme.INK
+}
+
+/// A vertical text caret bar centred on the origin.
+pub fn text_caret(o: CaretOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    out.push(effects.uikit.theme.rrect(o.width, o.height, o.width * 0.5, o.color))
+    out
+}
+
+/// A caret that blinks on a `period` cycle after `delay`.
+pub fn caret_anim(o: CaretOpts, delay: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let bar = effects.uikit.theme.rrect(o.width, o.height, o.width * 0.5, o.color)
+    bar.start_at(delay)
+    bar.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(period * 0.5, 1.0),
+        blood_motion.track.k(period * 0.52, 0.0),
+        blood_motion.track.k(period * 0.9, 0.0),
+        blood_motion.track.k(period, 1.0),
+    ]))
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    out.push(bar)
+    out
+}
+
+pub struct SelectionOpts {
+    pub w: f32 = 260.0
+    pub h: f32 = 120.0
+    pub radius: f32 = 14.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SELECT_BLUE
+    pub stroke: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub stroke_w: f32 = 2.0
+    pub handles: bool = true
+    pub handle_size: f32 = 10.0
+    pub leader: bool = false
+    pub leader_len: f32 = 70.0
+}
+
+/// The light-blue selection box with 8 white resize handles. With `leader: true` it also
+/// draws the right-extending leader line and round drag handle from the reference.
+pub fn selection_ring(o: SelectionOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    let box = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    box.fill(o.fill.with_alpha(0.92))
+    box.stroke(o.stroke, o.stroke_w)
+    box.add_fx(effects.uikit.theme.shadow_soft())
+    out.push(box)
+    if o.handles {
+        let hw = o.w * 0.5
+        let hh = o.h * 0.5
+        let hs = o.handle_size
+        let positions: Vec<(f32, f32)> = [
+            (-hw, -hh), (0.0, -hh), (hw, -hh),
+            (-hw, 0.0), (hw, 0.0),
+            (-hw, hh), (0.0, hh), (hw, hh),
+        ]
+        for p in positions.view_of() {
+            let h = blood_motion.layer.round_rect(hs, hs, 2.5)
+            h.move_to(p.0, p.1)
+            h.fill(blood_motion.color.WHITE)
+            h.stroke(o.stroke, 1.5)
+            out.push(h)
+        }
+    }
+    if o.leader {
+        let line = blood_motion.layer.line(o.leader_len, 0.0)
+        line.move_to(o.w * 0.5, 0.0)
+        line.stroke(effects.uikit.theme.INK, 2.0)
+        out.push(line)
+        let dot = blood_motion.layer.circle(7.0)
+        dot.move_to(o.w * 0.5 + o.leader_len, 0.0)
+        dot.fill(blood_motion.color.WHITE)
+        dot.stroke(effects.uikit.theme.INK, 2.0)
+        out.push(dot)
+    }
+    out
+}

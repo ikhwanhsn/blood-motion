@@ -1,0 +1,150 @@
+/// Button family: pill button, gradient CTA with arrow, icon button and segmented control.
+namespace effects.uikit.buttons
+
+pub struct PillOpts {
+    pub label: str = "Get started"
+    pub w: f32 = 220.0
+    pub h: f32 = 56.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub font: str = "bold"
+    pub px: f32 = 20.0
+    pub shadow: bool = true
+    pub border: bool = false
+    pub icon_right: str = ""
+    pub icon_left: str = ""
+}
+
+/// A rounded pill button with centred label and optional leading / trailing icon.
+pub fn pill_button(o: PillOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    if o.fill.a >= 0.999 {
+        bg.fill(o.fill)
+    } else {
+        bg.fill(o.fill)
+        bg.stroke(effects.uikit.theme.LINE, 1.5)
+    }
+    if o.border { bg.stroke(effects.uikit.theme.LINE, 1.5) }
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(bg)
+    let shift: f32 = if o.icon_right.len() > 0u64 { -12.0 } else if o.icon_left.len() > 0u64 { 12.0 } else { 0.0 }
+    let label = effects.uikit.theme.txt(o.label, o.px, o.font, o.fg)
+    label.move_to(shift, 0.0)
+    out.push(label)
+    if o.icon_left.len() > 0u64 {
+        let ic = effects.uikit.icons.icon(o.icon_left, o.h * 0.42, o.fg, 0.0)
+        let placed = effects.uikit.theme.place(ic, -o.w * 0.5 + o.h * 0.52, 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+    }
+    if o.icon_right.len() > 0u64 {
+        let ic = effects.uikit.icons.icon(o.icon_right, o.h * 0.42, o.fg, 0.0)
+        let placed = effects.uikit.theme.place(ic, o.w * 0.5 - o.h * 0.52, 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+    }
+    out
+}
+
+pub struct CtaOpts {
+    pub label: str = "Start free trial"
+    pub w: f32 = 260.0
+    pub h: f32 = 62.0
+    pub from: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub to: blood_motion.color.Rgba = effects.uikit.theme.VIOLET
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub font: str = "bold"
+    pub px: f32 = 21.0
+    pub arrow: bool = true
+    pub shadow: bool = true
+}
+
+/// The primary conversion button: accent→violet gradient pill, bold label and a white
+/// circle with an arrow on the right.
+pub fn cta_button(o: CtaOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    bg.fill_paint(effects.uikit.theme.grad(o.from, o.to, 0.0))
+    if o.shadow { bg.add_fx(blood_motion.layer.shadow(0.0, 12.0, 26.0, 0.32)) }
+    out.push(bg)
+    if o.arrow {
+        let label = effects.uikit.theme.txt(o.label, o.px, o.font, o.fg)
+        label.move_to(-o.h * 0.22, 0.0)
+        out.push(label)
+        let cr = o.h * 0.32
+        let circle = blood_motion.layer.circle(cr)
+        circle.move_to(o.w * 0.5 - o.h * 0.5, 0.0)
+        circle.fill(o.fg.with_alpha(0.95))
+        out.push(circle)
+        let ic = effects.uikit.icons.icon("arrow-right", cr * 1.3, o.from, 0.0)
+        let placed = effects.uikit.theme.place(ic, o.w * 0.5 - o.h * 0.5, 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+    } else {
+        out.push(effects.uikit.theme.txt(o.label, o.px, o.font, o.fg))
+    }
+    out
+}
+
+pub struct IconButtonOpts {
+    pub icon: str = "plus"
+    pub size: f32 = 52.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub round: bool = false
+    pub border: bool = true
+    pub shadow: bool = true
+}
+
+/// A square (rounded-square) or circular icon button with a glyph in the centre.
+pub fn icon_button(o: IconButtonOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let r: f32 = if o.round { o.size * 0.5 } else { o.size * 0.32 }
+    let bg = blood_motion.layer.round_rect(o.size, o.size, r)
+    bg.fill(o.fill)
+    if o.border { bg.stroke(effects.uikit.theme.LINE, 1.5) }
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(bg)
+    let ic = effects.uikit.icons.icon(o.icon, o.size * 0.46, o.fg, 0.0)
+    for l in ic.view_of() { out.push(l.clone()) }
+    out
+}
+
+pub struct SegmentedOpts {
+    pub labels: Vec<str> = []
+    pub active: u64 = 0u64
+    pub w: f32 = 360.0
+    pub h: f32 = 48.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE_SOFT
+    pub active_fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub active_fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.MUTED
+    pub font: str = "bold"
+    pub px: f32 = 16.0
+}
+
+/// A segmented control: soft track with a raised white pill on the active segment.
+pub fn segmented_control(o: SegmentedOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let labels: Vec<str> = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let d: Vec<str> = ["Day", "Week", "Month"]
+        d
+    }
+    let n = labels.len()
+    let track = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    track.fill(o.fill)
+    out.push(track)
+    let seg_w = (o.w - 8.0) / n.to_f32()
+    let mut_active = if o.active < n { o.active } else { 0u64 }
+    let pill = blood_motion.layer.round_rect(seg_w, o.h - 8.0, (o.h - 8.0) * 0.5)
+    pill.move_to(-o.w * 0.5 + 4.0 + seg_w * (mut_active.to_f32() + 0.5), 0.0)
+    pill.fill(o.active_fill)
+    pill.add_fx(effects.uikit.theme.shadow_tight())
+    out.push(pill)
+    let i: u64 = 0u64
+    for label in labels.view_of() {
+        let t = effects.uikit.theme.txt(label, o.px, o.font, if i == mut_active { o.active_fg } else { o.fg })
+        t.move_to(-o.w * 0.5 + 4.0 + seg_w * (i.to_f32() + 0.5), 0.0)
+        out.push(t)
+        i += 1u64
+    }
+    out
+}

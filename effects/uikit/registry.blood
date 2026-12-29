@@ -1,0 +1,42 @@
+/// The UI-kit catalog: every component name the kit exports, so scenes and tooling can
+/// list and look up what is available.
+namespace effects.uikit.registry
+
+/// All exported component / animation names in the kit.
+pub fn names() -> Vec<str> {
+    let d: Vec<str> = [
+        "cursor_arrow", "cursor_dot", "click_ripple", "click_ripple_anim", "text_caret", "caret_anim", "selection_ring",
+        "pill_button", "cta_button", "icon_button", "segmented_control",
+        "card", "glass_card", "gradient_border_card", "tilted_card", "pricing_card", "metric_card", "feature_card", "profile_card",
+        "toast", "banner", "tooltip", "badge", "chip", "chip_row",
+        "avatar", "avatar_stack", "app_icon", "app_icon_row", "connections_card",
+        "browser_window", "phone_frame", "laptop_frame", "video_player",
+        "chat_bubble", "typing_indicator", "typing_anim", "comment_card", "quote_card",
+        "search_bar", "command_palette", "keycap", "shortcut_hint", "toggle", "checkbox", "radio", "slider",
+        "progress_bar", "progress_anim", "stepper", "tabs", "list_rows", "schedule_slots", "calendar_grid",
+        "search_result", "map_pin", "rating_stars", "notification_bell", "bell_anim", "sidebar_shell",
+        "chart_panel", "chart_anim", "orbit_ring", "orbit_spin",
+        "icon", "icon_group",
+        "pop_layer", "slide_layer", "fade_layer", "pulse_layer", "float_layer", "blink_layer", "spin_layer",
+        "pop_box", "slide_box", "pulse_box", "cascade_fade", "cascade_pop", "cascade_slide", "wave_opacity",
+    ]
+    d
+}
+
+/// Number of names in the catalog.
+pub fn count() -> u64 { names().len() }
+
+/// Case/separator-insensitive lookup for a component name.
+pub fn has(name: str) -> bool {
+    let key = blood_motion.textutil.normalize(name)
+    for n in names().view_of() {
+        if blood_motion.textutil.normalize(n) == key { return true }
+    }
+    false
+}
+
+/// The component families, in the order they appear in the README.
+pub fn families() -> Vec<str> {
+    let d: Vec<str> = ["cursor", "buttons", "cards", "feedback", "avatars", "frames", "chat", "inputs", "dashboard", "icons", "motion"]
+    d
+}

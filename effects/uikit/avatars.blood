@@ -1,0 +1,209 @@
+/// Identity pieces: avatar, overlapping avatar stack, rounded-square app icons, app-icon row
+/// and the reference "Connections" card (tray of app icons + gradient footer band).
+namespace effects.uikit.avatars
+
+fn palette(i: u64) -> blood_motion.color.Rgba {
+    let idx = i % 5u64
+    if idx == 0u64 { effects.uikit.theme.ACCENT } else if idx == 1u64 { effects.uikit.theme.PINK } else if idx == 2u64 { effects.uikit.theme.MINT } else if idx == 3u64 { effects.uikit.theme.AMBER } else { effects.uikit.theme.VIOLET }
+}
+
+pub struct AvatarOpts {
+    pub size: f32 = 56.0
+    pub label: str = "MC"
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub fill2: blood_motion.color.Rgba = effects.uikit.theme.VIOLET
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub gradient: bool = true
+    pub ring: bool = false
+    pub ring_color: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub ring_width: f32 = 3.0
+    pub font: str = "bold"
+    pub shadow: bool = false
+}
+
+/// Circular avatar with initials and an optional gradient fill, ring and shadow.
+pub fn avatar(o: AvatarOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let r = o.size * 0.5
+    let rr = if o.ring { r - o.ring_width * 0.5 } else { r }
+    let c = blood_motion.layer.circle(rr)
+    if o.gradient {
+        c.fill_paint(effects.uikit.theme.grad(o.fill, o.fill2, 135.0))
+    } else {
+        c.fill(o.fill)
+    }
+    if o.ring { c.stroke(o.ring_color, o.ring_width) }
+    if o.shadow { c.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(c)
+    if o.label.len() > 0u64 {
+        out.push(effects.uikit.theme.txt(o.label, o.size * 0.34, o.font, o.fg))
+    }
+    out
+}
+
+pub struct AvatarStackOpts {
+    pub size: f32 = 48.0
+    pub labels: Vec<str> = []
+    pub extra: str = "+3"
+    pub overlap: f32 = 0.34
+    pub ring_color: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub ring_width: f32 = 3.0
+}
+
+/// Overlapping avatar row with white rings and a trailing "+N" chip.
+pub fn avatar_stack(o: AvatarStackOpts) -> Vec<blood_motion.layer.Layer> {
+    let labels: Vec<str> = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let d: Vec<str> = ["AK", "MJ", "SL", "TW"]
+        d
+    }
+    let n = labels.len()
+    let has_extra = o.extra.len() > 0u64
+    let step = o.size * (1.0 - o.overlap)
+    let slots = if has_extra { n + 1u64 } else { n }
+    let total = o.size + (slots.to_f32() - 1.0) * step
+    let start = -total * 0.5 + o.size * 0.5
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(slots * 3u64)
+    let i: u64 = 0u64
+    for label in labels.view_of() {
+        let av = avatar(AvatarOpts { size: o.size, label: label.clone(), fill: palette(i), fill2: palette(i + 2u64), ring: true, ring_color: o.ring_color, ring_width: o.ring_width })
+        let placed = effects.uikit.theme.place(av, start + i.to_f32() * step, 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+        i += 1u64
+    }
+    if has_extra {
+        let cx = start + n.to_f32() * step
+        let chip = blood_motion.layer.circle(o.size * 0.5)
+        chip.move_to(cx, 0.0)
+        chip.fill(effects.uikit.theme.SURFACE_SOFT)
+        chip.stroke(o.ring_color, o.ring_width)
+        out.push(chip)
+        let t = effects.uikit.theme.txt(o.extra, o.size * 0.3, "bold", effects.uikit.theme.INK_SOFT)
+        t.move_to(cx, 0.0)
+        out.push(t)
+    }
+    out
+}
+
+pub struct AppIconOpts {
+    pub size: f32 = 52.0
+    pub label: str = "M"
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub fill2: blood_motion.color.Rgba = effects.uikit.theme.VIOLET
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub glyph: str = ""
+    pub gradient: bool = true
+    pub shadow: bool = true
+    pub radius: f32 = -1.0
+}
+
+/// Rounded-square app icon with a gradient fill and a letter or glyph in the centre.
+pub fn app_icon(o: AppIconOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let r: f32 = if o.radius >= 0.0 { o.radius } else { o.size * 0.28 }
+    let bg = blood_motion.layer.round_rect(o.size, o.size, r)
+    if o.gradient {
+        bg.fill_paint(effects.uikit.theme.grad(o.fill, o.fill2, 135.0))
+    } else {
+        bg.fill(o.fill)
+    }
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(bg)
+    let gloss = blood_motion.layer.round_rect(o.size * 0.78, o.size * 0.3, o.size * 0.14)
+    gloss.move_to(0.0, -o.size * 0.24)
+    gloss.fill(blood_motion.color.WHITE.with_alpha(0.14))
+    out.push(gloss)
+    if o.glyph.len() > 0u64 {
+        let ic = effects.uikit.icons.icon(o.glyph, o.size * 0.48, o.fg, 0.0)
+        for l in ic.view_of() { out.push(l.clone()) }
+    } else if o.label.len() > 0u64 {
+        out.push(effects.uikit.theme.txt(o.label, o.size * 0.4, "bold", o.fg))
+    }
+    out
+}
+
+pub struct AppIconRowOpts {
+    pub count: u64 = 5u64
+    pub size: f32 = 48.0
+    pub gap: f32 = 10.0
+    pub labels: Vec<str> = []
+    pub shadow: bool = true
+}
+
+/// Horizontal row of rounded-square app icons, centred on the origin.
+pub fn app_icon_row(o: AppIconRowOpts) -> Vec<blood_motion.layer.Layer> {
+    let defaults: Vec<str> = ["M", "C", "S", "N", "D", "P", "W", "L"]
+    let n = if o.labels.len() > 0u64 { o.labels.len() } else { o.count }
+    let total = n.to_f32() * o.size + (n.to_f32() - 1.0) * o.gap
+    let start = -total * 0.5 + o.size * 0.5
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n * 3u64)
+    let i: u64 = 0u64
+    while i < n {
+        let label = if o.labels.len() > 0u64 { o.labels[i].clone() } else { defaults[i % 8u64].clone() }
+        let icon = app_icon(AppIconOpts { size: o.size, label: label, fill: palette(i), fill2: palette(i + 1u64), shadow: o.shadow })
+        let placed = effects.uikit.theme.place(icon, start + i.to_f32() * (o.size + o.gap), 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+        i += 1u64
+    }
+    out
+}
+
+pub struct ConnectionsOpts {
+    pub w: f32 = 420.0
+    pub h: f32 = 392.0
+    pub radius: f32 = 32.0
+    pub title: str = "Connections"
+    pub labels: Vec<str> = []
+    pub footer: str = "Connect all your apps"
+    pub shadow: bool = true
+}
+
+/// The reference "Connections" card: white card, muted title, a tray of overlapping
+/// rounded-square app icons and a blue→violet gradient footer band.
+pub fn connections_card(o: ConnectionsOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(16)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let title_t = effects.uikit.theme.txt_left(o.title, 18.0, "regular", effects.uikit.theme.MUTED)
+    title_t.move_to(-o.w * 0.5 + 28.0, -o.h * 0.5 + 26.0)
+    out.push(title_t)
+    let tray_w = o.w - 56.0
+    let tray_h = 140.0
+    let tray_y = -4.0
+    let tray = blood_motion.layer.round_rect(tray_w, tray_h, 26.0)
+    tray.move_to(0.0, tray_y)
+    tray.fill(effects.uikit.theme.SURFACE_SOFT)
+    tray.stroke(effects.uikit.theme.LINE, 1.5)
+    out.push(tray)
+    let labels: Vec<str> = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let d: Vec<str> = ["M", "C", "S", "N", "D"]
+        d
+    }
+    let size = 56.0
+    let step = size - 6.0
+    let n = labels.len()
+    let total = size + (n.to_f32() - 1.0) * step
+    let start = -total * 0.5 + size * 0.5
+    let i: u64 = 0u64
+    for label in labels.view_of() {
+        let icon = app_icon(AppIconOpts { size: size, label: label.clone(), fill: palette(i), fill2: palette(i + 2u64), shadow: true, radius: 16.0 })
+        let placed = effects.uikit.theme.place(icon, start + i.to_f32() * step, tray_y)
+        for l in placed.view_of() { out.push(l.clone()) }
+        i += 1u64
+    }
+    let more = effects.uikit.theme.txt("+10 more", 14.0, "bold", effects.uikit.theme.INK_SOFT)
+    more.move_to(0.0, tray_y + tray_h * 0.5 - 24.0)
+    out.push(more)
+    let fw = o.w - 56.0
+    let fh = 64.0
+    let fy = o.h * 0.5 - 28.0 - fh * 0.5
+    let band = blood_motion.layer.round_rect(fw, fh, 20.0)
+    band.move_to(0.0, fy)
+    band.fill_paint(effects.uikit.theme.grad(effects.uikit.theme.ACCENT, effects.uikit.theme.VIOLET, 0.0))
+    out.push(band)
+    let ft = effects.uikit.theme.txt(o.footer, 16.0, "bold", blood_motion.color.WHITE)
+    ft.move_to(0.0, fy)
+    out.push(ft)
+    out
+}

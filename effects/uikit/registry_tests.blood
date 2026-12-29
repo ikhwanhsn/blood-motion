@@ -1,0 +1,31 @@
+namespace effects.uikit.registry_tests
+
+test "registry lists every family and resolves names case-insensitively" {
+    let names = effects.uikit.registry.names()
+    assert names.len() == 80u64
+    assert effects.uikit.registry.count() == names.len()
+    assert effects.uikit.registry.has("schedule-slots") || effects.uikit.registry.has("schedule_slots")
+    assert effects.uikit.registry.has("Connections Card")
+    assert !effects.uikit.registry.has("definitely-not-a-component")
+    assert effects.uikit.registry.families().len() == 11u64
+}
+
+test "render check: a bodyless-font scene built from kit shapes paints expected pixels" {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.2)
+    sc.background(blood_motion.color.hex("#dfe3f4"))
+    let layers = effects.uikit.cards.card(effects.uikit.cards.CardOpts { w: 70.0, h: 44.0, radius: 10.0, title: "", body: "", shadow: false })
+    let placed = effects.uikit.theme.place(layers, 80.0, 45.0)
+    for l in placed.view_of() { sc.add(l.clone()) }
+    let cursor = effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "solid", fill: effects.uikit.theme.ACCENT, shadow: false, size: 18.0 })
+    let cplaced = effects.uikit.theme.place(cursor, 130.0, 20.0)
+    for l in cplaced.view_of() { sc.add(l.clone()) }
+    let fb = blood_motion.layer.FontBook.new()
+    let a = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let b = blood_motion.scene.render_frame(sc, fb, 0u64)
+    assert a.len() == 160u64 * 90u64 * 4u64
+    assert a[0u64] == b[0u64] && a[30000u64] == b[30000u64]
+    let center = (45u64 * 160u64 + 80u64) * 4u64
+    assert a[center] > 240u8 && a[center + 1u64] > 240u8 && a[center + 2u64] > 240u8
+    let corner = 0u64
+    assert a[corner] < 235u8
+}

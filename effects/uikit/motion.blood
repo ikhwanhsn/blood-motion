@@ -1,0 +1,137 @@
+/// Animation helpers shared by every UI-kit component: pop-in (spring scale + fade),
+/// slide-in (rise / lateral with fade), pulse, float, blink, cascade and spin. All of them
+/// return new layers (or groups) with tracks in layer-local time, so they stay deterministic.
+namespace effects.uikit.motion
+
+/// Wrap a component's layers into one group (positioned at the origin).
+pub fn box(layers: Vec<blood_motion.layer.Layer>) -> blood_motion.layer.Layer {
+    blood_motion.layer.group(layers)
+}
+
+/// Pop a single layer in after `delay`: spring scale from `from_scale` plus a quick fade.
+pub fn pop_layer(l: blood_motion.layer.Layer, delay: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    out.start_at(delay)
+    out.enter_pop(from_scale, sp)
+    out.enter_fade(0.16)
+    out
+}
+
+/// Slide a single layer in after `delay` from `(dx, dy)` px away, fading in with the slide.
+pub fn slide_layer(l: blood_motion.layer.Layer, delay: f32, dx: f32, dy: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    out.start_at(delay)
+    out.enter_fade(dur * 0.7)
+    if std.f32.abs(dx) > 0.0001 { out.enter_slide_x(dx, dur, e) }
+    if std.f32.abs(dy) > 0.0001 { out.enter_slide_y(dy, dur, e) }
+    out
+}
+
+/// Fade a single layer in over `dur` after `delay`.
+pub fn fade_layer(l: blood_motion.layer.Layer, delay: f32, dur: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    out.start_at(delay)
+    out.enter_fade(dur)
+    out
+}
+
+/// Breathe a single layer's scale forever around its base value.
+pub fn pulse_layer(l: blood_motion.layer.Layer, amount: f32, period: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    out.loop_breathe(amount, period)
+    out
+}
+
+/// Float a single layer vertically forever around its base Y.
+pub fn float_layer(l: blood_motion.layer.Layer, amp: f32, period: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    out.loop_float(amp, period)
+    out
+}
+
+/// Blink a layer's opacity between its base value and `low * base` with a `period` cycle.
+pub fn blink_layer(l: blood_motion.layer.Layer, low: f32, period: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    let hi = out.opacity
+    out.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, hi),
+        blood_motion.track.ke(period * 0.5, hi * low, blood_motion.ease.IN_OUT_SINE),
+        blood_motion.track.ke(period, hi, blood_motion.ease.IN_OUT_SINE),
+    ]))
+    out
+}
+
+/// Spin a layer continuously (`turns` full rotations per `period`).
+pub fn spin_layer(l: blood_motion.layer.Layer, turns: f32, period: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    out.loop_spin(turns, period)
+    out
+}
+
+/// Wrap `layers` in a group at `(x, y)` and pop the whole group in after `delay`.
+pub fn pop_box(layers: Vec<blood_motion.layer.Layer>, x: f32, y: f32, delay: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.Layer {
+    let g = effects.uikit.theme.group_at(layers, x, y)
+    pop_layer(g, delay, from_scale, sp)
+}
+
+/// Wrap `layers` in a group at `(x, y)` and slide the whole group in after `delay`.
+pub fn slide_box(layers: Vec<blood_motion.layer.Layer>, x: f32, y: f32, delay: f32, dx: f32, dy: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.layer.Layer {
+    let g = effects.uikit.theme.group_at(layers, x, y)
+    slide_layer(g, delay, dx, dy, dur, e)
+}
+
+/// Wrap `layers` in a group at `(x, y)` and breathe it forever.
+pub fn pulse_box(layers: Vec<blood_motion.layer.Layer>, x: f32, y: f32, amount: f32, period: f32) -> blood_motion.layer.Layer {
+    let g = effects.uikit.theme.group_at(layers, x, y)
+    pulse_layer(g, amount, period)
+}
+
+/// Fade a list of layers in one after another (`step` seconds apart).
+pub fn cascade_fade(layers: Vec<blood_motion.layer.Layer>, delay: f32, step: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(layers.len())
+    let i: u64 = 0u64
+    for l in layers.view_of() {
+        out.push(fade_layer(l.clone(), delay + i.to_f32() * step, dur))
+        i += 1u64
+    }
+    out
+}
+
+/// Pop a list of layers in one after another with a spring.
+pub fn cascade_pop(layers: Vec<blood_motion.layer.Layer>, delay: f32, step: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(layers.len())
+    let i: u64 = 0u64
+    for l in layers.view_of() {
+        out.push(pop_layer(l.clone(), delay + i.to_f32() * step, from_scale, sp))
+        i += 1u64
+    }
+    out
+}
+
+/// Slide a list of layers in one after another from `(dx, dy)`.
+pub fn cascade_slide(layers: Vec<blood_motion.layer.Layer>, delay: f32, step: f32, dx: f32, dy: f32, dur: f32, e: blood_motion.ease.Ease) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(layers.len())
+    let i: u64 = 0u64
+    for l in layers.view_of() {
+        out.push(slide_layer(l.clone(), delay + i.to_f32() * step, dx, dy, dur, e))
+        i += 1u64
+    }
+    out
+}
+
+/// A looping opacity wave (handy for typing dots, progress shimmer, live badges): returns
+/// `cycles` bounces of `dur` seconds each, fading between base opacity and `low * base`.
+pub fn wave_opacity(l: blood_motion.layer.Layer, delay: f32, low: f32, cycle: f32, cycles: u64) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    let hi = out.opacity
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(cycles * 3u64 + 1u64)
+    keys.push(blood_motion.track.k(0.0, hi))
+    for c in 0..cycles {
+        let t0 = c.to_f32() * cycle
+        keys.push(blood_motion.track.ke(t0 + cycle * 0.35, hi * low, blood_motion.ease.IN_OUT_SINE))
+        keys.push(blood_motion.track.ke(t0 + cycle * 0.7, hi, blood_motion.ease.IN_OUT_SINE))
+    }
+    out.start_at(delay)
+    out.animate(.Opacity, blood_motion.track.Track.of(keys))
+    out
+}
