@@ -40,6 +40,13 @@ pub fn AudioPlan.tick(mut p: AudioPlan, at: f32, freq: f32, pan: f32, level_db: 
     p.cues.push(Cue.Tick { at, freq, pan, level_db })
 }
 
+/// Renders an `audio.sfx.Track` (the carrier used by `effects.sound` cues and music
+/// generators) to a mastered 48 kHz stereo 16-bit WAV buffer.
+pub fn track_wav(tr: audio.sfx.Track, target_lufs: f32, ceiling: f32) -> Vec<u8> {
+    let mastered: audio.Buffer = tr.clone().master_clean(target_lufs, ceiling)
+    audio.encode_wav_i16(mastered) ?? Vec.with_capacity<u8>(0)
+}
+
 /// Renders the plan to a stereo 48 kHz 16-bit WAV; `.None` when there are no cues.
 pub fn plan_wav(plan: AudioPlan, duration: f32) -> Option<Vec<u8>> {
     if plan.cues.len() == 0u64 { return .None }

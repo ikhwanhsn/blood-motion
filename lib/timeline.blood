@@ -134,11 +134,12 @@ pub struct Timeline {
     pub shots: Vec<Shot> = []
     pub transitions: Vec<Transition> = []
     pub audio: Option<blood_motion.audio.AudioPlan> = .None
+    pub audio_wav: Option<Vec<u8>> = .None
     priv pending: Option<Transition> = .None
 }
 
 pub fn Timeline.new(w: u64, h: u64, fps: u64) -> Timeline {
-    Timeline { w, h, fps, shots: [], transitions: [], audio: .None, pending: .None }
+    Timeline { w, h, fps, shots: [], transitions: [], audio: .None, audio_wav: .None, pending: .None }
 }
 
 /// Appends a shot whose length is the scene's own `duration`.
@@ -164,7 +165,16 @@ fn add_shot(mut tl: Timeline, s: Shot) {
 /// Sets the transition used between the current last shot and the next shot added.
 pub fn Timeline.link(mut tl: Timeline, t: Transition) { tl.pending = .Some(t.clone()) }
 
-pub fn Timeline.set_audio(mut tl: Timeline, plan: blood_motion.audio.AudioPlan) { tl.audio = .Some(plan.clone()) }
+pub fn Timeline.set_audio(mut tl: Timeline, plan: blood_motion.audio.AudioPlan) {
+    tl.audio = .Some(plan.clone())
+    tl.audio_wav = .None
+}
+
+/// Attaches a pre-rendered WAV buffer as the timeline soundtrack (e.g. from `effects.sound`).
+pub fn Timeline.set_wav(mut tl: Timeline, wav: Vec<u8>) {
+    tl.audio_wav = .Some(wav.clone())
+    tl.audio = .None
+}
 
 fn overlaps(tl: Timeline) -> Vec<f32> {
     let out: Vec<f32> = Vec.with_capacity<f32>(tl.shots.len())
@@ -213,14 +223,20 @@ pub fn Timeline.frame_count(tl: Timeline) -> u64 {
 
 /// The timeline's soundtrack as WAV bytes.
 pub fn timeline_wav(tl: Timeline) -> Option<Vec<u8>> {
-    match tl.audio {
-        .Some(plan) => blood_motion.audio.plan_wav(plan, tl.duration())
-        .None => .None
+    match tl.audio_wav {
+        .Some(wav) => if wav.len() > 0u64 { .Some(wav.clone()) } else { .None },
+        .None => match tl.audio {
+            .Some(plan) => blood_motion.audio.plan_wav(plan, tl.duration()),
+            .None => .None
+        }
     }
 }
 
 pub fn Timeline.has_audio(tl: Timeline) -> bool {
-    tl.audio is .Some(plan) && plan.cues.len() > 0u64
+    match tl.audio_wav {
+        .Some(wav) => wav.len() > 0u64,
+        .None => tl.audio is .Some(plan) && plan.cues.len() > 0u64
+    }
 }
 
 fn shot_frame(tl: Timeline, local_t: f32) -> u64 {

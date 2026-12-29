@@ -75,8 +75,9 @@ fn blur_box_h(src: Vec<f32>, mut dst: Vec<f32>, w: u64, h: u64, r: u64) {
         let mut_sg: f32 = 0.0
         let mut_sb: f32 = 0.0
         let mut_sa: f32 = 0.0
-        for k in 0..=r {
-            let xx = if k < w { k } else { w - 1u64 }
+        for k in 0..=2u64 * r {
+            let idx = if k < r { 0u64 } else { k - r }
+            let xx = if idx < w { idx } else { w - 1u64 }
             let p = row + xx * 4u64
             mut_sr += src[p]
             mut_sg += src[p + 1u64]
@@ -112,8 +113,9 @@ fn blur_box_v(src: Vec<f32>, mut dst: Vec<f32>, w: u64, h: u64, r: u64) {
         let mut_sg: f32 = 0.0
         let mut_sb: f32 = 0.0
         let mut_sa: f32 = 0.0
-        for k in 0..=r {
-            let yy = if k < h { k } else { h - 1u64 }
+        for k in 0..=2u64 * r {
+            let idx = if k < r { 0u64 } else { k - r }
+            let yy = if idx < h { idx } else { h - 1u64 }
             let p = (yy * w + x) * 4u64
             mut_sr += src[p]
             mut_sg += src[p + 1u64]

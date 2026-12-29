@@ -46,13 +46,14 @@ fn resized(sc: blood_motion.scene.Scene, w: u64, h: u64, fps: u64) -> blood_moti
     } else {
         for l in sc.layers.view_of() { layers.push(l.clone()) }
     }
-    blood_motion.scene.Scene { w, h, fps, duration: sc.duration, bg: sc.bg, layers, fx: sc.fx.clone(), audio: sc.audio.clone() }
+    blood_motion.scene.Scene { w, h, fps, duration: sc.duration, bg: sc.bg, layers, fx: sc.fx.clone(), audio: sc.audio.clone(), audio_wav: sc.audio_wav.clone() }
 }
 
 /// Same re-framing as the CLI's `--size`, used for the low-resolution thumbnails.
 pub fn scaled_timeline(tl: blood_motion.timeline.Timeline, w: u64, h: u64, fps: u64) -> blood_motion.timeline.Timeline {
     let out = blood_motion.timeline.Timeline.new(w, h, fps)
     out.audio = tl.audio.clone()
+    out.audio_wav = tl.audio_wav.clone()
     for i in 0..tl.shots.len() {
         if i > 0u64 && i - 1u64 < tl.transitions.len() { out.link(tl.transitions[i - 1u64]) }
         let s = tl.shots[i]

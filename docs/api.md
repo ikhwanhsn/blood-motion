@@ -88,7 +88,7 @@ Mutators (call as `l.name(args)`; they edit in place):
 | `scale_to(s)`, `rotate_to(deg)` | static transform |
 | `start_at(t)`, `time(from, to)` | layer is visible from `t`; all tracks are in *layer-local* time (`t - from`) |
 | `animate(prop, track)` | bind a track to a property |
-| `add_fx(fx)` | shadow / glow / blur (see §7) |
+| `add_fx(fx)` | shadow / glow / blur / backdrop blur (see §7) |
 | `set_mask(mask)` | alpha mask (see §7) |
 | `set_blend(blend)` | `.Normal`, `.Add`, `.Screen`, `.Multiply` |
 | `set_text_anim(ta)` | per-unit text animator (see §5) |
@@ -96,10 +96,13 @@ Mutators (call as `l.name(args)`; they edit in place):
 | `exit_fade(at, d, ease)` | fade out starting at local time `at` |
 | `loop_float(amp, period)`, `loop_breathe(amount, period)`, `loop_spin(turns, period)` | continuous loops |
 
-> **Track semantics.** A track bound to a property **replaces** the layer's base value; when no
-> track exists the base value is used. Tracks are in the layer's local time (after `start_at`),
-> and hold the first/last key outside the keyed range. The `enter_*` / `exit_*` helpers read the
-> base value, so `l.move_to(900, 360); l.enter_slide_x(120, 0.7, OUT_EXPO)` slides from x=1020 to 900.
+> **Track semantics.** A single track bound to a property **replaces** the layer's base value.
+> Several tracks on the same property compose as offsets from the base value:
+> `value = base + Σ(track_i(t) − base)`, so `enter_fade()` followed by `exit_fade()`, or an entry
+> slide plus `loop_float`, both play. When no track exists the base value is used. Tracks are in
+> the layer's local time (after `start_at`), and hold the first/last key outside the keyed range.
+> The `enter_*` / `exit_*` helpers read the base value, so
+> `l.move_to(900, 360); l.enter_slide_x(120, 0.7, OUT_EXPO)` slides from x=1020 to 900.
 
 ## 4. Keyframes, easings and springs
 
@@ -160,7 +163,23 @@ A `TextAnim` (`blood_motion.layer.TextAnim`) is `{ unit, stagger, x, y, scale, r
 
 Fonts are a `FontBook` (`blood_motion.layer.FontBook`): `FontBook.new()`, `fb.add(name, bytes)`
 (needs `move bytes`), `fb.has(name)`. Each face is its own entry, e.g. `"bold"`, `"black"`,
-`"regular"` — point them at whatever TrueType files you ship.
+`"regular"` — point them at whatever TrueType files you ship. `assets/fonts` also ships
+`Lato-Italic.ttf` and `Lato-BoldItalic.ttf` for italic faces.
+
+### Text measurement and wrapping
+
+The renderer's exact metrics are exposed for word-colour splits, centred layouts and captions:
+
+```blood
+let size = blood_motion.layer.text_measure(fonts, "Do more", 112.0, "black", -2.0)   // { width, height }
+let w = blood_motion.layer.text_width(fonts, "Do ", 112.0, "black", -2.0)            // single-line width
+let two = blood_motion.layer.text_measure_leading(fonts, "one\ntwo", 48.0, "bold", 0.0, 1.2)
+let lines = blood_motion.layer.text_wrap(fonts, "Muse can break it down", 64.0, "bold", 0.0, 520.0)
+```
+
+`text_measure` uses line height 1.12 and handles `\n`; `text_width` measures one line; unknown
+font names measure as 0. `text_wrap` breaks at spaces to fit `max_width` and preserves existing
+newlines (one entry per line).
 
 ## 6. Shapes and trim paths
 
@@ -197,6 +216,7 @@ Layer effects (`blood_motion.layer.Fx`):
 | `shadow(dx, dy, blur, opacity)` | px, px, radius, 0..1 | blurred tinted silhouette drawn underneath |
 | `glow(radius, intensity)` | radius, 0..1 | blurred copy screened over the result |
 | `blur_fx(radius)` | radius | Gaussian-like blur of the pass buffer (3 box passes) |
+| `backdrop_blur(radius)` | radius | blurs everything already drawn behind the layer inside its painted silhouette, then draws the layer on top (frosted-glass card) |
 
 Blend modes (`blood_motion.fx.Blend`): `.Normal`, `.Add`, `.Screen`, `.Multiply`.
 
@@ -238,6 +258,23 @@ plan.impact(1.95, 0.9, -8.0)        // at, pitch, level_db
 plan.tick(0.55, 660.0, -0.3, -18.0) // at, freq_hz, pan (-1..1), level_db
 tl.set_audio(plan)                  // rendered to WAV and muxed as AAC by the CLI
 ```
+
+### Custom WAV / `effects.sound` soundtracks
+
+Sound packs that render to a WAV buffer feed a scene or timeline directly with `set_wav` /
+`track_wav`; the CLI muxes the bytes like any plan:
+
+```blood
+let tr = audio.sfx.Track.new(audio.ms_to_ns(4000.0), audio.SR)
+effects.sound.music.drum_loop(mut tr, 0.0, 2u64, 123.0, -6.0)
+effects.sound.registry.play(mut tr, "impact", 0.98, -6.0)
+tl.set_wav(blood_motion.audio.track_wav(tr, -16.0, -1.5))   // mastered 48 kHz stereo WAV
+// or a ready buffer: tl.set_wav(effects.sound.music.mini_track_wav(120.0, 1u64));
+```
+
+`sc.set_wav(wav)` does the same for a single `Scene`; `scene_wav(sc)` / `timeline_wav(tl)` return
+the bytes and `has_audio` reports whether sound is attached. Setting a plan clears any WAV and
+vice versa.
 
 Analysis is frame-pure: `audio.analyze(wav, fps) -> Analysis` gives `waveform` (RMS per frame),
 `bands` (8 FFT bands per frame, index = `frame * BANDS + band`), `onset` and `beats(threshold)`.

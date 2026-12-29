@@ -292,7 +292,8 @@ fn pack_command(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.Fo
 /// Entry point for single-scene compositions.
 pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook) -> () needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
     let tl = blood_motion.timeline.Timeline.new(sc.w, sc.h, sc.fps)
-    tl.set_audio(sc.audio ?? blood_motion.audio.AudioPlan.new())
+    tl.audio = sc.audio.clone()
+    tl.audio_wav = sc.audio_wav.clone()
     tl.add(sc)
     run_timeline(args, tl, fonts)?
 }
