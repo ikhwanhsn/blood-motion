@@ -1,0 +1,49 @@
+/// Squash & stretch: an impact deformation that starts squashed (wider and shorter), springs back
+/// through a stretched overshoot and settles. Because layer scale is uniform, the deformation is
+/// baked into time-sliced copies of the layer's geometry (rect / round-rect / circle / ellipse /
+/// star are non-uniformly reshaped; paths, text and groups fall back to uniform scale).
+namespace effects.motion.squash
+
+fn reshaped_kind(kind: blood_motion.layer.Kind, sx: f32, sy: f32) -> blood_motion.layer.Kind {
+    match kind {
+        .Rect { w, h, rx } => .Rect { w: w * sx, h: h * sy, rx: rx * (sx + sy) * 0.5 },
+        .Circle { r } => .Ellipse { rx: r * sx, ry: r * sy },
+        .Ellipse { rx, ry } => .Ellipse { rx: rx * sx, ry: ry * sy },
+        .Star { points, outer, inner, rotation } => .Star { points, outer: outer * (sx + sy) * 0.5, inner: inner * (sx + sy) * 0.5, rotation },
+        .Path { d } => .Path { d: d.clone() },
+        .Line { dx, dy } => .Line { dx, dy },
+        .Text { content, px, font, tracking, line_height, align } => .Text { content: content.clone(), px, font: font.clone(), tracking, line_height, align: align.clone() },
+        .Group { children } => .Group { children: children.clone() },
+    }
+}
+
+pub fn squash_stretch(l: blood_motion.layer.Layer, amount: f32, at: f32, dur: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.Layer {
+    let slices_n: u64 = 30u64
+    let slices = Vec.with_capacity<blood_motion.layer.Layer>(slices_n)
+    let i: u64 = 0u64
+    while i < slices_n {
+        let t0 = at + dur * i.to_f32() / slices_n.to_f32()
+        let t1 = at + dur * (i + 1u64).to_f32() / slices_n.to_f32()
+        let mid = (t0 + t1) * 0.5
+        let u = if mid > at { mid - at } else { 0.0 }
+        let d = amount * (1.0 - blood_motion.ease.spring_at(sp, u))
+        let sy = 1.0 - d * 0.5
+        let sx = 1.0 + d * 0.38
+        let s = l.clone()
+        s.x = 0.0
+        s.y = 0.0
+        s.from = t0
+        s.to = t1
+        let is_shape = s.kind is .Rect { .. } || s.kind is .Circle { .. } || s.kind is .Ellipse { .. } || s.kind is .Star { .. }
+        if is_shape {
+            s.kind = reshaped_kind(l.kind, sx, sy)
+        } else {
+            s.scale = l.scale * (sx + sy) * 0.5
+        }
+        slices.push(s)
+        i += 1u64
+    }
+    let g = blood_motion.layer.group(slices)
+    g.move_to(l.x, l.y)
+    g
+}

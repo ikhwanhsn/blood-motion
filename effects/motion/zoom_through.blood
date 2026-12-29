@@ -1,0 +1,24 @@
+/// Zoom-through: a fast camera zoom that flies past its resting level (from `from_scale` to
+/// `to_scale`, typically ending well above 1) so the next shot can cut on the blown-up frame.
+namespace effects.motion.zoom_through
+
+pub fn zoom_through(c: effects.motion.camera.Cam, from_scale: f32, to_scale: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let tr = blood_motion.track.Track.of([
+        blood_motion.track.k(at, from_scale - 1.0),
+        blood_motion.track.ke(at + dur, to_scale - 1.0, e),
+    ])
+    base_cam.add_zoom(tr)
+}
+
+/// A layer group version: wraps `layers` and scales them about `(cx, cy)` from `from_scale` to
+/// `to_scale`, easing in so the zoom accelerates through the end.
+pub fn zoom_through_layers(layers: Vec<blood_motion.layer.Layer>, cx: f32, cy: f32, from_scale: f32, to_scale: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.layer.Layer {
+    let g = blood_motion.layer.group(layers)
+    g.move_to(cx, cy)
+    g.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(at, from_scale),
+        blood_motion.track.ke(at + dur, to_scale, e),
+    ]))
+    g
+}

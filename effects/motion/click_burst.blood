@@ -1,0 +1,24 @@
+/// Click burst: a ring of dots that pops out from the origin with an ease-out deceleration and
+/// shrinks away — the feedback flourish for a tap or click. `spread` is the full emission angle
+/// in degrees (360 = circle).
+namespace effects.motion.click_burst
+
+pub fn click_burst(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let ang = if pr.count > 1u64 { 6.2831853 * i.to_f32() / pr.count.to_f32() } else { 0.0 }
+        let jitter = effects.motion.rng.signed(pr.seed, i, 1u64) * (pr.spread / 360.0) * 0.5
+        let theta = ang + jitter
+        let reach = pr.speed * pr.duration * (0.45 + 0.5 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let l = blood_motion.layer.circle(pr.size * (0.35 + 0.75 * effects.motion.rng.unit(pr.seed, i, 3u64)))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, effects.motion.kinetics.eased(pr.x, pr.x + std.f32.cos(theta) * reach, pr.duration, blood_motion.ease.OUT_QUART))
+        l.animate(.Y, effects.motion.kinetics.eased(pr.y, pr.y + std.f32.sin(theta) * reach, pr.duration, blood_motion.ease.OUT_QUART))
+        l.animate(.Scale, effects.motion.kinetics.eased(1.0, 0.25, pr.duration, blood_motion.ease.OUT_CUBIC))
+        l.animate(.Opacity, effects.motion.kinetics.burst_fade(pr.alpha, 0.03, pr.duration * 0.45, pr.duration))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

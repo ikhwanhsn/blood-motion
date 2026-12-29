@@ -1,0 +1,21 @@
+/// Overshoot settle: the camera arrives from an offset with spring overshoot and settles into
+/// rest — used after a whip pan or snap zoom so the move lands with a little bounce too.
+namespace effects.motion.settle
+
+pub fn overshoot_settle(c: effects.motion.camera.Cam, dx: f32, sp: blood_motion.ease.Spring, dur: f32) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let x = blood_motion.track.spring_track(0.0, dx, 0.0, sp)
+    let z = blood_motion.track.spring_track(0.0, std.f32.abs(dx) * 0.0004, 0.0, sp)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(effects.motion.kinetics.steps(dur) + 1u64)
+    let kz = Vec.with_capacity<blood_motion.track.Key>(effects.motion.kinetics.steps(dur) + 1u64)
+    let n = effects.motion.kinetics.steps(dur)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        kx.push(blood_motion.track.k(t, x.sample(t)))
+        kz.push(blood_motion.track.k(t, z.sample(t)))
+        i += 1u64
+    }
+    let a = base_cam.add_x(blood_motion.track.Track.of(kx.view_of()))
+    a.add_zoom(blood_motion.track.Track.of(kz.view_of()))
+}

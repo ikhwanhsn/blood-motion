@@ -1,0 +1,747 @@
+/// Motion gallery: renders every `effects.motion` particle system, 2.5D camera op and micro-motion
+/// helper as a labelled contact-sheet PNG and a short 1280x720 showcase MP4.
+///
+///   blood run examples.motiongallery.main -- sheet --out demos/motion-effects-contact-sheet.png
+///   blood run examples.motiongallery.main -- render --out demos/motion-showcase.mp4
+namespace examples.motiongallery
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn subset_pr(x: f32, y: f32, w: f32) -> effects.motion.preset.P {
+    let pr = effects.motion.preset.p(x, y)
+    pr.count = 16u64
+    pr.size = w * 0.014
+    pr.spread = w * 0.34
+    pr.speed = w * 0.75
+    pr.duration = 1.4
+    pr.seed = 5u64
+    pr.alpha = 0.92
+    pr.color = blood_motion.color.hex("#a78bfa")
+    pr.color2 = blood_motion.color.hex("#67e8f9")
+    pr
+}
+
+fn gradient_plate(cx: f32, cy: f32, w: f32, h: f32) -> blood_motion.layer.Layer {
+    let p = blood_motion.layer.round_rect(w * 0.42, h * 0.52, 16.0)
+    p.move_to(cx, cy)
+    p.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#3b5bfd"), blood_motion.color.hex("#a24bff")).angle(135.0)))
+    p
+}
+
+fn particle_layers(name: str, cx: f32, cy: f32, w: f32, h: f32) -> Vec<blood_motion.layer.Layer> {
+    let pr = subset_pr(cx, cy, w)
+    if name == "sparkle" { return effects.motion.sparkle.sparkle(pr) }
+    if name == "confetti" {
+        pr.count = 24u64
+        pr.gravity = 520.0
+        pr.spread = 150.0
+        return effects.motion.confetti.confetti(pr)
+    }
+    if name == "dust" {
+        pr.count = 24u64
+        return effects.motion.dust.dust(pr)
+    }
+    if name == "blobs" {
+        pr.count = 5u64
+        pr.size = w * 0.022
+        return effects.motion.blobs.blobs(pr)
+    }
+    if name == "snow" {
+        pr.count = 28u64
+        pr.size = w * 0.008
+        pr.speed = w * 0.5
+        return effects.motion.snow.snow(pr)
+    }
+    if name == "bubbles" {
+        pr.count = 13u64
+        pr.size = w * 0.011
+        pr.speed = w * 0.4
+        return effects.motion.bubbles.bubbles(pr)
+    }
+    if name == "fireflies" {
+        pr.count = 14u64
+        pr.size = w * 0.012
+        pr.color = blood_motion.color.hex("#fde68a")
+        pr.color2 = blood_motion.color.hex("#fbbf24")
+        return effects.motion.fireflies.fireflies(pr)
+    }
+    if name == "clickBurst" {
+        pr.count = 16u64
+        pr.speed = w * 0.45
+        return effects.motion.click_burst.click_burst(pr)
+    }
+    if name == "streaks" {
+        pr.count = 16u64
+        pr.speed = w * 0.6
+        return effects.motion.streaks.streaks(pr)
+    }
+    if name == "speedLines" {
+        pr.count = 16u64
+        pr.speed = w * 1.2
+        return effects.motion.speed_lines.speed_lines(pr, -8.0)
+    }
+    if name == "hearts" {
+        pr.count = 11u64
+        pr.size = w * 0.017
+        pr.color = blood_motion.color.hex("#ff3b6b")
+        pr.color2 = blood_motion.color.hex("#ff8fab")
+        return effects.motion.hearts.hearts(pr)
+    }
+    if name == "emojiDots" {
+        pr.count = 11u64
+        pr.size = w * 0.013
+        return effects.motion.emoji_dots.emoji_dots(pr)
+    }
+    if name == "shapesBurst" {
+        pr.count = 15u64
+        return effects.motion.shapes_burst.shapes_burst(pr)
+    }
+    if name == "radialGlow" {
+        pr.count = 11u64
+        pr.size = w * 0.02
+        pr.spread = w * 0.4
+        return effects.motion.radial_glow.radial_glow(pr)
+    }
+    if name == "magnetic" {
+        pr.count = 24u64
+        pr.spread = w * 0.42
+        pr.size = w * 0.012
+        return effects.motion.magnetic.magnetic(pr)
+    }
+    if name == "driftField" {
+        pr.count = 24u64
+        pr.spread = w * 0.36
+        return effects.motion.drift_field.drift_field(pr)
+    }
+    if name == "orbitDots" {
+        pr.count = 12u64
+        pr.spread = w * 0.32
+        return effects.motion.orbit_dots.orbit_dots(pr)
+    }
+    if name == "rain" {
+        pr.count = 22u64
+        pr.speed = w * 1.6
+        pr.size = w * 0.01
+        return effects.motion.rain.rain(pr)
+    }
+    if name == "petals" {
+        pr.count = 14u64
+        pr.size = w * 0.011
+        pr.speed = w * 0.45
+        pr.color = blood_motion.color.hex("#f9a8d4")
+        pr.color2 = blood_motion.color.hex("#fcd34d")
+        return effects.motion.petals.petals(pr)
+    }
+    if name == "pixelConfetti" {
+        pr.count = 20u64
+        pr.size = std.num.max(5.0, w * 0.018)
+        pr.gravity = 520.0
+        return effects.motion.pixel_confetti.pixel_confetti(pr)
+    }
+    if name == "rippleRings" {
+        pr.count = 4u64
+        pr.size = w * 0.02
+        pr.spread = w * 0.36
+        return effects.motion.ripple_rings.ripple_rings(pr)
+    }
+    if name == "comet" {
+        pr.count = 11u64
+        pr.size = w * 0.012
+        pr.spread = w * 0.34
+        pr.color = blood_motion.color.hex("#fef3c7")
+        pr.color2 = blood_motion.color.hex("#f472b6")
+        return effects.motion.comet.comet(pr)
+    }
+    if name == "starfield" {
+        pr.count = 48u64
+        pr.size = w * 0.01
+        pr.spread = w * 0.4
+        return effects.motion.starfield.starfield(pr)
+    }
+    Vec.with_capacity<blood_motion.layer.Layer>(0u64)
+}
+
+fn cam_planes(cam: effects.motion.camera.Cam, cx: f32, cy: f32, w: f32, h: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3u64)
+    let far = blood_motion.layer.circle(w * 0.23)
+    far.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#312e81"), blood_motion.color.hex("#6d28d9")).angle(120.0)))
+    let mid = gradient_plate(0.0, 0.0, w * 1.1, h * 1.1)
+    let near = blood_motion.layer.star(5u64, w * 0.075, w * 0.032)
+    near.move_to(w * 0.13, -h * 0.13)
+    near.fill(blood_motion.color.hex("#fcd34d"))
+    let puck = blood_motion.layer.circle(w * 0.04)
+    puck.move_to(-w * 0.12, h * 0.12)
+    puck.fill(blood_motion.color.hex("#67e8f9"))
+    out.push(effects.motion.parallax.parallax(cam, [far], 0.35, cx, cy))
+    out.push(effects.motion.parallax.parallax(cam, [mid, puck], 1.0, cx, cy))
+    out.push(effects.motion.parallax.parallax(cam, [near], 1.5, cx, cy))
+    out
+}
+
+fn camera_layers(name: str, cx: f32, cy: f32, w: f32, h: f32) -> Vec<blood_motion.layer.Layer> {
+    let cam = effects.motion.camera.camera()
+    if name == "rackFocus" {
+        let plate = gradient_plate(0.0, 0.0, w * 1.05, h * 1.05)
+        let orb = blood_motion.layer.circle(w * 0.09)
+        orb.move_to(w * 0.13, -h * 0.1)
+        orb.fill(blood_motion.color.hex("#fcd34d"))
+        return effects.motion.rack_focus.rack_focus([plate, orb], 0.0, w * 0.02, 0.0, 1.2, 4u64)
+    }
+    if name == "spotlightFollow" {
+        let tx = blood_motion.track.Track.of([blood_motion.track.k(0.0, cx - w * 0.14), blood_motion.track.ke(1.0, cx + w * 0.14, blood_motion.ease.IN_OUT_SINE)])
+        let ty = blood_motion.track.Track.of([blood_motion.track.k(0.0, cy - h * 0.06), blood_motion.track.ke(1.0, cy + h * 0.05, blood_motion.ease.IN_OUT_SINE)])
+        let out = effects.motion.spotlight.spotlight_follow(w, h, tx, ty, w * 0.16, 0.72, 1.4)
+        let plate = gradient_plate(cx, cy, w * 1.1, h * 1.1)
+        let orb = blood_motion.layer.circle(w * 0.07)
+        orb.move_to(cx, cy - h * 0.02)
+        orb.fill(blood_motion.color.hex("#fcd34d"))
+        out.push(plate)
+        out.push(orb)
+        return out
+    }
+    if name == "parallax" {
+        let c = effects.motion.pan.pan(cam, -w * 0.3, 0.0, 1.4, blood_motion.ease.OUT_CUBIC)
+        let c2 = effects.motion.push_in.push_in(c, 1.0, 1.1, 0.0, 1.4, blood_motion.ease.IN_OUT_SINE)
+        return cam_planes(c2, cx, cy, w, h)
+    }
+    if name == "dollyZoom" {
+        let c = effects.motion.dolly_zoom.dolly_zoom(cam, 1.0, 1.38, 0.0, 1.4, blood_motion.ease.IN_OUT_CUBIC)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "pan" {
+        let c = effects.motion.pan.pan(cam, -w * 0.32, 0.0, 1.4, blood_motion.ease.OUT_CUBIC)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "tilt" {
+        let c = effects.motion.pan.tilt(cam, -h * 0.3, 0.0, 1.4, blood_motion.ease.OUT_CUBIC)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "handheldDrift" {
+        let c = effects.motion.handheld.handheld(cam, w * 0.03, 1.1, 3u64, 1.4)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "cameraShake" {
+        let c = effects.motion.shake.shake(cam, w * 0.05, 1.4, 2u64, 3.6)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "zoomThrough" {
+        let c = effects.motion.zoom_through.zoom_through(cam, 1.0, 1.75, 0.0, 1.4, blood_motion.ease.IN_CUBIC)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "floatingBob" {
+        let c = effects.motion.float_bob.floating_bob(cam, h * 0.07, 1.3, 0.0, 1.4)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "mouseDriftParallax" {
+        let c = effects.motion.mouse_parallax.mouse_drift(cam, w * 0.12, 5u64, 1.4)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "dutchRotate" {
+        let c = effects.motion.dutch.dutch_rotate(cam, 9.0, 0.0, 1.4, blood_motion.ease.OUT_CUBIC)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "pushIn" {
+        let c = effects.motion.push_in.push_in(cam, 1.0, 1.14, 0.0, 1.4, blood_motion.ease.IN_OUT_SINE)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "swingTilt" {
+        let c = effects.motion.swing.swing_tilt(cam, 6.0, 0.7, 2.6, 1.4)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    if name == "overshootSettle" {
+        let c = effects.motion.settle.overshoot_settle(cam, w * 0.24, blood_motion.ease.BOUNCY, 1.4)
+        return cam_planes(c, cx, cy, w, h)
+    }
+    Vec.with_capacity<blood_motion.layer.Layer>(0u64)
+}
+
+fn micro_layers(name: str, cx: f32, cy: f32, w: f32, h: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3u64)
+    if name == "squashStretch" {
+        let ball = blood_motion.layer.circle(w * 0.095)
+        ball.move_to(cx, cy + h * 0.14)
+        ball.fill(blood_motion.color.hex("#f472b6"))
+        let floor = blood_motion.layer.round_rect(w * 0.42, 3.0, 1.5)
+        floor.move_to(cx, cy + h * 0.27)
+        floor.fill(blood_motion.color.hex("#ffffff").with_alpha(0.25))
+        out.push(floor)
+        out.push(effects.motion.squash.squash_stretch(ball, 0.4, 0.0, 1.2, blood_motion.ease.BOUNCY))
+        return out
+    }
+    if name == "pathFollow" {
+        let fly = blood_motion.layer.circle(w * 0.045)
+        fly.fill(blood_motion.color.hex("#6ee7b7"))
+        let p0: (f32, f32) = (cx - w * 0.3, cy + h * 0.14)
+        let p1: (f32, f32) = (cx - w * 0.1, cy - h * 0.3)
+        let p2: (f32, f32) = (cx + w * 0.14, cy + h * 0.28)
+        let p3: (f32, f32) = (cx + w * 0.3, cy - h * 0.1)
+        out.push(effects.motion.bezier.path_follow(fly, p0, p1, p2, p3, 1.2, blood_motion.ease.IN_OUT_SINE, true))
+        return out
+    }
+    let ball = blood_motion.layer.round_rect(w * 0.17, w * 0.15, w * 0.035)
+    ball.move_to(cx, cy)
+    ball.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#a78bfa"), blood_motion.color.hex("#3b5bfd")).angle(120.0)))
+    if name == "followThrough" {
+        let bob = blood_motion.layer.circle(w * 0.028)
+        bob.move_to(cx - w * 0.24, cy)
+        bob.fill(blood_motion.color.hex("#fcd34d"))
+        out.push(bob)
+        out.push(effects.motion.follow_through.follow_layer(ball, w * 0.14, -h * 0.05, blood_motion.ease.BOUNCY))
+        return out
+    }
+    if name == "anticipation" {
+        out.push(effects.motion.anticipation.anticipate(ball, w * 0.09, 0.0, 0.35, blood_motion.ease.BOUNCY, 1.3))
+        return out
+    }
+    if name == "wobble" {
+        out.push(effects.motion.wobble.wobble(ball, 13.0, 3.4, 2.4, 1.4))
+        return out
+    }
+    if name == "pendulum" {
+        ball.move_to(cx, cy - h * 0.16)
+        out.push(effects.motion.pendulum.pendulum(ball, 14.0, 0.8, 0.0, 1.4))
+        return out
+    }
+    if name == "orbit" {
+        let c = blood_motion.layer.circle(w * 0.045)
+        c.move_to(cx, cy)
+        c.fill(blood_motion.color.hex("#fcd34d"))
+        out.push(c.clone())
+        out.push(effects.motion.orbit.orbit(c, cx, cy, w * 0.16, 0.7, 1.0, 0.6, 1.4))
+        return out
+    }
+    if name == "breathingPulse" {
+        out.push(effects.motion.breathing.breathing_pulse(ball, 0.18, 1.1, 0.0, 1.4))
+        return out
+    }
+    if name == "jiggle" {
+        out.push(effects.motion.jiggle.jiggle(ball, w * 0.028, 5.0, 7u64, 1.4))
+        return out
+    }
+    out.push(ball)
+    out
+}
+
+fn cell_scene(name: str, kind: str, w: u64, h: u64, duration: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(w, h, 60u64, duration)
+    sc.background(blood_motion.color.hex("#0d1130"))
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    let cx = wf * 0.5
+    let cy = hf * 0.5
+    let tint = blood_motion.layer.round_rect(wf - 12.0, hf - 12.0, 14.0)
+    tint.move_to(cx, cy)
+    tint.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#161c44"), blood_motion.color.hex("#231a4d")).angle(135.0)))
+    sc.add(tint)
+    let layers = if kind == "particle" {
+        particle_layers(name, cx, cy, wf, hf)
+    } else if kind == "camera" {
+        if name == "spotlightFollow" {
+            let out = camera_layers(name, cx, cy, wf, hf)
+            for l in out.view_of() { sc.add(l.clone()) }
+            Vec.with_capacity<blood_motion.layer.Layer>(0u64)
+        } else {
+            camera_layers(name, cx, cy, wf, hf)
+        }
+    } else {
+        micro_layers(name, cx, cy, wf, hf)
+    }
+    for l in layers.view_of() {
+        sc.add(l.clone())
+    }
+    sc
+}
+
+fn blit(mut dst: Vec<u8>, dst_w: u64, src: Vec<u8>, sw: u64, sh: u64, x0: u64, y0: u64) {
+    let y: u64 = 0u64
+    while y < sh {
+        let x: u64 = 0u64
+        while x < sw {
+            let s = (y * sw + x) * 4u64
+            let d = ((y0 + y) * dst_w + (x0 + x)) * 4u64
+            dst[d] = src[s]
+            dst[d + 1u64] = src[s + 1u64]
+            dst[d + 2u64] = src[s + 2u64]
+            dst[d + 3u64] = src[s + 3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+fn render_sheet(path: str, fonts: blood_motion.layer.FontBook) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let names = effects.motion.registry.names()
+    let cols: u64 = 6u64
+    let cw: u64 = 320u64
+    let ch: u64 = 180u64
+    let header: u64 = 72u64
+    let rows = (names.len() + cols - 1u64) / cols
+    let sheet_w = cols * cw
+    let sheet_h = header + rows * ch
+    let sheet: Vec<u8> = Vec.filled(sheet_w * sheet_h * 4u64, 0u8)
+    let k: u64 = 0u64
+    while k < sheet_w * sheet_h {
+        sheet[k * 4u64] = 15u8
+        sheet[k * 4u64 + 1u64] = 18u8
+        sheet[k * 4u64 + 2u64] = 34u8
+        sheet[k * 4u64 + 3u64] = 255u8
+        k += 1u64
+    }
+    let idx: u64 = 0u64
+    while idx < names.len() {
+        let name = names[idx]
+        let kind = effects.motion.registry.kind_of(name)
+        let sc = cell_scene(name, kind, cw, ch, 1.4)
+        let tile = blood_motion.scene.render_frame(sc, fonts, 42u64)
+        let bg: Vec<u8> = Vec.filled(cw * ch * 4u64, 0u8)
+        let j: u64 = 0u64
+        while j < cw * ch {
+            bg[j * 4u64] = 22u8
+            bg[j * 4u64 + 1u64] = 26u8
+            bg[j * 4u64 + 2u64] = 48u8
+            bg[j * 4u64 + 3u64] = 255u8
+            j += 1u64
+        }
+        blood_motion.fx.composite_into(mut bg, tile, [], 1.0, .Normal)
+        let lab = blood_motion.scene.scene(cw, ch, 60u64, 1.4)
+        lab.background(blood_motion.color.TRANSPARENT)
+        let strip = blood_motion.layer.rect(cw.to_f32(), 26.0)
+        strip.move_to(cw.to_f32() * 0.5, ch.to_f32() - 13.0)
+        strip.fill(blood_motion.color.hex("#000000").with_alpha(0.72))
+        lab.add(strip)
+        let txt = blood_motion.layer.text("${name}  ·  ${kind}", 13.0, "bold")
+        txt.move_to(10.0, ch.to_f32() - 21.0)
+        txt.anchor(.TopLeft)
+        txt.fill(blood_motion.color.WHITE)
+        lab.add(txt)
+        let label = blood_motion.scene.render_frame(lab, fonts, 0u64)
+        blood_motion.fx.composite_into(mut bg, label, [], 1.0, .Normal)
+        let col = idx % cols
+        let row = idx / cols
+        blit(mut sheet, sheet_w, bg, cw, ch, col * cw, header + row * ch)
+        idx += 1u64
+    }
+    let head = blood_motion.scene.scene(sheet_w, header, 60u64, 1.4)
+    head.background(blood_motion.color.hex("#0f1222"))
+    let title = blood_motion.layer.text("Blood Motion — motion pack", 30.0, "black")
+    title.move_to(24.0, 16.0)
+    title.anchor(.TopLeft)
+    title.fill(blood_motion.color.WHITE)
+    head.add(title)
+    let sub = blood_motion.layer.text("${names.len()} named effects · 23 particle systems · 15 camera ops · 9 micro-motion helpers", 14.0, "regular")
+    sub.move_to(26.0, 50.0)
+    sub.anchor(.TopLeft)
+    sub.fill(blood_motion.color.hex("#9aa6d8"))
+    head.add(sub)
+    let hb = blood_motion.scene.render_frame(head, fonts, 0u64)
+    blit(mut sheet, sheet_w, hb, sheet_w, header, 0u64, 0u64)
+    let img = image.Image { w: sheet_w.to_u32(), h: sheet_h.to_u32(), pixels: sheet.clone() }
+    let png: Vec<u8> = image.png_encode(img) ?? Vec.with_capacity<u8>(0)
+    if png.len() == 0u64 {
+        std.sys.Stdio.eprintln("contact sheet PNG encode failed")
+        false
+    } else {
+        std.sys.Fs.write(path, png)?
+        std.sys.Stdio.write_out("wrote ${path} (${sheet_w}x${sheet_h}, ${names.len()} effects)\n")?
+        true
+    }
+}
+
+fn backdrop(mut sc: blood_motion.scene.Scene, top: str, bottom: str) {
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex(top), blood_motion.color.hex(bottom)).angle(135.0)))
+    sc.add(bg)
+}
+
+fn caption(mut sc: blood_motion.scene.Scene, title: str, sub: str) {
+    let strip = blood_motion.layer.rect(1280.0, 58.0)
+    strip.move_to(640.0, 691.0)
+    strip.fill(blood_motion.color.hex("#05081a").with_alpha(0.62))
+    sc.add(strip)
+    let t = blood_motion.layer.text(title, 26.0, "bold")
+    t.move_to(40.0, 676.0)
+    t.anchor(.TopLeft)
+    t.fill(blood_motion.color.WHITE)
+    sc.add(t)
+    let s = blood_motion.layer.text(sub, 14.0, "regular")
+    s.move_to(42.0, 706.0)
+    s.anchor(.TopLeft)
+    s.fill(blood_motion.color.hex("#a5b4fc"))
+    sc.add(s)
+}
+
+fn shot_parallax() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#0b1026"))
+    backdrop(mut sc, "#0c1230", "#22164d")
+    let stars = effects.motion.preset.p(640.0, 360.0)
+    stars.count = 90u64
+    stars.size = 3.4
+    stars.spread = 620.0
+    stars.duration = 1.4
+    let cam = effects.motion.camera.camera()
+    let c1 = effects.motion.pan.pan(cam, -60.0, 0.0, 1.4, blood_motion.ease.OUT_CUBIC)
+    let c2 = effects.motion.push_in.push_in(c1, 1.0, 1.12, 0.0, 1.4, blood_motion.ease.IN_OUT_SINE)
+    let c3 = effects.motion.handheld.handheld(c2, 5.0, 1.1, 4u64, 1.4)
+    for l in effects.motion.starfield.starfield(stars).view_of() { sc.add(l.clone()) }
+    let blobs = effects.motion.preset.p(640.0, 360.0)
+    blobs.count = 4u64
+    blobs.size = 26.0
+    blobs.spread = 380.0
+    blobs.alpha = 0.85
+    blobs.duration = 1.4
+    blobs.color = blood_motion.color.hex("#6366f1")
+    blobs.color2 = blood_motion.color.hex("#a855f7")
+    for l in effects.motion.blobs.blobs(blobs).view_of() { sc.add(l.clone()) }
+
+    let back_ring = blood_motion.layer.circle(230.0)
+    back_ring.stroke(blood_motion.color.hex("#818cf8").with_alpha(0.4), 5.0)
+    let hero = blood_motion.layer.round_rect(430.0, 220.0, 34.0)
+    hero.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#4f7cff"), blood_motion.color.hex("#c05cff")).angle(45.0)))
+    hero.add_fx(blood_motion.layer.shadow(0.0, 22.0, 40.0, 0.4))
+    let badge = blood_motion.layer.star(5u64, 58.0, 24.0)
+    badge.move_to(240.0, -150.0)
+    badge.fill(blood_motion.color.hex("#fcd34d"))
+    sc.add(effects.motion.parallax.parallax(c3, [back_ring], 0.4, 640.0, 360.0))
+    sc.add(effects.motion.parallax.parallax(c3, [hero], 1.0, 640.0, 360.0))
+    sc.add(effects.motion.parallax.parallax(c3, [badge], 1.6, 640.0, 360.0))
+    caption(mut sc, "parallax · push-in · handheld drift", "starfield + blobs background · three depth planes under one camera")
+    sc
+}
+
+fn shot_burst() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#0b1026"))
+    backdrop(mut sc, "#170f2e", "#2a1246")
+    let button = blood_motion.layer.circle(74.0)
+    button.move_to(640.0, 360.0)
+    button.fill(blood_motion.color.hex("#ff3b6b"))
+    button.add_fx(blood_motion.layer.glow(30.0, 0.6))
+    sc.add(button)
+    let label = blood_motion.layer.text("Like", 30.0, "bold")
+    label.move_to(640.0, 360.0)
+    label.fill(blood_motion.color.WHITE)
+    sc.add(label)
+
+    let conf = effects.motion.preset.p(640.0, 360.0)
+    conf.count = 46u64
+    conf.size = 10.0
+    conf.spread = 170.0
+    conf.speed = 520.0
+    conf.gravity = 700.0
+    conf.duration = 1.2
+    conf.color = blood_motion.color.hex("#ffd166")
+    conf.color2 = blood_motion.color.hex("#ff8fab")
+    let click = effects.motion.preset.p(640.0, 360.0)
+    click.count = 22u64
+    click.size = 9.0
+    click.speed = 280.0
+    click.duration = 1.0
+    let hearts = effects.motion.preset.p(640.0, 360.0)
+    hearts.count = 14u64
+    hearts.size = 18.0
+    hearts.spread = 90.0
+    hearts.speed = 320.0
+    hearts.gravity = 140.0
+    hearts.duration = 1.2
+    hearts.color = blood_motion.color.hex("#ff3b6b")
+    hearts.color2 = blood_motion.color.hex("#ff8fab")
+    let focus = effects.motion.preset.p(640.0, 360.0)
+    focus.count = 10u64
+    focus.size = 70.0
+    focus.spread = 420.0
+    focus.duration = 1.2
+    focus.color = blood_motion.color.hex("#f472b6")
+    focus.color2 = blood_motion.color.hex("#fdba74")
+    for l in effects.motion.confetti.confetti(conf).view_of() { sc.add(l.clone()) }
+    for l in effects.motion.click_burst.click_burst(click).view_of() { sc.add(l.clone()) }
+    for l in effects.motion.hearts.hearts(hearts).view_of() { sc.add(l.clone()) }
+    for l in effects.motion.emoji_dots.emoji_dots(focus).view_of() { sc.add(l.clone()) }
+    caption(mut sc, "confetti · click burst · hearts · emoji dots", "burst particle systems fired from one origin")
+    sc
+}
+
+fn shot_comet() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#070b1e"))
+    backdrop(mut sc, "#06122e", "#0e1f4a")
+    let streaks = effects.motion.preset.p(640.0, 360.0)
+    streaks.count = 34u64
+    streaks.size = 12.0
+    streaks.spread = 300.0
+    streaks.speed = 1500.0
+    streaks.duration = 1.2
+    streaks.color = blood_motion.color.hex("#93c5fd")
+    streaks.color2 = blood_motion.color.hex("#c4b5fd")
+    for l in effects.motion.speed_lines.speed_lines(streaks, -6.0).view_of() { sc.add(l.clone()) }
+    let comet = effects.motion.preset.p(640.0, 360.0)
+    comet.count = 22u64
+    comet.size = 17.0
+    comet.spread = 500.0
+    comet.duration = 1.2
+    comet.color = blood_motion.color.hex("#fef3c7")
+    comet.color2 = blood_motion.color.hex("#fb7185")
+    for l in effects.motion.comet.comet(comet).view_of() { sc.add(l.clone()) }
+    let card = blood_motion.layer.round_rect(320.0, 150.0, 26.0)
+    card.move_to(640.0, 420.0)
+    card.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#38bdf8"), blood_motion.color.hex("#818cf8")).angle(90.0)))
+    for l in effects.motion.rack_focus.rack_focus([card], 15.0, 0.0, 0.0, 1.1, 4u64).view_of() { sc.add(l.clone()) }
+    let title = blood_motion.layer.text("Warp speed", 64.0, "black")
+    title.move_to(640.0, 420.0)
+    title.fill(blood_motion.color.WHITE)
+    sc.add(title)
+    caption(mut sc, "comet · speed lines · rack focus", "rack focus crossfades blurred copies back to sharp")
+    sc
+}
+
+fn shot_spotlight() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#05060f"))
+    backdrop(mut sc, "#080b1c", "#141033")
+    let dust = effects.motion.preset.p(640.0, 360.0)
+    dust.count = 40u64
+    dust.size = 7.0
+    dust.spread = 560.0
+    dust.speed = 160.0
+    dust.duration = 1.2
+    dust.color = blood_motion.color.hex("#cbd5e1")
+    dust.color2 = blood_motion.color.hex("#a5b4fc")
+    for l in effects.motion.dust.dust(dust).view_of() { sc.add(l.clone()) }
+    let flies = effects.motion.preset.p(640.0, 360.0)
+    flies.count = 22u64
+    flies.size = 8.0
+    flies.spread = 480.0
+    flies.duration = 1.2
+    flies.color = blood_motion.color.hex("#fde68a")
+    flies.color2 = blood_motion.color.hex("#fbbf24")
+    for l in effects.motion.fireflies.fireflies(flies).view_of() { sc.add(l.clone()) }
+    let product = blood_motion.layer.round_rect(300.0, 190.0, 34.0)
+    product.move_to(640.0, 360.0)
+    product.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#f472b6"), blood_motion.color.hex("#fb923c")).angle(120.0)))
+    product.add_fx(blood_motion.layer.shadow(0.0, 20.0, 40.0, 0.5))
+    sc.add(product)
+    let tx = blood_motion.track.Track.of([blood_motion.track.k(0.0, 430.0), blood_motion.track.ke(1.0, 870.0, blood_motion.ease.IN_OUT_SINE)])
+    let ty = blood_motion.track.Track.of([blood_motion.track.k(0.0, 300.0), blood_motion.track.ke(1.0, 420.0, blood_motion.ease.IN_OUT_SINE)])
+    for l in effects.motion.spotlight.spotlight_follow(1280.0, 720.0, tx, ty, 190.0, 0.78, 1.2).view_of() { sc.add(l.clone()) }
+    caption(mut sc, "spotlight follow · dust · fireflies", "feathered mask hole + screen-blend pool tracking a target")
+    sc
+}
+
+fn shot_magnetic() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#080a1c"))
+    backdrop(mut sc, "#130b2e", "#06101f")
+    let cam = effects.motion.camera.camera()
+    let c1 = effects.motion.dutch.dutch_rotate(cam, 7.0, 0.0, 1.2, blood_motion.ease.OUT_CUBIC)
+    let c2 = effects.motion.settle.overshoot_settle(c1, 40.0, blood_motion.ease.BOUNCY, 1.2)
+    let cam_layers = Vec.with_capacity<blood_motion.layer.Layer>(64u64)
+    let glow = effects.motion.preset.p(0.0, 0.0)
+    glow.count = 14u64
+    glow.size = 38.0
+    glow.spread = 360.0
+    glow.duration = 1.2
+    glow.color = blood_motion.color.hex("#7c3aed")
+    glow.color2 = blood_motion.color.hex("#22d3ee")
+    for l in effects.motion.radial_glow.radial_glow(glow).view_of() { cam_layers.push(l.clone()) }
+    let rings = effects.motion.preset.p(0.0, 0.0)
+    rings.count = 4u64
+    rings.size = 40.0
+    rings.spread = 420.0
+    rings.duration = 1.2
+    rings.color = blood_motion.color.hex("#a78bfa")
+    rings.color2 = blood_motion.color.hex("#22d3ee")
+    for l in effects.motion.ripple_rings.ripple_rings(rings).view_of() { cam_layers.push(l.clone()) }
+    let mag = effects.motion.preset.p(0.0, 0.0)
+    mag.count = 54u64
+    mag.size = 9.0
+    mag.spread = 400.0
+    mag.duration = 1.2
+    mag.color = blood_motion.color.hex("#f0abfc")
+    mag.color2 = blood_motion.color.hex("#67e8f9")
+    for l in effects.motion.magnetic.magnetic(mag).view_of() { cam_layers.push(l.clone()) }
+    sc.add(effects.motion.parallax.parallax(c2, cam_layers, 1.0, 640.0, 360.0))
+    caption(mut sc, "magnetic · radial glow · ripple rings · dutch rotate", "particles spiral into an attractor while the camera settles")
+    sc
+}
+
+fn shot_micromotion() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#0b1026"))
+    backdrop(mut sc, "#161133", "#301a52")
+    let rings = effects.motion.preset.p(640.0, 360.0)
+    rings.count = 3u64
+    rings.size = 60.0
+    rings.spread = 520.0
+    rings.duration = 1.2
+    rings.color = blood_motion.color.hex("#c4b5fd").with_alpha(0.5)
+    rings.color2 = blood_motion.color.hex("#f9a8d4").with_alpha(0.5)
+    for l in effects.motion.ripple_rings.ripple_rings(rings).view_of() { sc.add(l.clone()) }
+
+    let ball = blood_motion.layer.circle(44.0)
+    ball.move_to(640.0, 330.0)
+    ball.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#f472b6"), blood_motion.color.hex("#fcd34d")).angle(120.0)))
+    let p0: (f32, f32) = (140.0, 430.0)
+    let p1: (f32, f32) = (360.0, 120.0)
+    let p2: (f32, f32) = (900.0, 560.0)
+    let p3: (f32, f32) = (1140.0, 250.0)
+    sc.add(effects.motion.bezier.path_follow(ball, p0, p1, p2, p3, 1.2, blood_motion.ease.IN_OUT_SINE, false))
+
+    let tile = blood_motion.layer.round_rect(150.0, 150.0, 26.0)
+    tile.move_to(330.0, 520.0)
+    tile.fill_hex("#4f46e5")
+    sc.add(effects.motion.squash.squash_stretch(tile, 0.34, 0.0, 1.1, blood_motion.ease.BOUNCY))
+
+    let pill = blood_motion.layer.round_rect(130.0, 52.0, 26.0)
+    pill.move_to(950.0, 520.0)
+    pill.fill_hex("#22d3ee")
+    sc.add(effects.motion.wobble.wobble(pill, 10.0, 3.2, 2.2, 1.2))
+
+    let orbit_dot = effects.motion.preset.p(640.0, 330.0)
+    orbit_dot.count = 10u64
+    orbit_dot.size = 9.0
+    orbit_dot.spread = 300.0
+    orbit_dot.duration = 1.2
+    orbit_dot.color = blood_motion.color.hex("#67e8f9")
+    orbit_dot.color2 = blood_motion.color.hex("#fcd34d")
+    for l in effects.motion.orbit_dots.orbit_dots(orbit_dot).view_of() { sc.add(l.clone()) }
+    caption(mut sc, "pathFollow · squash & stretch · wobble · orbit dots", "micro-motion helpers driving a single composition")
+    sc
+}
+
+fn showcase_timeline() -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 30u64)
+    tl.add(shot_parallax())
+    tl.link(blood_motion.timeline.blur(0.18, 0.35))
+    tl.add(shot_burst())
+    tl.link(blood_motion.timeline.zoom(0.2, 0.2))
+    tl.add(shot_comet())
+    tl.link(blood_motion.timeline.blur(0.18, 0.35))
+    tl.add(shot_spotlight())
+    tl.link(blood_motion.timeline.wipe(0.2, 0.0, 0.03))
+    tl.add(shot_magnetic())
+    tl.link(blood_motion.timeline.zoom(0.22, 0.25))
+    tl.add(shot_micromotion())
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    if args.len() > 0u64 && args[0u64] == "sheet" {
+        let out = if args.len() > 2u64 && args[1u64] == "--out" { args[2u64] } else { "demos/motion-effects-contact-sheet.png" }
+        let ok = render_sheet(out, fonts)?
+        if !ok { return }
+    } else {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, showcase_timeline(), fonts)? }
+    }
+}

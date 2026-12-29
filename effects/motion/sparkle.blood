@@ -1,0 +1,25 @@
+/// Sparkle: four-point stars scattered around the origin that twinkle in scale and opacity
+/// with staggered, seeded phases. `spread` is the scatter radius in px.
+namespace effects.motion.sparkle
+
+pub fn sparkle(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let ang = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 1u64)
+        let rad = pr.spread * std.f32.sqrt(effects.motion.rng.unit(pr.seed, i, 2u64))
+        let outer = pr.size * (0.45 + 0.75 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let l = blood_motion.layer.star(4u64, outer, outer * 0.24)
+        l.move_to(pr.x + std.f32.cos(ang) * rad, pr.y + std.f32.sin(ang) * rad)
+        l.fill(effects.motion.preset.tone(pr, i))
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 4u64)
+        let freq = (0.6 + 1.1 * effects.motion.rng.unit(pr.seed, i, 5u64)) * (0.6 + pr.speed / 260.0)
+        l.animate(.Scale, effects.motion.kinetics.pulse(0.55, 0.65, freq, phase, pr.duration, n))
+        l.animate(.Opacity, effects.motion.kinetics.pulse(pr.alpha * 0.35, pr.alpha * 0.65, freq * 0.85, phase + 0.6, pr.duration, n))
+        l.animate(.Rotate, effects.motion.kinetics.ramp(effects.motion.rng.signed(pr.seed, i, 6u64) * 20.0, effects.motion.rng.signed(pr.seed, i, 7u64) * 60.0, pr.duration))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

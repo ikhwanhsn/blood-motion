@@ -1,0 +1,13 @@
+/// Swing / tilt: a pendulum-like rotational swing of the camera that decays to rest — like a
+/// hanging rig nudged on one side. `period` is the swing cycle in seconds, `decay` its damping.
+namespace effects.motion.swing
+
+pub fn swing_tilt(c: effects.motion.camera.Cam, deg: f32, period: f32, decay: f32, dur: f32) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let freq = 1.0 / std.num.max(0.05, period)
+    let rot = effects.motion.kinetics.decay_wave(0.0, deg, freq, 0.0, decay, dur, n)
+    let bob = effects.motion.kinetics.decay_wave(0.0, deg * 2.4, freq, 1.5707963, decay, dur, n)
+    let a = base_cam.add_rotate(rot)
+    a.add_y(bob)
+}

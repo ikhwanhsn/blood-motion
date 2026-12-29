@@ -1,0 +1,45 @@
+/// Deterministic, seedable randomness for particles and camera motion. Everything is a pure
+/// function of `(seed, index, lane)` — no global RNG state, no wall-clock, so a frame rendered
+/// twice or on two workers always matches.
+namespace effects.motion.rng
+
+/// 64-bit integer mix of three inputs (SplitMix-style finaliser).
+pub fn mix(a: u64, b: u64, seed: u64) -> u64 {
+    let h = a.wrapping_mul(0x9E3779B97F4A7C15u64).wrapping_add(b.wrapping_mul(0xC2B2AE3D27D4EB4Fu64)).wrapping_add(seed.wrapping_mul(0x165667B19E3779F9u64))
+    let k = h ^ (h >> 29u64)
+    k.wrapping_mul(0xBF58476D1CE4E5B9u64)
+}
+
+/// Uniform value in 0..1 for particle `i` and parameter `lane`.
+pub fn unit(seed: u64, i: u64, lane: u64) -> f32 {
+    let h = mix(i, lane, seed) >> 11u64
+    (h & 0xFFFFFFu64).to_f32() / 16777216.0
+}
+
+/// Signed value in -1..1 for particle `i` and parameter `lane`.
+pub fn signed(seed: u64, i: u64, lane: u64) -> f32 {
+    unit(seed, i, lane) * 2.0 - 1.0
+}
+
+/// Uniform value in `lo..hi`.
+pub fn range(seed: u64, i: u64, lane: u64, lo: f32, hi: f32) -> f32 {
+    lo + unit(seed, i, lane) * (hi - lo)
+}
+
+fn fade(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+
+fn floor_i(x: f32) -> i64 {
+    let t = x.to_i64()
+    if t.to_f32() > x { t - 1i64 } else { t }
+}
+
+/// Smooth deterministic 1D value noise in -1..1: interpolates seeded lattice values with a
+/// smoothstep, so handheld drift and jiggle move organically without any RNG state.
+pub fn noise(seed: u64, t: f32, lane: u64) -> f32 {
+    let f = floor_i(t)
+    let frac = t - f.to_f32()
+    let i0 = if f < 0i64 { 0u64 } else { f.to_u64() }
+    let a = unit(seed, i0, lane)
+    let b = unit(seed, i0 + 1u64, lane)
+    (a + (b - a) * fade(frac)) * 2.0 - 1.0
+}

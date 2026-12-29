@@ -1,0 +1,44 @@
+/// Pixel confetti: square chips burst out with gravity, their positions snapped to an 8 px grid
+/// every sample so they travel in chunky pixel steps instead of smooth arcs.
+namespace effects.motion.pixel_confetti
+
+fn snap(v: f32, grid: f32) -> f32 {
+    let q = v / grid
+    let f = q.to_i64().to_f32()
+    let fl = if f > q { f - 1.0 } else { f }
+    fl * grid
+}
+
+pub fn pixel_confetti(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let g = if pr.gravity == 0.0 { 620.0 } else { pr.gravity }
+    let grid = if pr.size > 0.0 { pr.size } else { 8.0 }
+    let i: u64 = 0u64
+    while i < pr.count {
+        let dir = effects.motion.kinetics.rad(-90.0 + effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread)
+        let v = pr.speed * (0.35 + 0.9 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let px = pr.x + effects.motion.rng.signed(pr.seed, i, 3u64) * grid * 4.0
+        let py = pr.y + effects.motion.rng.signed(pr.seed, i, 4u64) * grid * 2.0
+        let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let j: u64 = 0u64
+        while j <= n {
+            let t = pr.duration * j.to_f32() / n.to_f32()
+            let xv = px + std.f32.cos(dir) * v * t
+            let yv = py + std.f32.sin(dir) * v * t + 0.5 * g * t * t
+            kx.push(blood_motion.track.k(t, snap(xv, grid)))
+            ky.push(blood_motion.track.k(t, snap(yv, grid)))
+            j += 1u64
+        }
+        let size = grid * (0.62 + 0.5 * effects.motion.rng.unit(pr.seed, i, 5u64))
+        let l = blood_motion.layer.rect(size, size)
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+        l.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+        l.animate(.Opacity, effects.motion.kinetics.burst_fade(pr.alpha, 0.04, pr.duration * 0.35, pr.duration))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

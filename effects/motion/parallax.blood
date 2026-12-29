@@ -1,0 +1,18 @@
+/// Parallax: the camera wrapper that turns a flat layer stack into 2.5D planes. Give each group
+/// a depth (0 locked, 1 mid, 2+ foreground) and the same camera moves them by different amounts.
+namespace effects.motion.parallax
+
+pub fn parallax(c: effects.motion.camera.Cam, layers: Vec<blood_motion.layer.Layer>, depth: f32, cx: f32, cy: f32) -> blood_motion.layer.Layer {
+    effects.motion.camera.apply(c, layers, depth, cx, cy)
+}
+
+/// A full stack of depth planes in one call: `depths` and `groups` are parallel lists.
+pub fn parallax_stack(c: effects.motion.camera.Cam, groups: Vec<Vec<blood_motion.layer.Layer>>, depths: Vec<f32>, cx: f32, cy: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(groups.len())
+    let i: u64 = 0u64
+    while i < groups.len() && i < depths.len() {
+        out.push(effects.motion.camera.apply(c, groups[i].clone(), depths[i], cx, cy))
+        i += 1u64
+    }
+    out
+}

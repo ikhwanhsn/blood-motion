@@ -1,0 +1,12 @@
+/// Dutch rotate: cants the whole camera frame by `deg` degrees over `dur` — the classic tilted
+/// horizon that adds unease or energy.
+namespace effects.motion.dutch
+
+pub fn dutch_rotate(c: effects.motion.camera.Cam, deg: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let tr = blood_motion.track.Track.of([
+        blood_motion.track.k(at, 0.0),
+        blood_motion.track.ke(at + dur, deg, e),
+    ])
+    base_cam.add_rotate(tr)
+}

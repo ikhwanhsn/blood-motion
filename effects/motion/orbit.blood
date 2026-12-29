@@ -1,0 +1,11 @@
+/// Orbit: moves a layer around an arbitrary centre on an elliptical path (`radius` x
+/// `radius * ry_ratio`) at `freq` cycles per second with a seeded-free `phase`.
+namespace effects.motion.orbit
+
+pub fn orbit(l: blood_motion.layer.Layer, cx: f32, cy: f32, radius: f32, ry_ratio: f32, freq: f32, phase: f32, dur: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    out.animate(.X, effects.motion.kinetics.orbit_x(cx, radius, freq, phase, dur, n))
+    out.animate(.Y, effects.motion.kinetics.orbit_y(cy, radius * ry_ratio, freq, phase, dur, n))
+    out
+}

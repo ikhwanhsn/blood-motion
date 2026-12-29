@@ -1,0 +1,14 @@
+/// Pendulum: a continuous, seamless sine rotation around the layer's own pivot with a `period`
+/// in seconds and an optional phase — the idle swing of a hanging sign or tag.
+namespace effects.motion.pendulum
+
+pub fn pendulum(l: blood_motion.layer.Layer, amp_deg: f32, period: f32, phase: f32, dur: f32) -> blood_motion.layer.Layer {
+    let child = l.clone()
+    child.x = 0.0
+    child.y = 0.0
+    let g = blood_motion.layer.group([child])
+    g.move_to(l.x, l.y)
+    let freq = 1.0 / std.num.max(0.05, period)
+    g.animate(.Rotate, effects.motion.kinetics.wave(0.0, amp_deg, freq, phase, dur, effects.motion.kinetics.steps(dur)))
+    g
+}

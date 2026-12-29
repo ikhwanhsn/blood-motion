@@ -1,0 +1,12 @@
+/// Push-in: a steady zoom toward the frame centre from `from_scale` to `to_scale` (default 1 →
+/// 1.12) — the subtle slow push that keeps a talking-head or product beat moving.
+namespace effects.motion.push_in
+
+pub fn push_in(c: effects.motion.camera.Cam, from_scale: f32, to_scale: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let tr = blood_motion.track.Track.of([
+        blood_motion.track.k(at, from_scale - 1.0),
+        blood_motion.track.ke(at + dur, to_scale - 1.0, e),
+    ])
+    base_cam.add_zoom(tr)
+}
