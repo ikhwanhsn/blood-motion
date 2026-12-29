@@ -1,0 +1,106 @@
+/// Render-level checks: the pixel ops run through Scene/PostFx/layer Fx/mattes in the real
+/// rasteriser and stay deterministic per frame.
+namespace effects.pixel.render_tests
+
+fn base_scene() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc.background(blood_motion.color.hex("#eef1ff"))
+    let card = blood_motion.layer.round_rect(110.0, 56.0, 12.0)
+    card.move_to(80.0, 45.0)
+    card.fill(blood_motion.color.hex("#4f46e5"))
+    sc.add(card)
+    let dot = blood_motion.layer.circle(14.0)
+    dot.move_to(112.0, 30.0)
+    dot.fill(blood_motion.color.hex("#ffb020"))
+    sc.add(dot)
+    sc
+}
+
+fn px(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+test "scene post pixel effect renders deterministically and changes pixels" {
+    let fb = blood_motion.layer.FontBook.new()
+    let plain = base_scene()
+    let base = blood_motion.scene.render_frame(plain, fb, 0u64)
+    assert base.len() == 160u64 * 90u64 * 4u64
+    let sc = base_scene()
+    sc.post(effects.pixel.presets.post(effects.pixel.presets.threshold(0.5)))
+    let a = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let b = blood_motion.scene.render_frame(sc, fb, 0u64)
+    assert a == b
+    assert a != base
+    let (r, g, bl, _) = px(a, 160u64, 40u64, 45u64)
+    assert r == g && g == bl
+}
+
+test "opaque post effects grade the frame and keyframed amounts animate" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = base_scene()
+    sc.post(blood_motion.scene.PostFx.Pixel(effects.pixel.presets.duotone(blood_motion.color.hex("#000000"), blood_motion.color.hex("#ffffff"))))
+    let a = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let (r, g, b, _) = px(a, 160u64, 80u64, 45u64)
+    assert r == g && g == b
+
+    let sc2 = base_scene()
+    let tr = blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.5, 1.0)])
+    sc2.post(blood_motion.scene.PostFx.PixelTrack { op: effects.pixel.presets.exposure_flash(1.0, blood_motion.color.WHITE), amount: tr })
+    let f0 = blood_motion.scene.render_frame(sc2, fb, 0u64)
+    let f30 = blood_motion.scene.render_frame(sc2, fb, 30u64)
+    let (r0, _, _, _) = px(f0, 160u64, 10u64, 10u64)
+    let (r30, _, _, _) = px(f30, 160u64, 10u64, 10u64)
+    assert r30 > r0
+}
+
+test "layer pixel fx runs on the layer pass" {
+    let fb = blood_motion.layer.FontBook.new()
+    let plain = base_scene()
+    let base = blood_motion.scene.render_frame(plain, fb, 0u64)
+    let sc = base_scene()
+    let card = blood_motion.layer.round_rect(110.0, 56.0, 12.0)
+    card.move_to(80.0, 45.0)
+    card.fill(blood_motion.color.hex("#4f46e5"))
+    card.add_fx(effects.pixel.presets.layer_effect(effects.pixel.presets.threshold(0.5)))
+    sc.add(card)
+    let a = blood_motion.scene.render_frame(sc, fb, 0u64)
+    assert a != base
+    let (r, g, b, _) = px(a, 160u64, 80u64, 45u64)
+    assert r == 0u8 && g == 0u8 && b == 0u8
+}
+
+test "scene luma and alpha mattes mask the frame by another layer" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc.background(blood_motion.color.TRANSPARENT)
+    let full = blood_motion.layer.rect(160.0, 90.0)
+    full.move_to(80.0, 45.0)
+    full.fill(blood_motion.color.hex("#ff3322"))
+    sc.add(full)
+    let left = blood_motion.layer.rect(80.0, 90.0)
+    left.move_to(40.0, 45.0)
+    left.fill(blood_motion.color.WHITE)
+    sc.post(effects.pixel.presets.luma_matte(left, 1.0))
+    let a = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let (_, _, _, la) = px(a, 160u64, 20u64, 45u64)
+    let (_, _, _, ra) = px(a, 160u64, 140u64, 45u64)
+    assert la == 255u8
+    assert ra == 0u8
+
+    let sc2 = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc2.background(blood_motion.color.TRANSPARENT)
+    let full2 = blood_motion.layer.rect(160.0, 90.0)
+    full2.move_to(80.0, 45.0)
+    full2.fill(blood_motion.color.hex("#ff3322"))
+    sc2.add(full2)
+    let right = blood_motion.layer.rect(80.0, 90.0)
+    right.move_to(120.0, 45.0)
+    right.fill(blood_motion.color.WHITE)
+    sc2.post(effects.pixel.presets.alpha_matte(right, 1.0))
+    let b = blood_motion.scene.render_frame(sc2, fb, 0u64)
+    let (_, _, _, la2) = px(b, 160u64, 20u64, 45u64)
+    let (_, _, _, ra2) = px(b, 160u64, 140u64, 45u64)
+    assert la2 == 0u8
+    assert ra2 == 255u8
+}

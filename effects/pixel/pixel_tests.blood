@@ -1,0 +1,360 @@
+/// Behavioural tests for the pixel effect stack: every op is deterministic, changes pixels
+/// where it should, and preserves the buffer contract (w*h*4, straight alpha).
+namespace effects.pixel.pixel_tests
+
+fn solid(w: u64, h: u64, r: u8, g: u8, b: u8, a: u8) -> Vec<u8> {
+    let v: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            v.push(r); v.push(g); v.push(b); v.push(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    v
+}
+
+fn split(w: u64, h: u64) -> Vec<u8> {
+    let v: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            if x < w / 2u64 { v.push(255u8); v.push(0u8); v.push(0u8) } else { v.push(0u8); v.push(0u8); v.push(255u8) }
+            v.push(255u8)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    v
+}
+
+fn grad(w: u64, h: u64) -> Vec<u8> {
+    let v: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let r = (x * 255u64 / (w - 1u64)).to_u8()
+            let g = (y * 255u64 / (h - 1u64)).to_u8()
+            v.push(r); v.push(g); v.push(128u8); v.push(255u8)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    v
+}
+
+fn at(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+fn apply(src: Vec<u8>, w: u64, h: u64, op: blood_motion.fx.PixelOp, t: f32) -> Vec<u8> {
+    blood_motion.fx.apply_pixel(src.clone(), w, h, op, t, 0u64)
+}
+
+test "registry lists every pixel effect and resolves by name" {
+    let names = effects.pixel.registry.names()
+    assert names.len() >= 45u64
+    assert effects.pixel.registry.has("halftone")
+    assert effects.pixel.registry.has("motion-blur")
+    assert effects.pixel.registry.has("noiseDissolve")
+    assert !effects.pixel.registry.has("bogus")
+    for n in names.view_of() {
+        let norm = blood_motion.textutil.normalize(n)
+        assert blood_motion.registry.has_effect(n)
+        if norm != "lumamatte" && norm != "alphamatte" {
+            assert effects.pixel.registry.op_by_name(n, 4.0) is .Some(_)
+        }
+    }
+    assert blood_motion.registry.post_by_name("halftone", 6.0).is_some()
+}
+
+test "motion, zoom and radial blurs mix neighbouring pixels" {
+    let src = split(16u64, 16u64)
+    let mb = apply(src, 16u64, 16u64, effects.pixel.presets.motion_blur(0.0, 8.0), 0.0)
+    let (r, g, b, a) = at(mb, 16u64, 8u64, 8u64)
+    assert r > 20u8 && b > 20u8 && a == 255u8
+    assert g < 20u8
+    let zb = apply(src, 16u64, 16u64, effects.pixel.presets.zoom_blur(0.4), 0.0)
+    let (_, _, _, za) = at(zb, 16u64, 3u64, 3u64)
+    assert za == 255u8
+    assert zb.len() == src.len()
+    let rb = apply(src, 16u64, 16u64, effects.pixel.presets.radial_blur(24.0), 0.0)
+    let (rr, _, bb, _) = at(rb, 16u64, 4u64, 8u64)
+    assert rr > 0u8 || bb > 0u8
+    let again = apply(src, 16u64, 16u64, effects.pixel.presets.radial_blur(24.0), 0.0)
+    assert rb == again
+}
+
+test "box, gaussian and frosted blurs soften edges and keep flat fills" {
+    let flat = solid(8u64, 8u64, 100u8, 150u8, 200u8, 255u8)
+    let b = blood_motion.fx.box_blur(flat.clone(), 8u64, 8u64, 2.0)
+    let (r, g, bl, a) = at(b, 8u64, 3u64, 3u64)
+    assert r > 95u8 && r < 105u8 && g > 145u8 && g < 155u8 && bl > 195u8 && bl < 205u8 && a == 255u8
+    let src = split(16u64, 16u64)
+    let gb = apply(src, 16u64, 16u64, effects.pixel.presets.gaussian_blur(4.0), 0.0)
+    let (gr, _, gblue, _) = at(gb, 16u64, 8u64, 8u64)
+    assert gr > 10u8 && gblue > 10u8
+    let fg = apply(src, 16u64, 16u64, effects.pixel.presets.frosted_glass(4.0, 0.12), 0.0)
+    assert fg.len() == src.len()
+    assert fg != src
+}
+
+test "noise and particle dissolves remove pixels progressively" {
+    let src = grad(20u64, 20u64)
+    let none = apply(src, 20u64, 20u64, effects.pixel.presets.noise_dissolve(0.0, 8.0, 3u64), 0.0)
+    assert none == src
+    let all = apply(src, 20u64, 20u64, effects.pixel.presets.noise_dissolve(1.0, 8.0, 3u64), 0.0)
+    let o = (5u64 * 20u64 + 5u64) * 4u64
+    assert all[o + 3u64] == 0u8
+    let half = apply(src, 20u64, 20u64, effects.pixel.presets.noise_dissolve(0.5, 8.0, 3u64), 0.0)
+    let mut_clear: u64 = 0u64
+    let mut_kept: u64 = 0u64
+    let i: u64 = 3u64
+    while i < half.len() {
+        if half[i] == 0u8 { mut_clear += 1u64 } else { mut_kept += 1u64 }
+        i += 4u64
+    }
+    assert mut_clear > 20u64 && mut_kept > 20u64
+    let pd = apply(src, 20u64, 20u64, effects.pixel.presets.particle_dissolve(0.6, 4.0, 2u64), 0.0)
+    let mut_gone: u64 = 0u64
+    let j: u64 = 3u64
+    while j < pd.len() {
+        if pd[j] == 0u8 { mut_gone += 1u64 }
+        j += 4u64
+    }
+    assert mut_gone > 40u64
+}
+
+test "displacement, ripple and wave warp the image deterministically" {
+    let src = grad(24u64, 24u64)
+    let d1 = apply(src, 24u64, 24u64, effects.pixel.presets.displace(4.0, 8.0, 5u64), 0.0)
+    let d2 = apply(src, 24u64, 24u64, effects.pixel.presets.displace(4.0, 8.0, 5u64), 0.0)
+    let d3 = apply(src, 24u64, 24u64, effects.pixel.presets.displace(4.0, 8.0, 9u64), 0.0)
+    assert d1 == d2
+    assert d1 != d3
+    assert d1 != src
+    let r0 = apply(src, 24u64, 24u64, effects.pixel.presets.ripple(3.0, 10.0, 1.0), 0.0)
+    let r1 = apply(src, 24u64, 24u64, effects.pixel.presets.ripple(3.0, 10.0, 1.0), 0.25)
+    assert r0 != r1
+    let w0 = apply(src, 24u64, 24u64, effects.pixel.presets.wave(3.0, 12.0, 1.0), 0.0)
+    let w1 = apply(src, 24u64, 24u64, effects.pixel.presets.wave(3.0, 12.0, 1.0), 0.25)
+    assert w0 != w1
+    assert w0.len() == src.len()
+}
+
+test "pixelate, posterize and threshold quantise" {
+    let src = grad(16u64, 16u64)
+    let pxb = apply(src, 16u64, 16u64, effects.pixel.presets.pixelate(4.0), 0.0)
+    let a = at(pxb, 16u64, 0u64, 0u64)
+    let b = at(pxb, 16u64, 3u64, 3u64)
+    assert a == b
+    let two = solid(4u64, 4u64, 100u8, 100u8, 100u8, 255u8)
+    let post = apply(two, 4u64, 4u64, effects.pixel.presets.posterize(2.0), 0.0)
+    let (pr, _, _, _) = at(post, 4u64, 1u64, 1u64)
+    assert pr == 0u8 || pr == 255u8
+    let four = apply(solid(2u64, 2u64, 130u8, 130u8, 130u8, 255u8), 2u64, 2u64, effects.pixel.presets.posterize(4.0), 0.0)
+    let (fr, _, _, _) = at(four, 2u64, 0u64, 0u64)
+    assert fr == 85u8 || fr == 170u8
+    let half = split(8u64, 8u64)
+    let th = apply(half, 8u64, 8u64, effects.pixel.presets.threshold(0.5), 0.0)
+    let (tr, tg, tb, _) = at(th, 8u64, 1u64, 1u64)
+    assert tr == 0u8 && tg == 0u8 && tb == 0u8
+}
+
+test "duotone, tritone, levels, curves and colour grades" {
+    let w = 4u64
+    let src = grad(w, 4u64)
+    let du = apply(solid(2u64, 2u64, 0u8, 0u8, 0u8, 255u8), 2u64, 2u64, effects.pixel.presets.duotone(blood_motion.color.hex("#000000"), blood_motion.color.hex("#ffffff")), 0.0)
+    let (dr, _, _, _) = at(du, 2u64, 0u64, 0u64)
+    assert dr == 0u8
+    let tri = apply(solid(2u64, 2u64, 128u8, 128u8, 128u8, 255u8), 2u64, 2u64, effects.pixel.presets.tritone(blood_motion.color.hex("#000000"), blood_motion.color.hex("#ff0000"), blood_motion.color.hex("#ffffff")), 0.0)
+    let (tr, _, _, _) = at(tri, 2u64, 0u64, 0u64)
+    assert tr > 240u8
+    let lv = apply(solid(2u64, 2u64, 64u8, 64u8, 64u8, 255u8), 2u64, 2u64, effects.pixel.presets.levels(0.0, 0.5, 1.0), 0.0)
+    let (lr, _, _, _) = at(lv, 2u64, 0u64, 0u64)
+    assert lr == 128u8 || lr == 127u8
+    let cv = apply(solid(2u64, 2u64, 64u8, 64u8, 64u8, 255u8), 2u64, 2u64, effects.pixel.presets.curves(1.0), 0.0)
+    let (cr, _, _, _) = at(cv, 2u64, 0u64, 0u64)
+    assert cr < 64u8
+    let gh = apply(solid(2u64, 2u64, 255u8, 0u8, 0u8, 255u8), 2u64, 2u64, effects.pixel.presets.hue_shift(120.0), 0.0)
+    let (hr, hg, hb, _) = at(gh, 2u64, 0u64, 0u64)
+    assert hg > hr && hg > hb
+    let gs = apply(solid(2u64, 2u64, 255u8, 0u8, 0u8, 255u8), 2u64, 2u64, effects.pixel.presets.saturation(0.0), 0.0)
+    let (sr, sg, sb, _) = at(gs, 2u64, 0u64, 0u64)
+    assert sr == sg && sg == sb
+    let gb = apply(solid(2u64, 2u64, 100u8, 100u8, 100u8, 255u8), 2u64, 2u64, effects.pixel.presets.brightness(0.2), 0.0)
+    let (br, _, _, _) = at(gb, 2u64, 0u64, 0u64)
+    assert br > 145u8
+    let gc = apply(solid(2u64, 2u64, 64u8, 64u8, 64u8, 255u8), 2u64, 2u64, effects.pixel.presets.contrast(2.0), 0.0)
+    let (ctr, _, _, _) = at(gc, 2u64, 0u64, 0u64)
+    assert ctr < 10u8
+    let mat = blood_motion.fx.ColorMatrix { r0: 0.0, r1: 1.0, r2: 0.0, r3: 0.0, g0: 0.0, g1: 0.0, g2: 1.0, g3: 0.0, b0: 1.0, b1: 0.0, b2: 0.0, b3: 0.0 }
+    let gm = apply(solid(2u64, 2u64, 255u8, 0u8, 0u8, 255u8), 2u64, 2u64, effects.pixel.presets.color_matrix(mat), 0.0)
+    let (mr, mg, mb, _) = at(gm, 2u64, 0u64, 0u64)
+    assert mr == 0u8 && mg == 0u8 && mb == 255u8
+}
+
+test "inner shadow, bevel, emboss and soft shadow add depth" {
+    let mut_box = solid(16u64, 16u64, 0u8, 0u8, 0u8, 0u8)
+    let yy: u64 = 4u64
+    while yy < 12u64 {
+        let xx: u64 = 4u64
+        while xx < 12u64 {
+            let oo = (yy * 16u64 + xx) * 4u64
+            mut_box[oo] = 200u8
+            mut_box[oo + 1u64] = 200u8
+            mut_box[oo + 2u64] = 200u8
+            mut_box[oo + 3u64] = 255u8
+            xx += 1u64
+        }
+        yy += 1u64
+    }
+    let inner = apply(mut_box, 16u64, 16u64, effects.pixel.presets.inner_shadow(2.0, 2.0, 3.0, 0.8), 0.0)
+    let (ir, _, _, _) = at(inner, 16u64, 4u64, 4u64)
+    let (ir2, _, _, _) = at(inner, 16u64, 8u64, 8u64)
+    assert ir < ir2
+    let src = solid(16u64, 16u64, 200u8, 200u8, 200u8, 255u8)
+    let src2 = grad(16u64, 16u64)
+    let bv = apply(src2, 16u64, 16u64, effects.pixel.presets.bevel(2.0, 2.0, -45.0), 0.0)
+    assert bv != src2
+    let em = apply(src2, 16u64, 16u64, effects.pixel.presets.emboss(2.0), 0.0)
+    assert em != src2
+    let mut_hole = solid(16u64, 16u64, 0u8, 0u8, 0u8, 0u8)
+    let inner_box = (8u64 * 16u64 + 8u64) * 4u64
+    mut_hole[inner_box] = 255u8
+    mut_hole[inner_box + 1u64] = 0u8
+    mut_hole[inner_box + 2u64] = 0u8
+    mut_hole[inner_box + 3u64] = 255u8
+    let sh = apply(mut_hole, 16u64, 16u64, effects.pixel.presets.soft_shadow(2.0, 2.0, 3.0, 0.8), 0.0)
+    let (_, _, _, sa) = at(sh, 16u64, 9u64, 9u64)
+    assert sa > 5u8
+}
+
+test "exposure flash, scanlines and vignette shape the frame" {
+    let src = solid(8u64, 8u64, 80u8, 80u8, 80u8, 255u8)
+    let fl = apply(src, 8u64, 8u64, effects.pixel.presets.exposure_flash(1.0, blood_motion.color.WHITE), 0.0)
+    let (fr, fg, fb, _) = at(fl, 8u64, 4u64, 4u64)
+    assert fr == 255u8 && fg == 255u8 && fb == 255u8
+    let sc = apply(src, 8u64, 8u64, effects.pixel.presets.scanlines(4.0, 1.0, 0.5), 0.0)
+    let (r0, _, _, _) = at(sc, 8u64, 0u64, 0u64)
+    let (r2, _, _, _) = at(sc, 8u64, 0u64, 2u64)
+    assert r0 < r2
+    let big = solid(16u64, 16u64, 80u8, 80u8, 80u8, 255u8)
+    let vg = apply(big, 16u64, 16u64, effects.pixel.presets.soft_vignette(0.8, 0.2, 0.5, blood_motion.color.BLACK), 0.0)
+    let (cr, _, _, _) = at(vg, 16u64, 8u64, 8u64)
+    let (er, _, _, _) = at(vg, 16u64, 0u64, 0u64)
+    assert er < cr
+}
+
+test "glitch and VHS wobble animate per frame and split channels" {
+    let src = grad(24u64, 24u64)
+    let g1 = blood_motion.fx.apply_pixel(src.clone(), 24u64, 24u64, effects.pixel.presets.glitch(3.0, 4.0, 0.8, 1u64), 0.0, 0u64)
+    let g1b = blood_motion.fx.apply_pixel(src.clone(), 24u64, 24u64, effects.pixel.presets.glitch(3.0, 4.0, 0.8, 1u64), 0.0, 0u64)
+    let g2 = blood_motion.fx.apply_pixel(src.clone(), 24u64, 24u64, effects.pixel.presets.glitch(3.0, 4.0, 0.8, 1u64), 0.0, 1u64)
+    assert g1 == g1b
+    assert g1 != src
+    assert g1 != g2
+    let v0 = apply(src, 24u64, 24u64, effects.pixel.presets.vhs_wobble(3.0, 12.0, 1.0), 0.0)
+    let v1 = apply(src, 24u64, 24u64, effects.pixel.presets.vhs_wobble(3.0, 12.0, 1.0), 0.3)
+    assert v0 != v1
+}
+
+test "halftone, line halftone and CMYK halftone render dot screens" {
+    let src = grad(32u64, 32u64)
+    let ht = apply(src, 32u64, 32u64, effects.pixel.presets.halftone(4.0, 45.0), 0.0)
+    let (r, g, b, a) = at(ht, 32u64, 5u64, 5u64)
+    assert (r == 0u8 || r == 255u8) && r == g && g == b && a == 255u8
+    let dark = solid(16u64, 16u64, 0u8, 0u8, 0u8, 255u8)
+    let hd = apply(dark, 16u64, 16u64, effects.pixel.presets.halftone(4.0, 0.0), 0.0)
+    let light = solid(16u64, 16u64, 255u8, 255u8, 255u8, 255u8)
+    let hl = apply(light, 16u64, 16u64, effects.pixel.presets.halftone(4.0, 0.0), 0.0)
+    let mut_dark_black: u64 = 0u64
+    let mut_light_black: u64 = 0u64
+    let i: u64 = 0u64
+    while i < hd.len() {
+        if hd[i] == 0u8 { mut_dark_black += 1u64 }
+        if hl[i] == 0u8 { mut_light_black += 1u64 }
+        i += 4u64
+    }
+    assert mut_dark_black > mut_light_black
+    let hln = apply(src, 32u64, 32u64, effects.pixel.presets.halftone_line(4.0, 30.0), 0.0)
+    let (lr, _, _, _) = at(hln, 32u64, 8u64, 8u64)
+    assert lr == 0u8 || lr == 255u8
+    let cmyk = apply(src, 32u64, 32u64, effects.pixel.presets.halftone_cmyk(4.0), 0.0)
+    assert cmyk.len() == src.len()
+    assert cmyk != src
+    let cmyk2 = apply(src, 32u64, 32u64, effects.pixel.presets.halftone_cmyk(4.0), 0.0)
+    assert cmyk == cmyk2
+}
+
+test "dot matrix, film grain, bloom, light leak, chroma and edge ops" {
+    let src = grad(24u64, 24u64)
+    let dm0 = apply(src, 24u64, 24u64, effects.pixel.presets.dot_matrix(4.0, 1.5, 0.6, 3u64, 8.0), 0.0)
+    let dm1 = apply(src, 24u64, 24u64, effects.pixel.presets.dot_matrix(4.0, 1.5, 0.6, 3u64, 8.0), 1.0)
+    assert dm0 != src
+    assert dm0 != dm1
+    let flat = solid(8u64, 8u64, 120u8, 120u8, 120u8, 255u8)
+    assert apply(flat, 8u64, 8u64, effects.pixel.presets.film_grain(0.0, 1.0), 0.0) == flat
+    let fg1 = blood_motion.fx.apply_pixel(flat.clone(), 8u64, 8u64, effects.pixel.presets.film_grain(0.2, 1.0), 0.0, 0u64)
+    let fg2 = blood_motion.fx.apply_pixel(flat.clone(), 8u64, 8u64, effects.pixel.presets.film_grain(0.2, 1.0), 0.0, 1u64)
+    assert fg1 != flat && fg1 != fg2
+    let dark = solid(16u64, 16u64, 20u8, 20u8, 20u8, 255u8)
+    let mut_bright = dark.clone()
+    let li = (8u64 * 16u64 + 8u64) * 4u64
+    mut_bright[li] = 255u8; mut_bright[li + 1u64] = 255u8; mut_bright[li + 2u64] = 255u8
+    let bl = apply(mut_bright, 16u64, 16u64, effects.pixel.presets.bloom(4.0, 1.0, 0.5), 0.0)
+    let (br, _, _, _) = at(bl, 16u64, 10u64, 8u64)
+    assert br > 20u8
+    let ll = apply(dark, 16u64, 16u64, effects.pixel.presets.light_leak(0.5, 0.5, 0.4, 0.8, blood_motion.color.hex("#ffaa00")), 0.0)
+    let (lcr, _, _, _) = at(ll, 16u64, 8u64, 8u64)
+    let (ler, _, _, _) = at(ll, 16u64, 0u64, 15u64)
+    assert lcr > ler
+    let cr = apply(src, 24u64, 24u64, effects.pixel.presets.chroma_radial(0.05), 0.0)
+    let cd = apply(src, 24u64, 24u64, effects.pixel.presets.chroma_directional(0.0, 2.0), 0.0)
+    assert cr != src && cd != src
+    let sh = apply(src, 24u64, 24u64, effects.pixel.presets.sharpen(1.5), 0.0)
+    assert sh != src
+    let flat_ed = apply(flat, 8u64, 8u64, effects.pixel.presets.edge_detect(1.0), 0.0)
+    let (er, _, _, _) = at(flat_ed, 8u64, 4u64, 4u64)
+    assert er == 0u8
+    let ed = apply(src, 24u64, 24u64, effects.pixel.presets.edge_detect(1.0), 0.0)
+    let (dr, _, _, _) = at(ed, 24u64, 12u64, 12u64)
+    assert dr > 0u8
+}
+
+test "luma and alpha mattes multiply destination alpha" {
+    let src = solid(4u64, 4u64, 200u8, 100u8, 50u8, 255u8)
+    let white = solid(4u64, 4u64, 255u8, 255u8, 255u8, 255u8)
+    let black = solid(4u64, 4u64, 0u8, 0u8, 0u8, 255u8)
+    let kept = blood_motion.fx.luma_matte(src.clone(), white, 4u64, 4u64, 1.0)
+    let (_, _, _, ka) = at(kept, 4u64, 1u64, 1u64)
+    assert ka == 255u8
+    let cut = blood_motion.fx.luma_matte(src.clone(), black, 4u64, 4u64, 1.0)
+    let (_, _, _, ca) = at(cut, 4u64, 1u64, 1u64)
+    assert ca == 0u8
+    let half = blood_motion.fx.luma_matte(src.clone(), black, 4u64, 4u64, 0.5)
+    let (_, _, _, ha) = at(half, 4u64, 1u64, 1u64)
+    assert ha > 100u8 && ha < 150u8
+    let clear = solid(4u64, 4u64, 0u8, 0u8, 0u8, 0u8)
+    let am = blood_motion.fx.alpha_matte(src.clone(), clear, 4u64, 4u64, 1.0)
+    let (_, _, _, aa) = at(am, 4u64, 1u64, 1u64)
+    assert aa == 0u8
+}
+
+test "scale_pixel_op scales the primary strength parameter" {
+    let op = effects.pixel.presets.pixelate(4.0)
+    let scaled = blood_motion.fx.scale_pixel_op(op, 2.0)
+    assert scaled is .Pixelate { .. }
+    let cell = match scaled { .Pixelate { cell } => cell, _ => -1.0 }
+    assert cell == 8.0
+    let op2 = effects.pixel.presets.ripple(4.0, 10.0, 1.0)
+    let sc2 = blood_motion.fx.scale_pixel_op(op2, 0.5)
+    let got: (f32, f32, f32) = match sc2 { .Ripple { amp, wavelength, speed } => (amp, wavelength, speed), _ => (-1.0, -1.0, -1.0) }
+    let (amp, wavelength, speed) = got
+    assert amp == 2.0 && wavelength == 10.0 && speed == 1.0
+}

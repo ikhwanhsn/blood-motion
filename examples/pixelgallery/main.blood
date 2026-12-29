@@ -1,0 +1,301 @@
+/// Pixel gallery: renders every `effects.pixel` effect as a labelled contact-sheet PNG and a
+/// short 1280x720 showcase MP4.
+///
+///   blood run examples.pixelgallery.main -- sheet --out demos/pixel-effects-contact-sheet.png
+///   blood run examples.pixelgallery.main -- render --out demos/pixel-showcase.mp4
+namespace examples.pixelgallery
+
+struct Entry {
+    pub name: str
+    pub post: blood_motion.scene.PostFx
+}
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn p(op: blood_motion.fx.PixelOp) -> blood_motion.scene.PostFx {
+    blood_motion.scene.PostFx.Pixel(op.clone())
+}
+
+fn sample_scene(w: u64, h: u64, fps: u64, duration: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(w, h, fps, duration)
+    sc.background(blood_motion.color.TRANSPARENT)
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    let panel = blood_motion.layer.round_rect(wf - 36.0, hf - 36.0, 20.0)
+    panel.move_to(wf * 0.5, hf * 0.5)
+    panel.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#3f6bff"), blood_motion.color.hex("#a24bff")).angle(135.0)))
+    panel.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, hf * 0.5),
+        blood_motion.track.k(duration, hf * 0.5 + 6.0),
+    ]))
+    sc.add(panel)
+
+    let orb = blood_motion.layer.circle(hf * 0.16)
+    orb.move_to(wf * 0.27, hf * 0.38)
+    orb.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#ffe27a"), blood_motion.color.hex("#ff8a3d")).angle(90.0)))
+    orb.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, wf * 0.27),
+        blood_motion.track.k(duration, wf * 0.34),
+    ]))
+    sc.add(orb)
+
+    let star = blood_motion.layer.star(5u64, hf * 0.13, hf * 0.055)
+    star.move_to(wf * 0.74, hf * 0.32)
+    star.fill(blood_motion.color.WHITE)
+    star.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -12.0),
+        blood_motion.track.k(duration, 18.0),
+    ]))
+    sc.add(star)
+
+    let pill = blood_motion.layer.round_rect(wf * 0.42, hf * 0.075, hf * 0.0375)
+    pill.move_to(wf * 0.5, hf * 0.74)
+    pill.fill(blood_motion.color.hex("#ffffff"))
+    pill.alpha(0.88)
+    sc.add(pill)
+
+    let title = blood_motion.layer.text("Aa", hf * 0.3, "black")
+    title.move_to(wf * 0.5, hf * 0.47)
+    title.fill(blood_motion.color.WHITE)
+    sc.add(title)
+    sc
+}
+
+fn matte_luma() -> blood_motion.layer.Layer {
+    let m = blood_motion.layer.circle(44.0)
+    m.move_to(160.0, 80.0)
+    m.fill(blood_motion.color.WHITE)
+    m
+}
+
+fn matte_alpha() -> blood_motion.layer.Layer {
+    let m = blood_motion.layer.star(5u64, 70.0, 32.0)
+    m.move_to(160.0, 84.0)
+    m.fill(blood_motion.color.WHITE)
+    m
+}
+
+fn gallery() -> Vec<Entry> {
+    let list: Vec<Entry> = Vec.with_capacity<Entry>(48)
+    list.push(Entry { name: "motionBlur", post: p(effects.pixel.presets.motion_blur(32.0, 18.0)) })
+    list.push(Entry { name: "zoomBlur", post: p(effects.pixel.presets.zoom_blur(0.35)) })
+    list.push(Entry { name: "radialBlur", post: p(effects.pixel.presets.radial_blur(14.0)) })
+    list.push(Entry { name: "boxBlur", post: p(effects.pixel.presets.box_blur(5.0)) })
+    list.push(Entry { name: "gaussianBlur", post: p(effects.pixel.presets.gaussian_blur(8.0)) })
+    list.push(Entry { name: "frostedGlass", post: p(effects.pixel.presets.frosted_glass(9.0, 0.16)) })
+    list.push(Entry { name: "noiseDissolve", post: p(effects.pixel.presets.noise_dissolve(0.45, 7.0, 3u64)) })
+    list.push(Entry { name: "particleDissolve", post: p(effects.pixel.presets.particle_dissolve(0.45, 9.0, 3u64)) })
+    list.push(Entry { name: "displace", post: p(effects.pixel.presets.displace(14.0, 26.0, 5u64)) })
+    list.push(Entry { name: "ripple", post: p(effects.pixel.presets.ripple(8.0, 28.0, 1.5)) })
+    list.push(Entry { name: "wave", post: p(effects.pixel.presets.wave(10.0, 46.0, 1.2)) })
+    list.push(Entry { name: "pixelate", post: p(effects.pixel.presets.pixelate(8.0)) })
+    list.push(Entry { name: "posterize", post: p(effects.pixel.presets.posterize(5.0)) })
+    list.push(Entry { name: "threshold", post: p(effects.pixel.presets.threshold(0.45)) })
+    list.push(Entry { name: "duotone", post: p(effects.pixel.presets.duotone(blood_motion.color.hex("#141a46"), blood_motion.color.hex("#ffe9b8"))) })
+    list.push(Entry { name: "tritone", post: p(effects.pixel.presets.tritone(blood_motion.color.hex("#140b2e"), blood_motion.color.hex("#8c4cf0"), blood_motion.color.hex("#ffe9b8"))) })
+    list.push(Entry { name: "levels", post: p(effects.pixel.presets.levels(0.08, 0.82, 1.25)) })
+    list.push(Entry { name: "curves", post: p(effects.pixel.presets.curves(1.4)) })
+    list.push(Entry { name: "hueShift", post: p(effects.pixel.presets.hue_shift(110.0)) })
+    list.push(Entry { name: "saturation", post: p(effects.pixel.presets.saturation(2.2)) })
+    list.push(Entry { name: "brightness", post: p(effects.pixel.presets.brightness(0.12)) })
+    list.push(Entry { name: "contrast", post: p(effects.pixel.presets.contrast(1.6)) })
+    list.push(Entry { name: "colorMatrix", post: p(effects.pixel.presets.color_matrix(blood_motion.fx.ColorMatrix { r0: 1.15, r1: -0.08, r2: 0.02, r3: 0.02, g0: 0.02, g1: 1.02, g2: 0.0, g3: 0.0, b0: -0.05, b1: 0.06, b2: 0.86, b3: 0.05 })) })
+    list.push(Entry { name: "innerShadow", post: p(effects.pixel.presets.inner_shadow(3.0, 5.0, 9.0, 0.85)) })
+    list.push(Entry { name: "bevel", post: p(effects.pixel.presets.bevel(5.0, 2.6, -45.0)) })
+    list.push(Entry { name: "emboss", post: p(effects.pixel.presets.emboss(2.2)) })
+    list.push(Entry { name: "exposureFlash", post: p(effects.pixel.presets.exposure_flash(0.38, blood_motion.color.WHITE)) })
+    list.push(Entry { name: "scanlines", post: p(effects.pixel.presets.scanlines(4.0, 1.6, 0.45)) })
+    list.push(Entry { name: "glitch", post: p(effects.pixel.presets.glitch(7.0, 10.0, 0.7, 3u64)) })
+    list.push(Entry { name: "vhsWobble", post: p(effects.pixel.presets.vhs_wobble(5.0, 40.0, 1.5)) })
+    list.push(Entry { name: "halftone", post: p(effects.pixel.presets.halftone(5.0, 45.0)) })
+    list.push(Entry { name: "halftoneLine", post: p(effects.pixel.presets.halftone_line(5.0, 45.0)) })
+    list.push(Entry { name: "halftoneCMYK", post: p(effects.pixel.presets.halftone_cmyk(5.0)) })
+    list.push(Entry { name: "dotMatrix", post: p(effects.pixel.presets.dot_matrix(6.0, 2.0, 0.55, 3u64, 6.0)) })
+    list.push(Entry { name: "filmGrain", post: p(effects.pixel.presets.film_grain(0.4, 1.0)) })
+    list.push(Entry { name: "softVignette", post: p(effects.pixel.presets.soft_vignette(0.85, 0.38, 0.5, blood_motion.color.hex("#0c0a24"))) })
+    list.push(Entry { name: "chromaRadial", post: p(effects.pixel.presets.chroma_radial(0.02)) })
+    list.push(Entry { name: "chromaDirectional", post: p(effects.pixel.presets.chroma_directional(0.0, 3.0)) })
+    list.push(Entry { name: "bloom", post: p(effects.pixel.presets.bloom(10.0, 0.9, 0.45)) })
+    list.push(Entry { name: "lightLeak", post: p(effects.pixel.presets.light_leak(0.85, 0.18, 0.35, 0.9, blood_motion.color.hex("#ff9a4d"))) })
+    list.push(Entry { name: "sharpen", post: p(effects.pixel.presets.sharpen(1.6)) })
+    list.push(Entry { name: "edgeDetect", post: p(effects.pixel.presets.edge_detect(1.0)) })
+    list.push(Entry { name: "softShadow", post: p(effects.pixel.presets.soft_shadow(5.0, 7.0, 10.0, 0.55)) })
+    list.push(Entry { name: "lumaMatte", post: effects.pixel.presets.luma_matte(matte_luma(), 1.0) })
+    list.push(Entry { name: "alphaMatte", post: effects.pixel.presets.alpha_matte(matte_alpha(), 1.0) })
+    list
+}
+
+fn blit(mut dst: Vec<u8>, dst_w: u64, src: Vec<u8>, sw: u64, sh: u64, x0: u64, y0: u64) {
+    let y: u64 = 0u64
+    while y < sh {
+        let x: u64 = 0u64
+        while x < sw {
+            let s = (y * sw + x) * 4u64
+            let d = ((y0 + y) * dst_w + (x0 + x)) * 4u64
+            dst[d] = src[s]
+            dst[d + 1u64] = src[s + 1u64]
+            dst[d + 2u64] = src[s + 2u64]
+            dst[d + 3u64] = src[s + 3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+fn render_sheet(path: str, fonts: blood_motion.layer.FontBook) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let entries = gallery()
+    let cols: u64 = 6u64
+    let cw: u64 = 320u64
+    let ch: u64 = 180u64
+    let header: u64 = 72u64
+    let rows = (entries.len() + cols - 1u64) / cols
+    let sheet_w = cols * cw
+    let sheet_h = header + rows * ch
+    let sheet: Vec<u8> = Vec.filled(sheet_w * sheet_h * 4u64, 0u8)
+    let i: u64 = 0u64
+    while i < sheet_w * sheet_h {
+        sheet[i * 4u64] = 15u8
+        sheet[i * 4u64 + 1u64] = 18u8
+        sheet[i * 4u64 + 2u64] = 34u8
+        sheet[i * 4u64 + 3u64] = 255u8
+        i += 1u64
+    }
+
+    let hidx: u64 = 0u64
+    while hidx < entries.len() {
+        let e = entries[hidx]
+        let sc = sample_scene(cw, ch, 60u64, 1.0)
+        sc.post(e.post)
+        let tile = blood_motion.scene.render_frame(sc, fonts, 0u64)
+        let bg: Vec<u8> = Vec.filled(cw * ch * 4u64, 0u8)
+        let k: u64 = 0u64
+        while k < cw * ch {
+            bg[k * 4u64] = 22u8
+            bg[k * 4u64 + 1u64] = 26u8
+            bg[k * 4u64 + 2u64] = 48u8
+            bg[k * 4u64 + 3u64] = 255u8
+            k += 1u64
+        }
+        blood_motion.fx.composite_into(mut bg, tile, [], 1.0, .Normal)
+        let lab = blood_motion.scene.scene(cw, ch, 60u64, 1.0)
+        lab.background(blood_motion.color.TRANSPARENT)
+        let strip = blood_motion.layer.rect(cw.to_f32(), 26.0)
+        strip.move_to(cw.to_f32() * 0.5, ch.to_f32() - 13.0)
+        strip.fill(blood_motion.color.hex("#000000").with_alpha(0.74))
+        lab.add(strip)
+        let txt = blood_motion.layer.text(e.name, 14.0, "bold")
+        txt.move_to(10.0, ch.to_f32() - 21.0)
+        txt.anchor(.TopLeft)
+        txt.fill(blood_motion.color.WHITE)
+        lab.add(txt)
+        let label = blood_motion.scene.render_frame(lab, fonts, 0u64)
+        blood_motion.fx.composite_into(mut bg, label, [], 1.0, .Normal)
+        let col = hidx % cols
+        let row = hidx / cols
+        blit(mut sheet, sheet_w, bg, cw, ch, col * cw, header + row * ch)
+        hidx += 1u64
+    }
+
+    let head = blood_motion.scene.scene(sheet_w, header, 60u64, 1.0)
+    head.background(blood_motion.color.hex("#0f1222"))
+    let title = blood_motion.layer.text("Blood Motion — pixel effect stack", 30.0, "black")
+    title.move_to(24.0, 18.0)
+    title.anchor(.TopLeft)
+    title.fill(blood_motion.color.WHITE)
+    head.add(title)
+    let sub = blood_motion.layer.text("${entries.len()} named effects · blur · dissolve · warp · grade · texture · glitch · mattes", 14.0, "regular")
+    sub.move_to(26.0, 50.0)
+    sub.anchor(.TopLeft)
+    sub.fill(blood_motion.color.hex("#9aa6d8"))
+    head.add(sub)
+    let hb = blood_motion.scene.render_frame(head, fonts, 0u64)
+    blit(mut sheet, sheet_w, hb, sheet_w, header, 0u64, 0u64)
+
+    let img = image.Image { w: sheet_w.to_u32(), h: sheet_h.to_u32(), pixels: sheet.clone() }
+    let png: Vec<u8> = image.png_encode(img) ?? Vec.with_capacity<u8>(0)
+    if png.len() == 0u64 {
+        std.sys.Stdio.eprintln("contact sheet PNG encode failed")
+        false
+    } else {
+        std.sys.Fs.write(path, png)?
+        std.sys.Stdio.write_out("wrote ${path} (${sheet_w}x${sheet_h}, ${entries.len()} effects)\n")?
+        true
+    }
+}
+
+fn showcase_scene(index: u64) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 1.2)
+    sc.background(blood_motion.color.hex("#0d1024"))
+    let field = blood_motion.layer.rect(1280.0, 720.0)
+    field.move_to(640.0, 360.0)
+    field.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#1b2450"), blood_motion.color.hex("#4b2d8a")).angle(135.0)))
+    sc.add(field)
+    let panel = blood_motion.layer.round_rect(520.0, 300.0, 42.0)
+    panel.move_to(520.0, 360.0)
+    panel.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#4f7cff"), blood_motion.color.hex("#b25cff")).angle(45.0)))
+    panel.animate(.Rotate, blood_motion.track.Track.of([blood_motion.track.k(0.0, -6.0), blood_motion.track.k(1.2, 6.0)]))
+    sc.add(panel)
+    let orb = blood_motion.layer.circle(95.0)
+    orb.move_to(880.0, 440.0)
+    orb.fill(blood_motion.color.hex("#ffb547"))
+    orb.move_to(880.0, 440.0)
+    sc.add(orb)
+    let star = blood_motion.layer.star(5u64, 88.0, 38.0)
+    star.move_to(960.0, 250.0)
+    star.fill(blood_motion.color.WHITE)
+    star.animate(.Rotate, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(1.2, 90.0)]))
+    sc.add(star)
+    let title = blood_motion.layer.text("Pixel FX", 96.0, "black")
+    title.move_to(520.0, 360.0)
+    title.fill(blood_motion.color.WHITE)
+    sc.add(title)
+    let labels = ["motionBlur", "ripple", "glitch", "pixelate", "duotone", "halftone", "bloom", "noiseDissolve"]
+    let label = blood_motion.layer.text(labels[index], 34.0, "bold")
+    label.move_to(80.0, 650.0)
+    label.anchor(.TopLeft)
+    label.fill(blood_motion.color.hex("#dbe4ff"))
+    sc.add(label)
+    match index {
+        0u64 => sc.post(p(effects.pixel.presets.motion_blur(28.0, 26.0)))
+        1u64 => sc.post(p(effects.pixel.presets.ripple(14.0, 48.0, 1.4)))
+        2u64 => sc.post(p(effects.pixel.presets.glitch(9.0, 12.0, 0.8, 5u64)))
+        3u64 => sc.post(p(effects.pixel.presets.pixelate(12.0)))
+        4u64 => sc.post(p(effects.pixel.presets.duotone(blood_motion.color.hex("#161d4d"), blood_motion.color.hex("#ffe7b0"))))
+        5u64 => sc.post(p(effects.pixel.presets.halftone(7.0, 45.0)))
+        6u64 => sc.post(p(effects.pixel.presets.bloom(18.0, 0.9, 0.5)))
+        _ => sc.post(p(effects.pixel.presets.noise_dissolve(0.35, 12.0, 3u64)))
+    }
+    sc
+}
+
+fn showcase_timeline() -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 30u64)
+    let i: u64 = 0u64
+    while i < 8u64 {
+        if i > 0u64 { tl.link(blood_motion.timeline.blur(0.22, 0.4)) }
+        tl.add(showcase_scene(i))
+        i += 1u64
+    }
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    if args.len() > 0u64 && args[0u64] == "sheet" {
+        let out = if args.len() > 2u64 && args[1u64] == "--out" { args[2u64] } else { "demos/pixel-effects-contact-sheet.png" }
+        let ok = render_sheet(out, fonts)?
+        if !ok { return }
+    } else {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, showcase_timeline(), fonts)? }
+    }
+}

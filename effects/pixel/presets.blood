@@ -1,0 +1,151 @@
+/// Named constructors for every pixel op (with sensible stock parameters) plus `post` and
+/// `layer_effect` bridges, so compositions can call effects by name.
+namespace effects.pixel.presets
+
+pub fn post(op: blood_motion.fx.PixelOp) -> blood_motion.scene.PostFx {
+    blood_motion.scene.PostFx.Pixel(op.clone())
+}
+
+pub fn layer_effect(op: blood_motion.fx.PixelOp) -> blood_motion.layer.Fx {
+    blood_motion.layer.pixel_fx(op)
+}
+
+pub fn motion_blur(angle: f32, length: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.MotionBlur { angle, length, samples: 16u64 }
+}
+pub fn zoom_blur(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.ZoomBlur { amount, samples: 16u64 }
+}
+pub fn radial_blur(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.RadialBlur { amount, samples: 16u64 }
+}
+pub fn box_blur(radius: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.BoxBlur(radius)
+}
+pub fn gaussian_blur(radius: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.GaussianBlur(radius)
+}
+pub fn frosted_glass(radius: f32, grain: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.FrostedGlass { radius, grain }
+}
+pub fn noise_dissolve(amount: f32, scale: f32, seed: u64) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.NoiseDissolve { amount, scale, seed }
+}
+pub fn particle_dissolve(amount: f32, size: f32, seed: u64) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.ParticleDissolve { amount, size, seed }
+}
+pub fn displace(amount: f32, scale: f32, seed: u64) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Displace { amount, scale, seed }
+}
+pub fn ripple(amp: f32, wavelength: f32, speed: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Ripple { amp, wavelength, speed }
+}
+pub fn wave(amp: f32, wavelength: f32, speed: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Wave { amp, wavelength, speed }
+}
+pub fn pixelate(cell: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Pixelate { cell }
+}
+pub fn posterize(levels: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Posterize { levels }
+}
+pub fn threshold(level: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Threshold { level }
+}
+pub fn duotone(dark: blood_motion.color.Rgba, light: blood_motion.color.Rgba) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Duotone { dark, light }
+}
+pub fn tritone(dark: blood_motion.color.Rgba, mid: blood_motion.color.Rgba, light: blood_motion.color.Rgba) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Tritone { dark, mid, light }
+}
+pub fn levels(black: f32, white: f32, gamma: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Levels { black, white, gamma }
+}
+pub fn curves(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Curves { amount }
+}
+pub fn hue_shift(degrees: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.HueShift { degrees }
+}
+pub fn saturation(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Saturation { amount }
+}
+pub fn brightness(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Brightness { amount }
+}
+pub fn contrast(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Contrast { amount }
+}
+pub fn color_matrix(m: blood_motion.fx.ColorMatrix) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.ColorMatrix(m.clone())
+}
+pub fn inner_shadow(dx: f32, dy: f32, blur: f32, opacity: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.InnerShadow { dx, dy, blur, opacity }
+}
+pub fn bevel(size: f32, depth: f32, angle: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Bevel { size, depth, angle }
+}
+pub fn emboss(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Emboss { amount }
+}
+pub fn exposure_flash(amount: f32, color: blood_motion.color.Rgba) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.ExposureFlash { amount, color }
+}
+pub fn scanlines(spacing: f32, thickness: f32, opacity: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Scanlines { spacing, thickness, opacity }
+}
+pub fn glitch(rgb_split: f32, row_shift: f32, streak: f32, seed: u64) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Glitch { rgbSplit: rgb_split, rowShift: row_shift, streak, seed }
+}
+pub fn vhs_wobble(amount: f32, wavelength: f32, speed: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.VhsWobble { amount, wavelength, speed }
+}
+pub fn halftone(cell: f32, angle: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Halftone { cell, angle }
+}
+pub fn halftone_line(cell: f32, angle: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.HalftoneLine { cell, angle }
+}
+pub fn halftone_cmyk(cell: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.HalftoneCMYK { cell }
+}
+pub fn dot_matrix(cell: f32, dot: f32, opacity: f32, seed: u64, drift: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.DotMatrix { cell, dot, opacity, seed, drift }
+}
+pub fn film_grain(amount: f32, size: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.FilmGrain { amount, size }
+}
+pub fn soft_vignette(strength: f32, radius: f32, softness: f32, color: blood_motion.color.Rgba) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.SoftVignette { strength, radius, softness, color }
+}
+pub fn chroma_radial(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.ChromaRadial { amount }
+}
+pub fn chroma_directional(angle: f32, amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.ChromaDirectional { angle, amount }
+}
+pub fn bloom(radius: f32, intensity: f32, threshold: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Bloom { radius, intensity, threshold }
+}
+pub fn light_leak(x: f32, y: f32, radius: f32, intensity: f32, color: blood_motion.color.Rgba) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.LightLeak { x, y, radius, color, intensity }
+}
+pub fn sharpen(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.Sharpen { amount }
+}
+pub fn edge_detect(amount: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.EdgeDetect { amount }
+}
+pub fn soft_shadow(dx: f32, dy: f32, blur: f32, opacity: f32) -> blood_motion.fx.PixelOp {
+    blood_motion.fx.PixelOp.SoftShadow { dx, dy, blur, opacity }
+}
+
+/// Masks a scene by a layer's luminance (luma matte): bright areas reveal, dark areas hide.
+pub fn luma_matte(layer: blood_motion.layer.Layer, strength: f32) -> blood_motion.scene.PostFx {
+    blood_motion.scene.PostFx.LumaMatte { layer: layer.clone(), strength }
+}
+
+/// Masks a scene by a layer's alpha (alpha matte): opaque areas reveal, transparent hide.
+pub fn alpha_matte(layer: blood_motion.layer.Layer, strength: f32) -> blood_motion.scene.PostFx {
+    blood_motion.scene.PostFx.AlphaMatte { layer: layer.clone(), strength }
+}

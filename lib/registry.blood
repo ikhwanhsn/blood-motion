@@ -3,7 +3,10 @@
 /// function next to its implementation and one arm here — see docs/adding-effects.md.
 namespace blood_motion.registry
 
-pub fn effects() -> Vec<str> { ["shadow", "glow", "blur", "vignette", "grain", "chroma", "frameGlow"] }
+pub fn effects() -> Vec<str> { [
+        "shadow", "glow", "blur", "vignette", "grain", "chroma", "frameGlow",
+        "motionBlur", "zoomBlur", "radialBlur", "boxBlur", "gaussianBlur", "frostedGlass", "noiseDissolve", "particleDissolve", "displace", "ripple", "wave", "pixelate", "posterize", "threshold", "duotone", "tritone", "levels", "curves", "hueShift", "saturation", "brightness", "contrast", "colorMatrix", "innerShadow", "bevel", "emboss", "exposureFlash", "scanlines", "glitch", "vhsWobble", "halftone", "halftoneLine", "halftoneCMYK", "dotMatrix", "filmGrain", "softVignette", "chromaRadial", "chromaDirectional", "bloom", "lightLeak", "sharpen", "edgeDetect", "softShadow", "lumaMatte", "alphaMatte"
+    ] }
 
 pub fn transitions() -> Vec<str> { ["fade", "dip", "slide", "wipe", "zoom", "blur", "flash"] }
 
@@ -55,6 +58,49 @@ pub fn post_by_name(name: str, param: f32) -> Option<blood_motion.scene.PostFx> 
         "grain" => .Some(blood_motion.scene.PostFx.Grain(param))
         "chroma" => .Some(blood_motion.scene.PostFx.Chroma(param))
         "frameglow" => .Some(blood_motion.scene.PostFx.Glow { radius: param, intensity: 0.6 })
+        "motionblur" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.MotionBlur { angle: 0.0, length: param, samples: 16u64 }))
+        "zoomblur" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.ZoomBlur { amount: param, samples: 16u64 }))
+        "radialblur" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.RadialBlur { amount: param, samples: 16u64 }))
+        "boxblur" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.BoxBlur(param.max(0.0))))
+        "gaussianblur" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.GaussianBlur(param.max(0.0))))
+        "frostedglass" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.FrostedGlass { radius: param.max(1.0), grain: 0.08 }))
+        "noisedissolve" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.NoiseDissolve { amount: param, scale: 10.0, seed: 7u64 }))
+        "particledissolve" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.ParticleDissolve { amount: param, size: 14.0, seed: 7u64 }))
+        "displace" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Displace { amount: param, scale: 26.0, seed: 3u64 }))
+        "ripple" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Ripple { amp: param, wavelength: 52.0, speed: 1.2 }))
+        "wave" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Wave { amp: param, wavelength: 96.0, speed: 0.8 }))
+        "pixelate" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Pixelate { cell: param.max(1.0) }))
+        "posterize" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Posterize { levels: param.max(2.0) }))
+        "threshold" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Threshold { level: param }))
+        "duotone" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Duotone { dark: blood_motion.color.hex("#101a44"), light: blood_motion.color.hex("#f4e6c8") }))
+        "tritone" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Tritone { dark: blood_motion.color.hex("#140b2e"), mid: blood_motion.color.hex("#7b4bd6"), light: blood_motion.color.hex("#ffe7b0") }))
+        "levels" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Levels { black: 0.05, white: 0.95, gamma: param.max(0.1) }))
+        "curves" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Curves { amount: param }))
+        "hueshift" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.HueShift { degrees: param }))
+        "saturation" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Saturation { amount: param }))
+        "brightness" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Brightness { amount: param }))
+        "contrast" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Contrast { amount: param }))
+        "colormatrix" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.ColorMatrix(blood_motion.fx.ColorMatrix { r0: 1.08, r1: -0.05, r2: 0.02, r3: 0.0, g0: -0.02, g1: 1.04, g2: 0.02, g3: 0.0, b0: 0.02, b1: -0.02, b2: 0.94, b3: 0.02 })))
+        "innershadow" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.InnerShadow { dx: 0.0, dy: param * 0.5 + 2.0, blur: param.max(1.0), opacity: 0.7 }))
+        "bevel" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Bevel { size: param.max(1.0), depth: 2.0, angle: -45.0 }))
+        "emboss" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Emboss { amount: param.max(0.1) }))
+        "exposureflash" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.ExposureFlash { amount: param, color: blood_motion.color.WHITE }))
+        "scanlines" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Scanlines { spacing: 4.0, thickness: 1.5, opacity: param }))
+        "glitch" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Glitch { rgbSplit: param.max(0.0), rowShift: param.max(0.0) * 2.0, streak: param.max(0.0), seed: 7u64 }))
+        "vhswobble" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.VhsWobble { amount: param, wavelength: 80.0, speed: 1.5 }))
+        "halftone" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Halftone { cell: param.max(2.0), angle: 45.0 }))
+        "halftoneline" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.HalftoneLine { cell: param.max(2.0), angle: 45.0 }))
+        "halftonecmyk" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.HalftoneCMYK { cell: param.max(2.0) }))
+        "dotmatrix" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.DotMatrix { cell: param.max(2.0), dot: 1.8, opacity: 0.5, seed: 5u64, drift: 12.0 }))
+        "filmgrain" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.FilmGrain { amount: param, size: 1.0 }))
+        "softvignette" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.SoftVignette { strength: param, radius: 0.5, softness: 0.5, color: blood_motion.color.BLACK }))
+        "chromaradial" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.ChromaRadial { amount: param }))
+        "chromadirectional" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.ChromaDirectional { angle: 0.0, amount: param }))
+        "bloom" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Bloom { radius: param.max(1.0), intensity: 0.85, threshold: 0.55 }))
+        "lightleak" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.LightLeak { x: 0.85, y: 0.15, radius: 0.35, color: blood_motion.color.hex("#ff8a3d"), intensity: param }))
+        "sharpen" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.Sharpen { amount: param }))
+        "edgedetect" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.EdgeDetect { amount: param.max(0.1) }))
+        "softshadow" => .Some(blood_motion.scene.PostFx.Pixel(blood_motion.fx.PixelOp.SoftShadow { dx: 0.0, dy: param, blur: param.max(2.0) * 2.0, opacity: 0.4 }))
         _ => .None
     }
 }
