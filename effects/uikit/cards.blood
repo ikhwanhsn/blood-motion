@@ -1,0 +1,378 @@
+/// Card family from the reference: plain rounded card, glass/frosted card, gradient-border
+/// card, 3D-tilted card, pricing card, metric/stat card with spark bars, feature card and
+/// profile card. Every card is centred on the origin and returns its layers.
+namespace effects.uikit.cards
+
+pub struct CardOpts {
+    pub w: f32 = 380.0
+    pub h: f32 = 240.0
+    pub radius: f32 = 28.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub border: bool = false
+    pub border_color: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub shadow: bool = true
+    pub subtitle: str = ""
+    pub title: str = ""
+    pub body: str = ""
+    pub font: str = "bold"
+    pub body_font: str = "regular"
+    pub pad: f32 = 28.0
+}
+
+fn add_content(mut out: Vec<blood_motion.layer.Layer>, o: CardOpts, title_c: blood_motion.color.Rgba, sub_c: blood_motion.color.Rgba, body_c: blood_motion.color.Rgba, top: f32) {
+    let x = -o.w * 0.5 + o.pad
+    let mut_y = -o.h * 0.5 + top
+    if o.subtitle.len() > 0u64 {
+        let s = effects.uikit.theme.txt_left(o.subtitle, 13.0, o.body_font, sub_c)
+        s.move_to(x, mut_y)
+        out.push(s)
+        mut_y += 26.0
+    }
+    if o.title.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.title, 26.0, o.font, title_c)
+        t.move_to(x, mut_y)
+        out.push(t)
+        mut_y += 40.0
+    }
+    if o.body.len() > 0u64 {
+        let b = effects.uikit.theme.txt_left(o.body, 15.0, o.body_font, body_c)
+        b.leading(1.35)
+        b.move_to(x, mut_y + 4.0)
+        out.push(b)
+    }
+}
+
+/// A plain white rounded card with soft shadow, optional hairline border and up to three
+/// text slots (subtitle, title, body).
+pub fn card(o: CardOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(o.fill)
+    if o.border { bg.stroke(o.border_color, 1.5) }
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    add_content(mut out, o, effects.uikit.theme.INK, effects.uikit.theme.MUTED, effects.uikit.theme.INK_SOFT, o.pad)
+    out
+}
+
+/// Frosted-glass card: translucent white fill, bright inner rim and a deep soft shadow.
+pub fn glass_card(o: CardOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE.with_alpha(0.58))
+    bg.stroke(effects.uikit.theme.SURFACE.with_alpha(0.85), 2.0)
+    bg.add_fx(blood_motion.layer.shadow(0.0, 20.0, 44.0, 0.18))
+    out.push(bg)
+    let rim = blood_motion.layer.round_rect(o.w - 12.0, o.h - 12.0, o.radius - 6.0)
+    rim.stroke(effects.uikit.theme.SURFACE.with_alpha(0.55), 1.5)
+    out.push(rim)
+    add_content(mut out, o, effects.uikit.theme.INK, effects.uikit.theme.INK_SOFT, effects.uikit.theme.INK_SOFT, o.pad + 4.0)
+    out
+}
+
+/// Card with an accent→violet→pink gradient border and a white inset panel.
+pub fn gradient_border_card(o: CardOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    let outer = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    outer.fill_paint(effects.uikit.theme.grad3(effects.uikit.theme.ACCENT, effects.uikit.theme.VIOLET, effects.uikit.theme.PINK, 135.0))
+    if o.shadow { outer.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(outer)
+    let inner = blood_motion.layer.round_rect(o.w - 8.0, o.h - 8.0, o.radius - 4.0)
+    inner.fill(effects.uikit.theme.SURFACE)
+    out.push(inner)
+    add_content(mut out, o, effects.uikit.theme.INK, effects.uikit.theme.MUTED, effects.uikit.theme.INK_SOFT, o.pad + 4.0)
+    out
+}
+
+pub struct TiltOpts {
+    pub w: f32 = 340.0
+    pub h: f32 = 220.0
+    pub radius: f32 = 26.0
+    pub angle: f32 = -7.0
+    pub title: str = "Connected"
+    pub subtitle: str = "ALL APPS IN SYNC"
+    pub body: str = "One hub for every conversation."
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+}
+
+/// A 3D-feeling tilted card: the whole card is rotated by `angle` and casts a long soft
+/// shadow. Useful for floating cards in product shots.
+pub fn tilted_card(o: TiltOpts) -> Vec<blood_motion.layer.Layer> {
+    let inner = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    inner.push(bg)
+    let sheen = blood_motion.layer.round_rect(o.w - 24.0, 8.0, 4.0)
+    sheen.move_to(-o.w * 0.5 + 24.0 + (o.w - 24.0) * 0.5, -o.h * 0.5 + 18.0)
+    sheen.fill(o.accent.with_alpha(0.85))
+    inner.push(sheen)
+    if o.subtitle.len() > 0u64 {
+        let s = effects.uikit.theme.txt_left(o.subtitle, 12.0, "bold", o.accent)
+        s.move_to(-o.w * 0.5 + 24.0, -o.h * 0.5 + 40.0)
+        inner.push(s)
+    }
+    if o.title.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.title, 32.0, "bold", effects.uikit.theme.INK)
+        t.move_to(-o.w * 0.5 + 24.0, -o.h * 0.5 + 66.0)
+        inner.push(t)
+    }
+    if o.body.len() > 0u64 {
+        let b = effects.uikit.theme.txt_left(o.body, 15.0, "regular", effects.uikit.theme.INK_SOFT)
+        b.move_to(-o.w * 0.5 + 24.0, -o.h * 0.5 + 116.0)
+        inner.push(b)
+    }
+    let g = blood_motion.layer.group(inner)
+    g.rotate_to(o.angle)
+    g.add_fx(blood_motion.layer.shadow(0.0, 30.0, 44.0, 0.22))
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    out.push(g)
+    out
+}
+
+pub struct PricingOpts {
+    pub w: f32 = 320.0
+    pub h: f32 = 460.0
+    pub radius: f32 = 32.0
+    pub plan: str = "Pro"
+    pub price: str = "$24"
+    pub period: str = "/month"
+    pub features: Vec<str> = []
+    pub cta: str = "Get started"
+    pub highlight: bool = false
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+}
+
+/// Pricing card with plan name, big price, check-list features and a CTA. `highlight: true`
+/// renders the featured gradient variant with white type.
+pub fn pricing_card(o: PricingOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let hl = o.highlight
+    let title_c = if hl { blood_motion.color.WHITE } else { effects.uikit.theme.INK }
+    let soft_c = if hl { effects.uikit.theme.SURFACE.with_alpha(0.78) } else { effects.uikit.theme.MUTED }
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    if hl {
+        bg.fill_paint(effects.uikit.theme.grad(effects.uikit.theme.ACCENT_DEEP, effects.uikit.theme.VIOLET, 135.0))
+        bg.add_fx(blood_motion.layer.shadow(0.0, 22.0, 44.0, 0.28))
+    } else {
+        bg.fill(effects.uikit.theme.SURFACE)
+        bg.stroke(effects.uikit.theme.LINE, 1.5)
+        bg.add_fx(effects.uikit.theme.shadow_card())
+    }
+    out.push(bg)
+    let pad = 30.0
+    let x = -o.w * 0.5 + pad
+    let top = -o.h * 0.5 + 34.0
+    let plan_t = effects.uikit.theme.txt_left(o.plan, 18.0, "bold", soft_c)
+    plan_t.move_to(x, top)
+    out.push(plan_t)
+    let price_t = effects.uikit.theme.txt_left(o.price, 56.0, "bold", title_c)
+    price_t.move_to(x, top + 58.0)
+    out.push(price_t)
+    let period_t = effects.uikit.theme.txt_left(o.period, 15.0, "regular", soft_c)
+    period_t.move_to(x, top + 126.0)
+    out.push(period_t)
+    let feat: Vec<str> = if o.features.len() > 0u64 { o.features.clone() } else {
+        let d: Vec<str> = ["Unlimited projects", "Priority support", "Custom domains", "Team analytics"]
+        d
+    }
+    let mut_y = top + 166.0
+    for f in feat.view_of() {
+        let tick_c = if hl { blood_motion.color.WHITE } else { o.accent }
+        let disc = blood_motion.layer.circle(11.0)
+        disc.move_to(x + 11.0, mut_y + 11.0)
+        disc.fill(tick_c.with_alpha(if hl { 0.24 } else { 0.14 }))
+        out.push(disc)
+        let tick = effects.uikit.icons.icon("check", 13.0, tick_c, 2.0)
+        let placed = effects.uikit.theme.place(tick, x + 11.0, mut_y + 11.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+        let ft = effects.uikit.theme.txt_left(f, 15.0, "regular", title_c)
+        ft.move_to(x + 32.0, mut_y + 1.0)
+        out.push(ft)
+        mut_y += 32.0
+    }
+    let bw = o.w - pad * 2.0
+    let bh = 48.0
+    let btn = blood_motion.layer.round_rect(bw, bh, bh * 0.5)
+    btn.move_to(0.0, o.h * 0.5 - pad - bh * 0.5)
+    if hl {
+        btn.fill(effects.uikit.theme.SURFACE)
+    } else {
+        btn.fill(o.accent)
+    }
+    out.push(btn)
+    let btn_text = effects.uikit.theme.txt(o.cta, 17.0, "bold", if hl { o.accent } else { blood_motion.color.WHITE })
+    btn_text.move_to(0.0, o.h * 0.5 - pad - bh * 0.5)
+    out.push(btn_text)
+    out
+}
+
+pub struct MetricOpts {
+    pub w: f32 = 300.0
+    pub h: f32 = 176.0
+    pub radius: f32 = 26.0
+    pub label: str = "Monthly active"
+    pub value: str = "12.4k"
+    pub delta: str = "+18.2%"
+    pub up: bool = true
+    pub bars: Vec<f32> = []
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Metric / stat card: label, big number, coloured delta pill and a mini bar sparkline.
+pub fn metric_card(o: MetricOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(16)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let pad = 24.0
+    let x = -o.w * 0.5 + pad
+    let top = -o.h * 0.5 + 22.0
+    let label_t = effects.uikit.theme.txt_left(o.label, 14.0, "regular", effects.uikit.theme.MUTED)
+    label_t.move_to(x, top)
+    out.push(label_t)
+    let value_t = effects.uikit.theme.txt_left(o.value, 38.0, "bold", effects.uikit.theme.INK)
+    value_t.move_to(x, top + 32.0)
+    out.push(value_t)
+    let delta_c = if o.up { effects.uikit.theme.GREEN } else { effects.uikit.theme.ROSE }
+    let dw = effects.uikit.theme.text_w(o.delta, 12.0) + 22.0
+    let pill = blood_motion.layer.round_rect(dw, 24.0, 12.0)
+    pill.move_to(x + dw * 0.5, o.h * 0.5 - 30.0)
+    pill.fill(delta_c.with_alpha(0.14))
+    out.push(pill)
+    let dt = effects.uikit.theme.txt(o.delta, 12.0, "bold", delta_c)
+    dt.move_to(x + dw * 0.5, o.h * 0.5 - 30.0)
+    out.push(dt)
+    let bars: Vec<f32> = if o.bars.len() > 0u64 { o.bars.clone() } else {
+        let d: Vec<f32> = [0.32, 0.48, 0.4, 0.62, 0.55, 0.78, 1.0]
+        d
+    }
+    let n = bars.len()
+    let bw = 10.0
+    let gap = 5.0
+    let total = n.to_f32() * bw + (n.to_f32() - 1.0) * gap
+    let start_x = o.w * 0.5 - pad - total + bw * 0.5
+    let base_y = o.h * 0.5 - 26.0
+    let i: u64 = 0u64
+    for v in bars.view_of() {
+        let bh = 8.0 + v * 46.0
+        let c = if i + 1u64 == n { o.accent } else { o.accent.with_alpha(0.22 + 0.35 * v) }
+        let bar = effects.uikit.theme.rrect(bw, bh, 5.0, c)
+        bar.move_to(start_x + i.to_f32() * (bw + gap), base_y - bh * 0.5)
+        out.push(bar)
+        i += 1u64
+    }
+    out
+}
+
+pub struct FeatureOpts {
+    pub w: f32 = 300.0
+    pub h: f32 = 190.0
+    pub radius: f32 = 26.0
+    pub title: str = "Instant sync"
+    pub body: str = "Every change lands on all your devices instantly."
+    pub glyph: str = "sparkle"
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Feature card: tinted icon tile, title and supporting copy.
+pub fn feature_card(o: FeatureOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let pad = 24.0
+    let tile_x = -o.w * 0.5 + pad + 24.0
+    let tile_y = -o.h * 0.5 + pad + 24.0
+    let tile = effects.uikit.theme.rrect(48.0, 48.0, 14.0, o.accent.with_alpha(0.14))
+    tile.move_to(tile_x, tile_y)
+    out.push(tile)
+    let ic = effects.uikit.icons.icon(o.glyph, 24.0, o.accent, 0.0)
+    let placed = effects.uikit.theme.place(ic, tile_x, tile_y)
+    for l in placed.view_of() { out.push(l.clone()) }
+    let title_t = effects.uikit.theme.txt_left(o.title, 21.0, "bold", effects.uikit.theme.INK)
+    title_t.move_to(-o.w * 0.5 + pad, -o.h * 0.5 + 92.0)
+    out.push(title_t)
+    let body_t = effects.uikit.theme.txt_left(o.body, 14.0, "regular", effects.uikit.theme.INK_SOFT)
+    body_t.leading(1.35)
+    body_t.move_to(-o.w * 0.5 + pad, -o.h * 0.5 + 126.0)
+    out.push(body_t)
+    out
+}
+
+pub struct ProfileOpts {
+    pub w: f32 = 300.0
+    pub h: f32 = 356.0
+    pub radius: f32 = 30.0
+    pub name: str = "Maya Chen"
+    pub role: str = "Product designer"
+    pub initials: str = "MC"
+    pub stats: Vec<str> = []
+    pub cta: str = "Follow"
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Profile card: gradient banner, avatar with initials, name, role, two stats and a CTA.
+pub fn profile_card(o: ProfileOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let banner = blood_motion.layer.round_rect(o.w - 16.0, 96.0, o.radius - 8.0)
+    banner.move_to(0.0, -o.h * 0.5 + 8.0 + 48.0)
+    banner.fill_paint(effects.uikit.theme.grad(o.accent, effects.uikit.theme.VIOLET, 120.0))
+    out.push(banner)
+    let av = blood_motion.layer.circle(42.0)
+    av.move_to(0.0, -o.h * 0.5 + 100.0)
+    av.fill_paint(effects.uikit.theme.grad(effects.uikit.theme.INK_SOFT, effects.uikit.theme.ACCENT_DEEP, 135.0))
+    av.stroke(blood_motion.color.WHITE, 5.0)
+    out.push(av)
+    let initials = effects.uikit.theme.txt(o.initials, 24.0, "bold", blood_motion.color.WHITE)
+    initials.move_to(0.0, -o.h * 0.5 + 100.0)
+    out.push(initials)
+    let name_t = effects.uikit.theme.txt(o.name, 22.0, "bold", effects.uikit.theme.INK)
+    name_t.move_to(0.0, -o.h * 0.5 + 168.0)
+    out.push(name_t)
+    let role_t = effects.uikit.theme.txt(o.role, 14.0, "regular", effects.uikit.theme.MUTED)
+    role_t.move_to(0.0, -o.h * 0.5 + 198.0)
+    out.push(role_t)
+    let stats: Vec<str> = if o.stats.len() > 0u64 { o.stats.clone() } else {
+        let d: Vec<str> = ["128 Posts", "8.4k Followers"]
+        d
+    }
+    let n = stats.len()
+    let span = 110.0
+    let i: u64 = 0u64
+    for st in stats.view_of() {
+        let parts = std.text.split(st, " ")
+        let num = if parts.len() > 0u64 { parts[0u64].clone() } else { st.clone() }
+        let mut_lbl = ""
+        for k in 1..parts.len() {
+            if k > 1u64 { mut_lbl.push(" ") }
+            mut_lbl.push(parts[k])
+        }
+        let cx = -span * (n.to_f32() - 1.0) * 0.5 + i.to_f32() * span
+        let nt = effects.uikit.theme.txt(num, 18.0, "bold", effects.uikit.theme.INK)
+        nt.move_to(cx, -o.h * 0.5 + 238.0)
+        out.push(nt)
+        let lt = effects.uikit.theme.txt(mut_lbl, 12.0, "regular", effects.uikit.theme.MUTED)
+        lt.move_to(cx, -o.h * 0.5 + 262.0)
+        out.push(lt)
+        i += 1u64
+    }
+    let bw = o.w - 56.0
+    let bh = 44.0
+    let btn = blood_motion.layer.round_rect(bw, bh, bh * 0.5)
+    btn.move_to(0.0, o.h * 0.5 - 42.0)
+    btn.fill(o.accent)
+    out.push(btn)
+    let bt = effects.uikit.theme.txt(o.cta, 16.0, "bold", blood_motion.color.WHITE)
+    bt.move_to(0.0, o.h * 0.5 - 42.0)
+    out.push(bt)
+    out
+}

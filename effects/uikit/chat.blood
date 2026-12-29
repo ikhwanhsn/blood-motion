@@ -1,0 +1,212 @@
+/// Conversation pieces: user/assistant chat bubbles, animated typing indicator, comment
+/// card and transcript/quote card.
+namespace effects.uikit.chat
+
+pub struct ChatOpts {
+    pub text: str = "Sounds good — see you at 10:30!"
+    pub user: bool = false
+    pub px: f32 = 18.0
+    pub max_w: f32 = 440.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub user_fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub user_fg: blood_motion.color.Rgba = blood_motion.color.WHITE
+    pub font: str = "regular"
+    pub shadow: bool = true
+}
+
+/// A chat bubble sized to its text. `user: true` is the accent-filled bubble with white
+/// text; the assistant bubble is white with dark text and a soft shadow.
+pub fn chat_bubble(o: ChatOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let lines = effects.uikit.theme.line_count(o.text)
+    let longest = effects.uikit.theme.longest_line_len(o.text)
+    let w = std.num.min(o.max_w, std.num.max(96.0, longest.to_f32() * o.px * 0.58 + o.px * 1.9))
+    let h = lines.to_f32() * o.px * 1.35 + o.px * 0.95
+    let radius = std.num.min(22.0, h * 0.5)
+    let bg = blood_motion.layer.round_rect(w, h, radius)
+    bg.fill(if o.user { o.user_fill } else { o.fill })
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(bg)
+    let t = blood_motion.layer.text(o.text, o.px, o.font)
+    t.align("left")
+    t.leading(1.3)
+    t.fill(if o.user { o.user_fg } else { o.fg })
+    out.push(t)
+    out
+}
+
+pub struct TypingOpts {
+    pub w: f32 = 88.0
+    pub h: f32 = 48.0
+    pub dots: u64 = 3u64
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub dot_color: blood_motion.color.Rgba = effects.uikit.theme.INK_SOFT
+    pub px: f32 = 5.5
+    pub shadow: bool = true
+}
+
+/// A typing-indicator bubble (white pill with three muted dots).
+pub fn typing_indicator(o: TypingOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(bg)
+    let n = o.dots
+    let gap = 18.0
+    let start = -gap * (n.to_f32() - 1.0) * 0.5
+    for i in 0..n {
+        let d = blood_motion.layer.circle(o.px)
+        d.move_to(start + i.to_f32() * gap, 0.0)
+        d.fill(o.dot_color.with_alpha(0.45))
+        out.push(d)
+    }
+    out
+}
+
+/// Animated typing indicator: each dot bobs up and back with a phase offset, fading as it
+/// rises, for `cycles` cycles of `cycle` seconds after `delay`.
+pub fn typing_anim(o: TypingOpts, delay: f32, cycle: f32, cycles: u64) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    bg.start_at(delay)
+    bg.enter_fade(0.15)
+    out.push(bg)
+    let n = o.dots
+    let gap = 18.0
+    let start = -gap * (n.to_f32() - 1.0) * 0.5
+    for i in 0..n {
+        let d = blood_motion.layer.circle(o.px)
+        d.move_to(start + i.to_f32() * gap, 0.0)
+        d.fill(o.dot_color.with_alpha(0.8))
+        let phase = i.to_f32() * cycle * 0.14
+        let ss: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(cycles * 3u64 + 2u64)
+        let os: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(cycles * 3u64 + 2u64)
+        ss.push(blood_motion.track.k(0.0, 0.78))
+        os.push(blood_motion.track.k(0.0, 0.42))
+        for c in 0..cycles {
+            let t0 = c.to_f32() * cycle + phase
+            ss.push(blood_motion.track.ke(t0 + cycle * 0.16, 1.18, blood_motion.ease.OUT_CUBIC))
+            ss.push(blood_motion.track.ke(t0 + cycle * 0.36, 0.78, blood_motion.ease.IN_OUT_SINE))
+            os.push(blood_motion.track.k(t0 + cycle * 0.16, 1.0))
+            os.push(blood_motion.track.k(t0 + cycle * 0.36, 0.42))
+        }
+        d.start_at(delay)
+        d.animate(.Scale, blood_motion.track.Track.of(ss))
+        d.animate(.Opacity, blood_motion.track.Track.of(os))
+        out.push(d)
+    }
+    out
+}
+
+pub struct CommentOpts {
+    pub w: f32 = 420.0
+    pub h: f32 = 148.0
+    pub radius: f32 = 24.0
+    pub name: str = "Maya Chen"
+    pub initials: str = "MC"
+    pub time: str = "2m ago"
+    pub text: str = "Love how the cards feel — can we ship the schedule view next?"
+    pub likes: str = "12"
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Comment card: avatar, name, timestamp, comment copy and a like row.
+pub fn comment_card(o: CommentOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let pad = 24.0
+    let ax = -o.w * 0.5 + pad + 20.0
+    let ay = -o.h * 0.5 + pad + 20.0
+    let av = blood_motion.layer.circle(20.0)
+    av.move_to(ax, ay)
+    av.fill_paint(effects.uikit.theme.grad(o.accent, effects.uikit.theme.VIOLET, 135.0))
+    out.push(av)
+    let ini = effects.uikit.theme.txt(o.initials, 13.0, "bold", blood_motion.color.WHITE)
+    ini.move_to(ax, ay)
+    out.push(ini)
+    let nx = -o.w * 0.5 + pad + 52.0
+    let name_t = effects.uikit.theme.txt_left(o.name, 15.0, "bold", effects.uikit.theme.INK)
+    name_t.move_to(nx, -o.h * 0.5 + pad + 4.0)
+    out.push(name_t)
+    let time_t = effects.uikit.theme.txt_left(o.time, 12.0, "regular", effects.uikit.theme.MUTED)
+    time_t.move_to(nx, -o.h * 0.5 + pad + 25.0)
+    out.push(time_t)
+    let body = effects.uikit.theme.txt_left(o.text, 14.0, "regular", effects.uikit.theme.INK_SOFT)
+    body.leading(1.35)
+    body.move_to(-o.w * 0.5 + pad, -o.h * 0.5 + pad + 62.0)
+    out.push(body)
+    let hy = o.h * 0.5 - pad - 4.0
+    let heart = effects.uikit.icons.icon("heart", 16.0, o.accent, 0.0)
+    let ph = effects.uikit.theme.place(heart, -o.w * 0.5 + pad + 8.0, hy)
+    for l in ph.view_of() { out.push(l.clone()) }
+    let likes_t = effects.uikit.theme.txt_left(o.likes, 12.0, "bold", effects.uikit.theme.MUTED)
+    likes_t.move_to(-o.w * 0.5 + pad + 24.0, hy - 8.0)
+    out.push(likes_t)
+    let reply_t = effects.uikit.theme.txt("Reply", 13.0, "bold", o.accent)
+    reply_t.move_to(o.w * 0.5 - pad - 18.0, hy)
+    out.push(reply_t)
+    out
+}
+
+pub struct QuoteOpts {
+    pub w: f32 = 520.0
+    pub h: f32 = 230.0
+    pub radius: f32 = 28.0
+    pub text: str = "The best way to predict the future is to design it."
+    pub author: str = "Maya Chen"
+    pub role: str = "Head of Design, Northwind"
+    pub initials: str = "MC"
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Transcript / quote card: accent bar, large quote mark, quote copy and attribution.
+pub fn quote_card(o: QuoteOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(11)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let bar = blood_motion.layer.round_rect(5.0, o.h - 44.0, 2.5)
+    bar.move_to(-o.w * 0.5 + 18.0, 0.0)
+    bar.fill(o.accent)
+    out.push(bar)
+    let pad = 44.0
+    let x = -o.w * 0.5 + pad
+    let qm = effects.uikit.theme.txt("“", 84.0, "bold", o.accent.with_alpha(0.9))
+    qm.anchor(.TopLeft)
+    qm.move_to(x - 6.0, -o.h * 0.5 + 8.0)
+    out.push(qm)
+    let quote = effects.uikit.theme.txt_left(o.text, 22.0, "regular", effects.uikit.theme.INK)
+    quote.leading(1.32)
+    quote.move_to(x, -o.h * 0.5 + 70.0)
+    out.push(quote)
+    let div = blood_motion.layer.rect(o.w - pad * 2.0, 1.5)
+    div.move_to(0.0, o.h * 0.5 - 66.0)
+    div.fill(effects.uikit.theme.LINE)
+    out.push(div)
+    let ax = x + 16.0
+    let ay = o.h * 0.5 - 36.0
+    let av = blood_motion.layer.circle(16.0)
+    av.move_to(ax, ay)
+    av.fill_paint(effects.uikit.theme.grad(o.accent, effects.uikit.theme.VIOLET, 135.0))
+    out.push(av)
+    let ini = effects.uikit.theme.txt(o.initials, 11.0, "bold", blood_motion.color.WHITE)
+    ini.move_to(ax, ay)
+    out.push(ini)
+    let author_t = effects.uikit.theme.txt_left(o.author, 14.0, "bold", effects.uikit.theme.INK)
+    author_t.move_to(ax + 28.0, ay - 16.0)
+    out.push(author_t)
+    let role_t = effects.uikit.theme.txt_left(o.role, 12.0, "regular", effects.uikit.theme.MUTED)
+    role_t.move_to(ax + 28.0, ay + 4.0)
+    out.push(role_t)
+    out
+}

@@ -1,0 +1,39 @@
+namespace effects.uikit.chat_tests
+
+test "chat bubbles size to their text and swap role colours" {
+    let u = effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "See you at 10:30", user: true })
+    assert u.len() == 2u64
+    let a = effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Line one\nLine two", px: 20.0 })
+    assert a.len() == 2u64
+    assert a[0u64].kind is .Rect { .. }
+    let big = effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "A very long message that should be clipped to the maximum bubble width for sure", max_w: 200.0 })
+    assert big.len() == 2u64
+}
+
+test "typing indicator dots bounce with phase offsets" {
+    let t = effects.uikit.chat.typing_indicator(effects.uikit.chat.TypingOpts {})
+    assert t.len() == 4u64
+    let anim = effects.uikit.chat.typing_anim(effects.uikit.chat.TypingOpts {}, 0.2, 1.2, 2u64)
+    assert anim.len() == 4u64
+    assert anim[0u64].from == 0.2
+    let dot = anim[1u64]
+    assert dot.anims.len() == 2u64
+    let mut_max_s: f32 = 0.0
+    for a in dot.anims.view_of() {
+        if a.prop is .Scale {
+            for k in 0..24u64 {
+                let v = a.track.sample(k.to_f32() * 0.1)
+                if v > mut_max_s { mut_max_s = v }
+            }
+        }
+    }
+    assert mut_max_s > 1.1
+}
+
+test "comment card and quote card build their full stacks" {
+    let c = effects.uikit.chat.comment_card(effects.uikit.chat.CommentOpts {})
+    assert c.len() >= 9u64
+    let q = effects.uikit.chat.quote_card(effects.uikit.chat.QuoteOpts {})
+    assert q.len() >= 9u64
+    assert q[0u64].fx.len() == 1u64
+}

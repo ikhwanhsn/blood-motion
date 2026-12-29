@@ -1,0 +1,463 @@
+/// Product/dashboard pieces: search result card, map pin, rating stars, notification bell
+/// (with a ring animation), sidebar app shell, chart panel (with growing bars) and the
+/// orbiting app-icon hub ("mascot ring").
+namespace effects.uikit.dashboard
+
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+fn palette(i: u64) -> blood_motion.color.Rgba {
+    let idx = i % 5u64
+    if idx == 0u64 { effects.uikit.theme.ACCENT } else if idx == 1u64 { effects.uikit.theme.PINK } else if idx == 2u64 { effects.uikit.theme.MINT } else if idx == 3u64 { effects.uikit.theme.AMBER } else { effects.uikit.theme.VIOLET }
+}
+
+pub struct SearchResultOpts {
+    pub w: f32 = 520.0
+    pub h: f32 = 112.0
+    pub radius: f32 = 22.0
+    pub title: str = "Design systems at scale"
+    pub url: str = "bloodmotion.app/guide"
+    pub snippet: str = "A practical playbook for shipping polished interfaces."
+    pub label: str = "Guide"
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// A search result card: favicon tile, title, url, snippet and a type badge.
+pub fn search_result(o: SearchResultOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let x0 = -o.w * 0.5 + 20.0
+    let y0 = -o.h * 0.5 + 20.0
+    let tile = blood_motion.layer.round_rect(36.0, 36.0, 10.0)
+    tile.move_to(x0 + 18.0, y0 + 18.0)
+    tile.fill(o.accent.with_alpha(0.14))
+    out.push(tile)
+    let glyph = effects.uikit.icons.icon("sparkle", 19.0, o.accent, 0.0)
+    let pg = effects.uikit.theme.place(glyph, x0 + 18.0, y0 + 18.0)
+    for l in pg.view_of() { out.push(l.clone()) }
+    let title_t = effects.uikit.theme.txt_left(o.title, 18.0, "bold", effects.uikit.theme.INK)
+    title_t.move_to(x0 + 48.0, y0 - 2.0)
+    out.push(title_t)
+    let url_t = effects.uikit.theme.txt_left(o.url, 12.0, "regular", o.accent)
+    url_t.move_to(x0 + 48.0, y0 + 24.0)
+    out.push(url_t)
+    let snippet_t = effects.uikit.theme.txt_left(o.snippet, 13.0, "regular", effects.uikit.theme.INK_SOFT)
+    snippet_t.move_to(x0 + 48.0, y0 + 46.0)
+    out.push(snippet_t)
+    if o.label.len() > 0u64 {
+        let bw = effects.uikit.theme.text_w(o.label, 11.0) + 18.0
+        let pill = blood_motion.layer.round_rect(bw, 22.0, 11.0)
+        pill.move_to(o.w * 0.5 - 20.0 - bw * 0.5, -o.h * 0.5 + 28.0)
+        pill.fill(effects.uikit.theme.LAVENDER)
+        out.push(pill)
+        let bt = effects.uikit.theme.txt(o.label, 11.0, "bold", o.accent)
+        bt.move_to(o.w * 0.5 - 20.0 - bw * 0.5, -o.h * 0.5 + 28.0)
+        out.push(bt)
+    }
+    out
+}
+
+pub struct MapPinOpts {
+    pub size: f32 = 56.0
+    pub color: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub label: str = ""
+    pub shadow: bool = true
+    pub ground: bool = true
+}
+
+/// Teardrop map pin with a white centre dot, an optional label pill and a ground shadow.
+pub fn map_pin(o: MapPinOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let s = o.size
+    if o.ground {
+        let g = blood_motion.layer.ellipse(s * 0.28, s * 0.075)
+        g.move_to(0.0, s * 0.5)
+        g.fill(effects.uikit.theme.INK.with_alpha(0.12))
+        out.push(g)
+    }
+    let d = "M 0.0 ${0.5 * s} C ${-0.1 * s} ${0.32 * s} ${-0.32 * s} ${0.14 * s} ${-0.32 * s} ${-0.12 * s} C ${-0.32 * s} ${-0.32 * s} ${-0.18 * s} ${-0.46 * s} 0.0 ${-0.46 * s} C ${0.18 * s} ${-0.46 * s} ${0.32 * s} ${-0.32 * s} ${0.32 * s} ${-0.12 * s} C ${0.32 * s} ${0.14 * s} ${0.1 * s} ${0.32 * s} 0.0 ${0.5 * s} Z"
+    let pin = blood_motion.layer.path(d)
+    pin.fill(o.color)
+    if o.shadow { pin.add_fx(effects.uikit.theme.shadow_soft()) }
+    out.push(pin)
+    let hole = blood_motion.layer.circle(s * 0.12)
+    hole.move_to(0.0, -s * 0.13)
+    hole.fill(blood_motion.color.WHITE)
+    out.push(hole)
+    if o.label.len() > 0u64 {
+        let bw = effects.uikit.theme.text_w(o.label, 12.0) + 20.0
+        let pill = blood_motion.layer.round_rect(bw, 28.0, 14.0)
+        pill.move_to(0.0, -s * 0.78)
+        pill.fill(effects.uikit.theme.SURFACE)
+        pill.add_fx(effects.uikit.theme.shadow_tight())
+        out.push(pill)
+        let t = effects.uikit.theme.txt(o.label, 12.0, "bold", effects.uikit.theme.INK)
+        t.move_to(0.0, -s * 0.78)
+        out.push(t)
+    }
+    out
+}
+
+pub struct RatingOpts {
+    pub rating: f32 = 4.8
+    pub stars: u64 = 5u64
+    pub size: f32 = 22.0
+    pub gap: f32 = 6.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.AMBER
+    pub empty: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub count: str = "4.8 (128)"
+    pub show_count: bool = true
+}
+
+/// Five-star rating row with a filled count derived from `rating`, plus a review count.
+pub fn rating_stars(o: RatingOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let n = o.stars
+    let filled = std.num.min(n, (o.rating + 0.25).to_u64())
+    let count_w = if o.show_count && o.count.len() > 0u64 { 10.0 + effects.uikit.theme.text_w(o.count, 13.0) } else { 0.0 }
+    let total = n.to_f32() * o.size + (n.to_f32() - 1.0) * o.gap + count_w
+    let start = -total * 0.5 + o.size * 0.5
+    for i in 0..n {
+        let st = effects.uikit.icons.icon("star", o.size, if i < filled { o.fill } else { o.empty }, 0.0)
+        let placed = effects.uikit.theme.place(st, start + i.to_f32() * (o.size + o.gap), 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+    }
+    if count_w > 0.0 {
+        let tx = -total * 0.5 + n.to_f32() * o.size + (n.to_f32() - 1.0) * o.gap + 10.0
+        let t = effects.uikit.theme.txt_left(o.count, 13.0, "bold", effects.uikit.theme.INK_SOFT)
+        t.move_to(tx, -8.0)
+        out.push(t)
+    }
+    out
+}
+
+pub struct BellOpts {
+    pub size: f32 = 56.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ROSE
+    pub count: str = "3"
+    pub shadow: bool = true
+}
+
+/// Notification bell: round white button with a bell glyph and a rose count badge.
+pub fn notification_bell(o: BellOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let r = o.size * 0.5
+    let bg = blood_motion.layer.circle(r)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_soft()) }
+    out.push(bg)
+    let ic = effects.uikit.icons.icon("bell", o.size * 0.46, o.fg, 0.0)
+    for l in ic.view_of() { out.push(l.clone()) }
+    if o.count.len() > 0u64 {
+        let br = o.size * 0.17
+        let bx = r * 0.72
+        let by = -r * 0.72
+        let b = blood_motion.layer.circle(br)
+        b.move_to(bx, by)
+        b.fill(o.accent)
+        b.stroke(blood_motion.color.WHITE, 2.0)
+        out.push(b)
+        let t = effects.uikit.theme.txt(o.count, o.size * 0.19, "bold", blood_motion.color.WHITE)
+        t.move_to(bx, by)
+        out.push(t)
+    }
+    out
+}
+
+/// Bell with a periodic wobble: the button and glyph rock gently for `cycles` cycles.
+pub fn bell_anim(o: BellOpts, delay: f32, cycle: f32, cycles: u64) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let inner = notification_bell(o)
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(cycles * 5u64 + 2u64)
+    keys.push(blood_motion.track.k(0.0, 0.0))
+    for c in 0..cycles {
+        let t0 = c.to_f32() * cycle
+        keys.push(blood_motion.track.ke(t0 + cycle * 0.12, -9.0, blood_motion.ease.OUT_CUBIC))
+        keys.push(blood_motion.track.ke(t0 + cycle * 0.28, 7.0, blood_motion.ease.IN_OUT_SINE))
+        keys.push(blood_motion.track.ke(t0 + cycle * 0.44, -4.0, blood_motion.ease.IN_OUT_SINE))
+        keys.push(blood_motion.track.ke(t0 + cycle * 0.62, 0.0, blood_motion.ease.OUT_CUBIC))
+    }
+    let g = blood_motion.layer.group(inner)
+    g.start_at(delay)
+    g.animate(.Rotate, blood_motion.track.Track.of(keys))
+    out.push(g)
+    out
+}
+
+pub struct SidebarShellOpts {
+    pub w: f32 = 860.0
+    pub h: f32 = 520.0
+    pub radius: f32 = 26.0
+    pub title: str = "Muse Workspace"
+    pub items: Vec<str> = []
+    pub active: u64 = 0u64
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub side_fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE_SOFT
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// A small app shell: white window, soft sidebar with nav items, and a main dashboard
+/// area with a header, button, two metric tiles and a bar chart.
+pub fn sidebar_shell(o: SidebarShellOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(40)
+    let items: Vec<str> = if o.items.len() > 0u64 { o.items.clone() } else {
+        let d: Vec<str> = ["Home", "Inbox", "Calendar", "Files", "Settings"]
+        d
+    }
+    let glyphs: Vec<str> = ["home", "mail", "calendar", "folder", "sliders", "grid"]
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let sb_w = 190.0
+    let sb_x0 = -o.w * 0.5 + 8.0
+    let sb = blood_motion.layer.round_rect(sb_w, o.h - 16.0, 20.0)
+    sb.move_to(sb_x0 + sb_w * 0.5, 0.0)
+    sb.fill(o.side_fill)
+    out.push(sb)
+    let lx = sb_x0 + 22.0
+    let ly = -o.h * 0.5 + 28.0
+    let tile = blood_motion.layer.round_rect(34.0, 34.0, 10.0)
+    tile.move_to(lx + 17.0, ly + 17.0)
+    tile.fill_paint(effects.uikit.theme.grad(o.accent, effects.uikit.theme.VIOLET, 135.0))
+    out.push(tile)
+    let mt = effects.uikit.theme.txt("M", 18.0, "bold", blood_motion.color.WHITE)
+    mt.move_to(lx + 17.0, ly + 17.0)
+    out.push(mt)
+    let title_t = effects.uikit.theme.txt_left(o.title, 14.0, "bold", effects.uikit.theme.INK)
+    title_t.move_to(lx + 44.0, ly + 8.0)
+    out.push(title_t)
+    let n = items.len()
+    for i in 0..n {
+        let cy = -o.h * 0.5 + 104.0 + i.to_f32() * 46.0
+        let act = i == o.active
+        if act {
+            let row = blood_motion.layer.round_rect(sb_w - 24.0, 38.0, 12.0)
+            row.move_to(sb_x0 + sb_w * 0.5, cy)
+            row.fill(effects.uikit.theme.LAVENDER)
+            out.push(row)
+        }
+        let gl = glyphs[i % 6u64].clone()
+        let ic = effects.uikit.icons.icon(gl, 18.0, if act { o.accent } else { effects.uikit.theme.MUTED }, 0.0)
+        let pi = effects.uikit.theme.place(ic, sb_x0 + 34.0, cy)
+        for l in pi.view_of() { out.push(l.clone()) }
+        let it = effects.uikit.theme.txt_left(items[i], 14.0, if act { "bold" } else { "regular" }, if act { effects.uikit.theme.INK } else { effects.uikit.theme.INK_SOFT })
+        it.move_to(sb_x0 + 54.0, cy - 9.0)
+        out.push(it)
+    }
+    let mx0 = sb_x0 + sb_w + 24.0
+    let mw = o.w - (mx0 + o.w * 0.5) - 24.0
+    let head = effects.uikit.theme.txt_left("Overview", 22.0, "bold", effects.uikit.theme.INK)
+    head.move_to(mx0, -o.h * 0.5 + 28.0)
+    out.push(head)
+    let sub = effects.uikit.theme.txt_left("Today's activity across your workspace", 13.0, "regular", effects.uikit.theme.MUTED)
+    sub.move_to(mx0, -o.h * 0.5 + 60.0)
+    out.push(sub)
+    let btn = blood_motion.layer.round_rect(84.0, 36.0, 18.0)
+    btn.move_to(mx0 + mw - 42.0, -o.h * 0.5 + 42.0)
+    btn.fill(o.accent)
+    out.push(btn)
+    let bt = effects.uikit.theme.txt("New", 13.0, "bold", blood_motion.color.WHITE)
+    bt.move_to(mx0 + mw - 42.0, -o.h * 0.5 + 42.0)
+    out.push(bt)
+    let tile_w = (mw - 16.0) / 2.0
+    let tile_y = -o.h * 0.5 + 100.0 + 56.0
+    let labels: Vec<str> = ["Active projects", "This week"]
+    let values: Vec<str> = ["24", "1.8k"]
+    for i in 0..2u64 {
+        let cx = mx0 + tile_w * 0.5 + i.to_f32() * (tile_w + 16.0)
+        let t = blood_motion.layer.round_rect(tile_w, 112.0, 18.0)
+        t.move_to(cx, tile_y)
+        t.fill(effects.uikit.theme.SURFACE)
+        t.stroke(effects.uikit.theme.LINE, 1.5)
+        out.push(t)
+        let lt = effects.uikit.theme.txt_left(labels[i], 12.0, "regular", effects.uikit.theme.MUTED)
+        lt.move_to(cx - tile_w * 0.5 + 20.0, tile_y - 42.0)
+        out.push(lt)
+        let vt = effects.uikit.theme.txt_left(values[i], 30.0, "bold", effects.uikit.theme.INK)
+        vt.move_to(cx - tile_w * 0.5 + 20.0, tile_y - 12.0)
+        out.push(vt)
+    }
+    let chart_y0 = tile_y + 56.0 + 18.0
+    let chart_h = o.h * 0.5 - 24.0 - chart_y0
+    let chart = blood_motion.layer.round_rect(mw, chart_h, 18.0)
+    chart.move_to(mx0 + mw * 0.5, chart_y0 + chart_h * 0.5)
+    chart.fill(effects.uikit.theme.SURFACE_SOFT)
+    out.push(chart)
+    let heights: Vec<f32> = [0.4, 0.62, 0.5, 0.78, 0.66, 0.88, 0.72, 0.96]
+    let nb = 8u64
+    let bw = 18.0
+    let gap = 14.0
+    let total_w = nb.to_f32() * bw + (nb.to_f32() - 1.0) * gap
+    let bx0 = mx0 + mw * 0.5 - total_w * 0.5 + bw * 0.5
+    let base_y = chart_y0 + chart_h - 22.0
+    for i in 0..nb {
+        let bh = 14.0 + heights[i] * (chart_h - 54.0)
+        let bar = effects.uikit.theme.rrect(bw, bh, 9.0, if i + 1u64 == nb { o.accent } else { o.accent.with_alpha(0.5) })
+        bar.move_to(bx0 + i.to_f32() * (bw + gap), base_y - bh * 0.5)
+        out.push(bar)
+    }
+    out
+}
+
+pub struct ChartPanelOpts {
+    pub w: f32 = 460.0
+    pub h: f32 = 280.0
+    pub radius: f32 = 26.0
+    pub title: str = "Weekly activity"
+    pub value: str = "24.8k"
+    pub delta: str = "+12.4%"
+    pub up: bool = true
+    pub bars: Vec<f32> = []
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+fn chart_layers(o: ChartPanelOpts, anim: bool, delay: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(24)
+    let bars: Vec<f32> = if o.bars.len() > 0u64 { o.bars.clone() } else {
+        let d: Vec<f32> = [0.35, 0.55, 0.45, 0.7, 0.6, 0.82, 0.72, 0.95]
+        d
+    }
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(effects.uikit.theme.SURFACE)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let pad = 24.0
+    let x = -o.w * 0.5 + pad
+    let top = -o.h * 0.5 + 22.0
+    let lt = effects.uikit.theme.txt_left(o.title, 14.0, "regular", effects.uikit.theme.MUTED)
+    lt.move_to(x, top)
+    out.push(lt)
+    let vt = effects.uikit.theme.txt_left(o.value, 36.0, "bold", effects.uikit.theme.INK)
+    vt.move_to(x, top + 32.0)
+    out.push(vt)
+    let dc = if o.up { effects.uikit.theme.GREEN } else { effects.uikit.theme.ROSE }
+    let dw = effects.uikit.theme.text_w(o.delta, 12.0) + 22.0
+    let pill = blood_motion.layer.round_rect(dw, 24.0, 12.0)
+    pill.move_to(o.w * 0.5 - pad - dw * 0.5, top + 12.0)
+    pill.fill(dc.with_alpha(0.14))
+    out.push(pill)
+    let dt = effects.uikit.theme.txt(o.delta, 12.0, "bold", dc)
+    dt.move_to(o.w * 0.5 - pad - dw * 0.5, top + 12.0)
+    out.push(dt)
+    let gx0 = -o.w * 0.5 + pad
+    let gw = o.w - pad * 2.0
+    let gy0 = -o.h * 0.5 + 108.0
+    let gh = o.h - 108.0 - 26.0
+    for k in 0..3u64 {
+        let line = blood_motion.layer.round_rect(gw, 1.2, 0.6)
+        line.move_to(gx0 + gw * 0.5, gy0 + gh * (k.to_f32() / 2.0) * 0.92)
+        line.fill(effects.uikit.theme.LINE)
+        out.push(line)
+    }
+    let n = bars.len()
+    let gap = 10.0
+    let bw = std.num.min(26.0, (gw - gap * (n.to_f32() - 1.0)) / n.to_f32())
+    let total = n.to_f32() * bw + (n.to_f32() - 1.0) * gap
+    let start = gx0 + gw * 0.5 - total * 0.5 + bw * 0.5
+    let base_y = gy0 + gh
+    for i in 0..n {
+        let v = clamp01(bars[i])
+        let bh = 10.0 + v * (gh - 12.0)
+        let c = if i + 1u64 == n { o.accent } else { o.accent.with_alpha(0.32 + 0.45 * v) }
+        let bar = effects.uikit.theme.rrect(bw, bh, bw * 0.42, c)
+        bar.move_to(start + i.to_f32() * (bw + gap), base_y - bh * 0.5)
+        if anim {
+            bar.start_at(delay + i.to_f32() * 0.05)
+            bar.animate(.Scale, blood_motion.track.spring_track(0.0, 0.1, 1.0, blood_motion.ease.BOUNCY))
+            bar.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(dur * 0.4, 1.0),
+            ]))
+        }
+        out.push(bar)
+    }
+    out
+}
+
+/// Dashboard chart panel: title, big metric, delta pill, gridlines and rounded bars.
+pub fn chart_panel(o: ChartPanelOpts) -> Vec<blood_motion.layer.Layer> {
+    chart_layers(o, false, 0.0, 0.5)
+}
+
+/// The same chart panel with bars springing up one after another after `delay`.
+pub fn chart_anim(o: ChartPanelOpts, delay: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    chart_layers(o, true, delay, dur)
+}
+
+pub struct OrbitOpts {
+    pub radius: f32 = 150.0
+    pub count: u64 = 6u64
+    pub icon_size: f32 = 46.0
+    pub center_label: str = "M"
+    pub center_size: f32 = 76.0
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+fn orbit_ring_layers(o: OrbitOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let ring = blood_motion.layer.circle(o.radius)
+    ring.stroke(effects.uikit.theme.SELECTED, 2.5)
+    out.push(ring)
+    let inner = blood_motion.layer.circle(o.radius * 0.62)
+    inner.stroke(effects.uikit.theme.LINE, 1.5)
+    out.push(inner)
+    out
+}
+
+fn orbit_icons(o: OrbitOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(18)
+    let n = o.count
+    for i in 0..n {
+        let ang = 6.2831853 * i.to_f32() / n.to_f32() - 1.5708
+        let cx = std.f32.cos(ang) * o.radius
+        let cy = std.f32.sin(ang) * o.radius
+        let labels: Vec<str> = ["m", "c", "s", "n", "d", "p"]
+        let icon_l = effects.uikit.avatars.app_icon(effects.uikit.avatars.AppIconOpts { size: o.icon_size, label: labels[i % 6u64].clone(), fill: palette(i), fill2: palette(i + 1u64), shadow: o.shadow, radius: o.icon_size * 0.28 })
+        let placed = effects.uikit.theme.place(icon_l, cx, cy)
+        for l in placed.view_of() { out.push(l.clone()) }
+    }
+    out
+}
+
+fn orbit_center(o: OrbitOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let bg = blood_motion.layer.round_rect(o.center_size, o.center_size, o.center_size * 0.28)
+    bg.fill_paint(effects.uikit.theme.grad(o.accent, effects.uikit.theme.VIOLET, 135.0))
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    out.push(effects.uikit.theme.txt(o.center_label, o.center_size * 0.46, "bold", blood_motion.color.WHITE))
+    out
+}
+
+/// The orbiting app-icon hub: centre app tile inside two orbit rings with app icons
+/// arranged around it.
+pub fn orbit_ring(o: OrbitOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    for l in orbit_ring_layers(o).view_of() { out.push(l.clone()) }
+    let g = blood_motion.layer.group(orbit_icons(o))
+    out.push(g)
+    for l in orbit_center(o).view_of() { out.push(l.clone()) }
+    out
+}
+
+/// The orbit hub with its icon ring spinning continuously (`turns` rotations per `period`).
+pub fn orbit_spin(o: OrbitOpts, turns: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    for l in orbit_ring_layers(o).view_of() { out.push(l.clone()) }
+    let g = blood_motion.layer.group(orbit_icons(o))
+    g.loop_spin(turns, period)
+    out.push(g)
+    for l in orbit_center(o).view_of() { out.push(l.clone()) }
+    out
+}

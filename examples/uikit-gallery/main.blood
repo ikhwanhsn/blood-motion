@@ -1,0 +1,279 @@
+/// Gallery for the UI component kit (effects.uikit): four 1920x1080 labelled contact sheets
+/// covering every component, plus a 5-second animated MP4 where the components pop, slide,
+/// type and pulse in.
+///
+///   blood run examples.uikit_gallery.main -- controls still --out effects/uikit/renders/uikit-controls.png
+///   blood run examples.uikit_gallery.main -- cards    still --out effects/uikit/renders/uikit-cards.png
+///   blood run examples.uikit_gallery.main -- media    still --out effects/uikit/renders/uikit-media.png
+///   blood run examples.uikit_gallery.main -- flow     still --out effects/uikit/renders/uikit-flow.png
+///   blood run examples.uikit_gallery.main -- anim     render --out effects/uikit/renders/uikit-demo.mp4
+namespace examples.uikit_gallery
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn v2(a: Vec<blood_motion.layer.Layer>, b: Vec<blood_motion.layer.Layer>) -> Vec<blood_motion.layer.Layer> {
+    effects.uikit.theme.merge(a, b)
+}
+
+fn base(title: str, subtitle: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1920u64, 1080u64, 30u64, 0.2)
+    for l in effects.uikit.theme.backdrop(1920.0, 1080.0).view_of() { sc.add(l.clone()) }
+    let t = blood_motion.layer.text(title, 34.0, "bold")
+    t.anchor(.TopLeft)
+    t.move_to(48.0, 32.0)
+    t.fill(effects.uikit.theme.INK)
+    sc.add(t)
+    let s = blood_motion.layer.text(subtitle, 16.0, "regular")
+    s.anchor(.TopLeft)
+    s.move_to(48.0, 76.0)
+    s.fill(effects.uikit.theme.MUTED)
+    sc.add(s)
+    sc
+}
+
+fn cell(mut sc: blood_motion.scene.Scene, col: u64, row: u64, cols: u64, rows: u64, name: str, layers: Vec<blood_motion.layer.Layer>, s: f32) {
+    let pad_x = 40.0
+    let top = 116.0
+    let bottom = 1062.0
+    let cw = (1920.0 - pad_x * 2.0) / cols.to_f32()
+    let ch = (bottom - top) / rows.to_f32()
+    let x0 = pad_x + col.to_f32() * cw
+    let y0 = top + row.to_f32() * ch
+    let tile = blood_motion.layer.round_rect(cw - 16.0, ch - 12.0, 22.0)
+    tile.move_to(x0 + cw * 0.5, y0 + ch * 0.5)
+    tile.fill(blood_motion.color.WHITE.with_alpha(0.5))
+    tile.stroke(blood_motion.color.WHITE.with_alpha(0.85), 1.5)
+    sc.add(tile)
+    let lbl = blood_motion.layer.text(name, 11.5, "bold")
+    lbl.anchor(.TopLeft)
+    lbl.move_to(x0 + 20.0, y0 + 16.0)
+    lbl.fill(effects.uikit.theme.INK.with_alpha(0.55))
+    sc.add(lbl)
+    let g = blood_motion.layer.group(layers)
+    g.scale_to(s)
+    g.move_to(x0 + cw * 0.5, y0 + ch * 0.5 + 12.0)
+    sc.add(g)
+}
+
+fn row_three(la: Vec<blood_motion.layer.Layer>, lb: Vec<blood_motion.layer.Layer>, lc: Vec<blood_motion.layer.Layer>) -> Vec<blood_motion.layer.Layer> {
+    let out = effects.uikit.theme.place(la, -78.0, 0.0)
+    for l in effects.uikit.theme.place(lb, 0.0, 0.0).view_of() { out.push(l.clone()) }
+    for l in effects.uikit.theme.place(lc, 78.0, 0.0).view_of() { out.push(l.clone()) }
+    out
+}
+
+fn sheet_controls() -> blood_motion.scene.Scene {
+    let sc = base("Suite UI : Cursors & Controls", "effects.uikit — contact sheet 1 of 4")
+
+    let arrows = v2(effects.uikit.theme.place(effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "os" }), -64.0, 0.0),
+        v2(effects.uikit.theme.place(effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "solid", fill: effects.uikit.theme.ACCENT }), 0.0, 0.0),
+            effects.uikit.theme.place(effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "glove" }), 64.0, 0.0)))
+    cell(mut sc, 0u64, 0u64, 5u64, 3u64, "cursor_arrow (3 styles)", arrows, 1.25)
+
+    let rc = v2(effects.uikit.theme.place(effects.uikit.cursor.click_ripple(effects.uikit.cursor.RippleOpts { radius: 36.0 }), -34.0, 0.0),
+        effects.uikit.theme.place(effects.uikit.cursor.text_caret(effects.uikit.cursor.CaretOpts { height: 56.0 }), 30.0, 0.0))
+    cell(mut sc, 1u64, 0u64, 5u64, 3u64, "click_ripple + caret", rc, 1.0)
+
+    cell(mut sc, 2u64, 0u64, 5u64, 3u64, "selection_ring", effects.uikit.cursor.selection_ring(effects.uikit.cursor.SelectionOpts { w: 280.0, h: 128.0 }), 0.92)
+
+    cell(mut sc, 3u64, 0u64, 5u64, 3u64, "pill_button", effects.uikit.buttons.pill_button(effects.uikit.buttons.PillOpts { label: "Continue" }), 1.05)
+
+    cell(mut sc, 4u64, 0u64, 5u64, 3u64, "cta_button", effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts {}), 0.95)
+
+    let ibs = row_three(
+        effects.uikit.buttons.icon_button(effects.uikit.buttons.IconButtonOpts { icon: "plus" }),
+        effects.uikit.buttons.icon_button(effects.uikit.buttons.IconButtonOpts { icon: "search" }),
+        effects.uikit.buttons.icon_button(effects.uikit.buttons.IconButtonOpts { icon: "heart" }))
+    cell(mut sc, 0u64, 1u64, 5u64, 3u64, "icon_button", ibs, 1.05)
+
+    cell(mut sc, 1u64, 1u64, 5u64, 3u64, "segmented_control", effects.uikit.buttons.segmented_control(effects.uikit.buttons.SegmentedOpts { active: 1u64 }), 0.88)
+
+    let toggles = v2(v2(effects.uikit.theme.place(effects.uikit.inputs.toggle(effects.uikit.inputs.ToggleOpts { on: true }), -46.0, -42.0),
+        effects.uikit.theme.place(effects.uikit.inputs.toggle(effects.uikit.inputs.ToggleOpts { on: false }), 46.0, -42.0)),
+        v2(v2(effects.uikit.theme.place(effects.uikit.inputs.checkbox(effects.uikit.inputs.CheckOpts { checked: true }), -66.0, 2.0),
+            effects.uikit.theme.place(effects.uikit.inputs.checkbox(effects.uikit.inputs.CheckOpts { checked: false }), -22.0, 2.0)),
+            v2(effects.uikit.theme.place(effects.uikit.inputs.radio(effects.uikit.inputs.RadioOpts { selected: true }), 26.0, 2.0),
+                effects.uikit.theme.place(effects.uikit.inputs.radio(effects.uikit.inputs.RadioOpts { selected: false }), 70.0, 2.0))))
+    cell(mut sc, 2u64, 1u64, 5u64, 3u64, "toggle + check + radio", toggles, 1.0)
+
+    cell(mut sc, 3u64, 1u64, 5u64, 3u64, "slider", effects.uikit.inputs.slider(effects.uikit.inputs.SliderOpts { value: 0.72 }), 0.72)
+
+    cell(mut sc, 4u64, 1u64, 5u64, 3u64, "progress_bar", effects.uikit.inputs.progress_bar(effects.uikit.inputs.ProgressOpts { value: 0.68, label: "68%" }), 0.78)
+
+    cell(mut sc, 0u64, 2u64, 5u64, 3u64, "stepper", effects.uikit.inputs.stepper(effects.uikit.inputs.StepperOpts { current: 1u64 }), 0.55)
+
+    cell(mut sc, 1u64, 2u64, 5u64, 3u64, "tabs", effects.uikit.inputs.tabs(effects.uikit.inputs.TabsOpts { active: 0u64 }), 0.8)
+
+    let keys = v2(v2(effects.uikit.theme.place(effects.uikit.inputs.keycap(effects.uikit.inputs.KeycapOpts { label: "Ctrl" }), -52.0, -26.0),
+        effects.uikit.theme.place(effects.uikit.inputs.keycap(effects.uikit.inputs.KeycapOpts { label: "K" }), 0.0, -26.0)),
+        effects.uikit.theme.place(effects.uikit.inputs.shortcut_hint(effects.uikit.inputs.ShortcutOpts { keys: ["Shift", "Esc"], label: "quick" }), 0.0, 26.0))
+    cell(mut sc, 2u64, 2u64, 5u64, 3u64, "keycap + shortcut_hint", keys, 0.9)
+
+    cell(mut sc, 3u64, 2u64, 5u64, 3u64, "search_bar", effects.uikit.inputs.search_bar(effects.uikit.inputs.SearchBarOpts {}), 0.64)
+
+    cell(mut sc, 4u64, 2u64, 5u64, 3u64, "command_palette", effects.uikit.inputs.command_palette(effects.uikit.inputs.CommandPaletteOpts { hints: ["Enter", "Tab", "", ""] }), 0.49)
+    sc
+}
+
+fn sheet_cards() -> blood_motion.scene.Scene {
+    let sc = base("Suite UI : Cards & Feedback", "effects.uikit — contact sheet 2 of 4")
+
+    cell(mut sc, 0u64, 0u64, 5u64, 3u64, "card", effects.uikit.cards.card(effects.uikit.cards.CardOpts { title: "Connections", subtitle: "OVERVIEW", body: "All your apps in one calm place." }), 0.8)
+    cell(mut sc, 1u64, 0u64, 5u64, 3u64, "glass_card", effects.uikit.cards.glass_card(effects.uikit.cards.CardOpts { title: "Frosted", subtitle: "GLASS", body: "Translucent with a bright inner rim." }), 0.8)
+    cell(mut sc, 2u64, 0u64, 5u64, 3u64, "gradient_border_card", effects.uikit.cards.gradient_border_card(effects.uikit.cards.CardOpts { title: "Gradient", body: "Accent border, clean panel." }), 0.8)
+    cell(mut sc, 3u64, 0u64, 5u64, 3u64, "tilted_card", effects.uikit.cards.tilted_card(effects.uikit.cards.TiltOpts {}), 0.82)
+    cell(mut sc, 4u64, 0u64, 5u64, 3u64, "pricing_card", effects.uikit.cards.pricing_card(effects.uikit.cards.PricingOpts { features: ["Unlimited projects", "Priority support", "Team analytics"] }), 0.6)
+
+    cell(mut sc, 0u64, 1u64, 5u64, 3u64, "pricing_card (highlight)", effects.uikit.cards.pricing_card(effects.uikit.cards.PricingOpts { plan: "Studio", price: "$48", highlight: true, features: ["Unlimited projects", "Priority support", "Team analytics"] }), 0.6)
+    cell(mut sc, 1u64, 1u64, 5u64, 3u64, "metric_card", effects.uikit.cards.metric_card(effects.uikit.cards.MetricOpts {}), 0.9)
+    cell(mut sc, 2u64, 1u64, 5u64, 3u64, "feature_card", effects.uikit.cards.feature_card(effects.uikit.cards.FeatureOpts {}), 0.9)
+    cell(mut sc, 3u64, 1u64, 5u64, 3u64, "profile_card", effects.uikit.cards.profile_card(effects.uikit.cards.ProfileOpts {}), 0.68)
+    cell(mut sc, 4u64, 1u64, 5u64, 3u64, "toast", effects.uikit.feedback.toast(effects.uikit.feedback.ToastOpts { action: "Undo" }), 0.8)
+
+    cell(mut sc, 0u64, 2u64, 5u64, 3u64, "banner", effects.uikit.feedback.banner(effects.uikit.feedback.BannerOpts {}), 0.52)
+    let tip_badge = v2(effects.uikit.theme.place(effects.uikit.feedback.tooltip(effects.uikit.feedback.TooltipOpts {}), 0.0, -30.0),
+        v2(effects.uikit.theme.place(effects.uikit.feedback.badge(effects.uikit.feedback.BadgeOpts { label: "New", dot: true }), -46.0, 34.0),
+            effects.uikit.theme.place(effects.uikit.feedback.badge(effects.uikit.feedback.BadgeOpts { label: "Beta", fill: effects.uikit.theme.LAVENDER, fg: effects.uikit.theme.ACCENT_DEEP }), 44.0, 34.0)))
+    cell(mut sc, 1u64, 2u64, 5u64, 3u64, "tooltip + badge", tip_badge, 1.0)
+    cell(mut sc, 2u64, 2u64, 5u64, 3u64, "chip_row", effects.uikit.feedback.chip_row(effects.uikit.feedback.ChipsOpts { active: 1u64 }), 0.92)
+    cell(mut sc, 3u64, 2u64, 5u64, 3u64, "comment_card", effects.uikit.chat.comment_card(effects.uikit.chat.CommentOpts {}), 0.72)
+    cell(mut sc, 4u64, 2u64, 5u64, 3u64, "quote_card", effects.uikit.chat.quote_card(effects.uikit.chat.QuoteOpts {}), 0.62)
+    sc
+}
+
+fn sheet_media() -> blood_motion.scene.Scene {
+    let sc = base("Suite UI : Identity, Frames & Chat", "effects.uikit — contact sheet 3 of 4")
+
+    let ids = v2(effects.uikit.theme.place(effects.uikit.avatars.avatar(effects.uikit.avatars.AvatarOpts { size: 56.0, label: "MC" }), -40.0, -34.0),
+        v2(effects.uikit.theme.place(effects.uikit.avatars.avatar(effects.uikit.avatars.AvatarOpts { size: 56.0, label: "AK", fill: effects.uikit.theme.PINK, fill2: effects.uikit.theme.AMBER }), 40.0, -34.0),
+            effects.uikit.theme.place(effects.uikit.avatars.avatar_stack(effects.uikit.avatars.AvatarStackOpts {}), 0.0, 40.0)))
+    cell(mut sc, 0u64, 0u64, 5u64, 3u64, "avatar + avatar_stack", ids, 0.9)
+    cell(mut sc, 1u64, 0u64, 5u64, 3u64, "app_icon_row", effects.uikit.avatars.app_icon_row(effects.uikit.avatars.AppIconRowOpts { count: 5u64 }), 0.9)
+    cell(mut sc, 2u64, 0u64, 5u64, 3u64, "connections_card", effects.uikit.avatars.connections_card(effects.uikit.avatars.ConnectionsOpts {}), 0.64)
+    cell(mut sc, 3u64, 0u64, 5u64, 3u64, "browser_window", effects.uikit.frames.browser_window(effects.uikit.frames.BrowserOpts {}), 0.42)
+    cell(mut sc, 4u64, 0u64, 5u64, 3u64, "phone_frame", effects.uikit.frames.phone_frame(effects.uikit.frames.PhoneOpts {}), 0.43)
+
+    cell(mut sc, 0u64, 1u64, 5u64, 3u64, "laptop_frame", effects.uikit.frames.laptop_frame(effects.uikit.frames.LaptopOpts {}), 0.44)
+    cell(mut sc, 1u64, 1u64, 5u64, 3u64, "video_player", effects.uikit.frames.video_player(effects.uikit.frames.VideoOpts {}), 0.44)
+    let bubbles = v2(effects.uikit.theme.place(effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Can we move the sync to 10:30?", user: true }), 20.0, -30.0),
+        v2(effects.uikit.theme.place(effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Done — invite sent." }), -24.0, 26.0),
+            effects.uikit.theme.place(effects.uikit.chat.typing_indicator(effects.uikit.chat.TypingOpts {}), -84.0, 82.0)))
+    cell(mut sc, 2u64, 1u64, 5u64, 3u64, "chat_bubble + typing", bubbles, 0.62)
+    cell(mut sc, 3u64, 1u64, 5u64, 3u64, "search_result", effects.uikit.dashboard.search_result(effects.uikit.dashboard.SearchResultOpts {}), 0.62)
+    cell(mut sc, 4u64, 1u64, 5u64, 3u64, "map_pin", effects.uikit.dashboard.map_pin(effects.uikit.dashboard.MapPinOpts { label: "Studio" }), 1.1)
+
+    cell(mut sc, 0u64, 2u64, 5u64, 3u64, "rating_stars", effects.uikit.dashboard.rating_stars(effects.uikit.dashboard.RatingOpts {}), 1.0)
+    cell(mut sc, 1u64, 2u64, 5u64, 3u64, "notification_bell", effects.uikit.dashboard.notification_bell(effects.uikit.dashboard.BellOpts {}), 1.0)
+    cell(mut sc, 2u64, 2u64, 5u64, 3u64, "orbit_ring", effects.uikit.dashboard.orbit_ring(effects.uikit.dashboard.OrbitOpts { count: 6u64 }), 0.5)
+    cell(mut sc, 3u64, 2u64, 5u64, 3u64, "chart_panel", effects.uikit.dashboard.chart_panel(effects.uikit.dashboard.ChartPanelOpts {}), 0.68)
+    let stack = v2(effects.uikit.theme.place(effects.uikit.chat.comment_card(effects.uikit.chat.CommentOpts { text: "Shipping this today!" }), 0.0, -52.0),
+        effects.uikit.theme.place(effects.uikit.chat.typing_anim(effects.uikit.chat.TypingOpts {}, 0.0, 1.2, 3u64), -120.0, 66.0))
+    cell(mut sc, 4u64, 2u64, 5u64, 3u64, "comment + typing_anim", stack, 0.58)
+    sc
+}
+
+fn sheet_flow() -> blood_motion.scene.Scene {
+    let sc = base("Suite UI : App Shell & Flows", "effects.uikit — contact sheet 4 of 4")
+    cell(mut sc, 0u64, 0u64, 2u64, 2u64, "sidebar_shell", effects.uikit.dashboard.sidebar_shell(effects.uikit.dashboard.SidebarShellOpts {}), 0.88)
+    cell(mut sc, 1u64, 0u64, 2u64, 2u64, "schedule_slots", effects.uikit.inputs.schedule_slots(effects.uikit.inputs.ScheduleSlotsOpts {}), 1.05)
+    cell(mut sc, 0u64, 1u64, 2u64, 2u64, "calendar_grid", effects.uikit.inputs.calendar_grid(effects.uikit.inputs.CalendarOpts {}), 1.0)
+    cell(mut sc, 1u64, 1u64, 2u64, 2u64, "list_rows", effects.uikit.inputs.list_rows(effects.uikit.inputs.ListRowsOpts { subtitles: ["Today, 10:30 AM", "Tomorrow, 12:00 PM", "Fri, 3:30 PM", "Mon, 5:00 PM"], values: ["12", "8", "5", "3"], headers: ["Session", "Guests"] }), 0.9)
+    sc
+}
+
+fn anim_scene() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 5.0)
+    for l in effects.uikit.theme.backdrop(1280.0, 720.0).view_of() { sc.add(l.clone()) }
+    let t = blood_motion.layer.text("UI kit in motion", 30.0, "bold")
+    t.anchor(.TopLeft)
+    t.move_to(40.0, 28.0)
+    t.fill(effects.uikit.theme.INK)
+    t.enter_fade(0.4)
+    t.enter_rise(14.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    sc.add(t)
+
+    let sched = effects.uikit.theme.scaled_box(effects.uikit.inputs.schedule_slots(effects.uikit.inputs.ScheduleSlotsOpts {}), 0.62)
+    sc.add(effects.uikit.motion.slide_box(sched, 300.0, 250.0, 0.15, -60.0, 0.0, 0.6, blood_motion.ease.OUT_EXPO))
+
+    let conn = effects.uikit.theme.scaled_box(effects.uikit.avatars.connections_card(effects.uikit.avatars.ConnectionsOpts {}), 0.6)
+    sc.add(effects.uikit.motion.pop_box(conn, 900.0, 240.0, 0.45, 0.7, blood_motion.ease.BOUNCY))
+
+    let btns = v2(effects.uikit.theme.place(effects.uikit.buttons.pill_button(effects.uikit.buttons.PillOpts { label: "Continue" }), -128.0, 0.0),
+        effects.uikit.theme.place(effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts { w: 220.0 }), 128.0, 0.0))
+    sc.add(effects.uikit.motion.pop_box(btns, 250.0, 500.0, 0.8, 0.7, blood_motion.ease.SNAPPY))
+
+    let chat = v2(effects.uikit.theme.place(effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Schedule the review?", user: true, px: 16.0 }), 60.0, -30.0),
+        v2(effects.uikit.theme.place(effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Done — 10:30 AM.", px: 16.0 }), -30.0, 30.0),
+            effects.uikit.theme.place(effects.uikit.chat.typing_anim(effects.uikit.chat.TypingOpts { w: 76.0, h: 42.0 }, 1.4, 1.1, 3u64), -100.0, 88.0)))
+    sc.add(effects.uikit.motion.slide_box(chat, 620.0, 520.0, 1.1, 50.0, 0.0, 0.6, blood_motion.ease.OUT_EXPO))
+
+    let chart = effects.uikit.theme.scaled_box(effects.uikit.dashboard.chart_anim(effects.uikit.dashboard.ChartPanelOpts { w: 380.0, h: 240.0 }, 0.2, 0.5), 0.62)
+    sc.add(effects.uikit.motion.pop_box(chart, 1000.0, 520.0, 1.3, 0.8, blood_motion.ease.SNAPPY))
+
+    let bell = effects.uikit.dashboard.bell_anim(effects.uikit.dashboard.BellOpts { size: 54.0 }, 1.6, 1.3, 2u64)
+    let bell_g = effects.uikit.theme.group_at(bell, 1160.0, 130.0)
+    bell_g.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    bell_g.start_at(1.4)
+    sc.add(bell_g)
+
+    let cursor_layers = effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "os", size: 36.0 })
+    let cg = effects.uikit.theme.group_at(cursor_layers, 200.0, 640.0)
+    cg.start_at(0.0)
+    cg.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 180.0),
+        blood_motion.track.ke(1.2, 520.0, blood_motion.ease.IN_OUT_CUBIC),
+        blood_motion.track.ke(2.2, 800.0, blood_motion.ease.IN_OUT_CUBIC),
+    ]))
+    cg.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 660.0),
+        blood_motion.track.ke(1.2, 600.0, blood_motion.ease.IN_OUT_CUBIC),
+        blood_motion.track.ke(2.2, 640.0, blood_motion.ease.IN_OUT_CUBIC),
+    ]))
+    cg.enter_fade(0.2)
+    sc.add(cg)
+    let ripple = effects.uikit.cursor.click_ripple_anim(effects.uikit.cursor.RippleOpts { radius: 30.0 }, 1.2, 0.5)
+    let rg = effects.uikit.theme.group_at(ripple, 520.0, 600.0)
+    sc.add(rg)
+    let ripple2 = effects.uikit.cursor.click_ripple_anim(effects.uikit.cursor.RippleOpts { radius: 30.0, color: effects.uikit.theme.VIOLET }, 2.2, 0.5)
+    let rg2 = effects.uikit.theme.group_at(ripple2, 800.0, 640.0)
+    sc.add(rg2)
+
+    let prog = effects.uikit.inputs.progress_anim(effects.uikit.inputs.ProgressOpts { w: 300.0, value: 0.82, label: "Rendering 82%" }, 0.9, 1.2)
+    let pg = effects.uikit.theme.group_at(prog, 300.0, 380.0)
+    pg.enter_fade(0.3)
+    sc.add(pg)
+    sc
+}
+
+pub fn anim_timeline() -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 30u64)
+    tl.add(anim_scene())
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let all = std.os.args()
+    let which = if all.len() > 0u64 { all[0u64].clone() } else { "anim".clone() }
+    let rest = all.slice(1u64, all.len())
+    if which == "controls" {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(rest, sheet_controls(), fonts)? }
+    } else if which == "cards" {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(rest, sheet_cards(), fonts)? }
+    } else if which == "media" {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(rest, sheet_media(), fonts)? }
+    } else if which == "flow" {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(rest, sheet_flow(), fonts)? }
+    } else {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(rest, anim_timeline(), fonts)? }
+    }
+}
