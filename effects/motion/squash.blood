@@ -14,6 +14,8 @@ fn reshaped_kind(kind: blood_motion.layer.Kind, sx: f32, sy: f32) -> blood_motio
         .Line { dx, dy } => .Line { dx, dy },
         .Text { content, px, font, tracking, line_height, align } => .Text { content: content.clone(), px, font: font.clone(), tracking, line_height, align: align.clone() },
         .Group { children } => .Group { children: children.clone() },
+        .Image { raster, box_w, box_h, rx, fit, grade } => .Image { raster: raster.clone(), box_w: box_w * sx, box_h: box_h * sy, rx: rx * (sx + sy) * 0.5, fit, grade },
+        .Video { clip, box_w, box_h, rx, fit, grade } => .Video { clip: clip.clone(), box_w: box_w * sx, box_h: box_h * sy, rx: rx * (sx + sy) * 0.5, fit, grade },
     }
 }
 
