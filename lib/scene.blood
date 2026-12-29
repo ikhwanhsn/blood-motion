@@ -24,10 +24,11 @@ pub struct Scene {
     pub layers: Vec<blood_motion.layer.Layer> = []
     pub fx: Vec<PostFx> = []
     pub audio: Option<blood_motion.audio.AudioPlan> = .None
+    pub audio_wav: Option<Vec<u8>> = .None
 }
 
 pub fn scene(w: u64, h: u64, fps: u64, duration: f32) -> Scene {
-    Scene { w, h, fps, duration, bg: blood_motion.color.WHITE, layers: [], fx: [], audio: .None }
+    Scene { w, h, fps, duration, bg: blood_motion.color.WHITE, layers: [], fx: [], audio: .None, audio_wav: .None }
 }
 
 pub fn Scene.background(mut sc: Scene, c: blood_motion.color.Rgba) { sc.bg = c }
@@ -36,18 +37,34 @@ pub fn Scene.add(mut sc: Scene, l: blood_motion.layer.Layer) { sc.layers.push(l.
 
 pub fn Scene.post(mut sc: Scene, p: PostFx) { sc.fx.push(p.clone()) }
 
-pub fn Scene.set_audio(mut sc: Scene, plan: blood_motion.audio.AudioPlan) { sc.audio = .Some(plan.clone()) }
-
-/// True when the scene carries an audio plan with at least one cue.
-pub fn has_audio(sc: Scene) -> bool {
-    sc.audio is .Some(plan) && plan.cues.len() > 0u64
+pub fn Scene.set_audio(mut sc: Scene, plan: blood_motion.audio.AudioPlan) {
+    sc.audio = .Some(plan.clone())
+    sc.audio_wav = .None
 }
 
-/// The scene's soundtrack as WAV bytes (empty when the scene has no audio plan).
+/// Attaches a pre-rendered WAV buffer (e.g. `blood_motion.audio.track_wav` on an
+/// `effects.sound` track, or `effects.sound.music.mini_track_wav`).
+pub fn Scene.set_wav(mut sc: Scene, wav: Vec<u8>) {
+    sc.audio_wav = .Some(wav.clone())
+    sc.audio = .None
+}
+
+/// True when the scene carries an audio source that will produce sound.
+pub fn has_audio(sc: Scene) -> bool {
+    match sc.audio_wav {
+        .Some(wav) => wav.len() > 0u64,
+        .None => sc.audio is .Some(plan) && plan.cues.len() > 0u64
+    }
+}
+
+/// The scene's soundtrack as WAV bytes (`.None` when the scene has no audio).
 pub fn scene_wav(sc: Scene) -> Option<Vec<u8>> {
-    match sc.audio {
-        .Some(plan) => blood_motion.audio.plan_wav(plan, sc.duration)
-        .None => .None
+    match sc.audio_wav {
+        .Some(wav) => if wav.len() > 0u64 { .Some(wav.clone()) } else { .None },
+        .None => match sc.audio {
+            .Some(plan) => blood_motion.audio.plan_wav(plan, sc.duration),
+            .None => .None
+        }
     }
 }
 
@@ -97,6 +114,37 @@ fn apply_pass(mut frame: Vec<u8>, move buf: Vec<u8>, mb: [u8], fx_list: [blood_m
     // drawn underneath; the main buffer is composited with the layer's blend mode; each glow is
     // a blurred screen of the pass over the result.
     let body = buf
+    for f in fx_list {
+        if f is .BackdropBlur(radius) {
+            // Blur what is already on the frame and place it back only inside the layer's
+            // painted silhouette (coverage normalised from the fragment alpha, intersected
+            // with any layer mask). The layer itself is composited afterwards as the tint.
+            let max_a: u32 = 0u32
+            let q: u64 = 0u64
+            while q + 3u64 < frame.len() {
+                let aa = body[q + 3u64].to_u32()
+                if aa > max_a { max_a = aa }
+                q += 4u64
+            }
+            if max_a > 0u32 {
+                let sil: Vec<u8> = Vec.with_capacity<u8>(frame.len())
+                let j: u64 = 0u64
+                while j + 3u64 < frame.len() {
+                    let ba = body[j + 3u64]
+                    let ma: u8 = if mb.len() == frame.len() { mb[j + 3u64] } else { 255u8 }
+                    let cov = std.num.min(255u32, (ba.to_u32() * 255u32) / max_a)
+                    let a: u8 = (((cov * ma.to_u32()) / 255u32)).to_u8()
+                    sil.push(255u8)
+                    sil.push(255u8)
+                    sil.push(255u8)
+                    sil.push(a)
+                    j += 4u64
+                }
+                let behind = blood_motion.fx.blurred(frame.clone(), w, h, radius)
+                blood_motion.fx.composite_into(mut frame, behind, sil.view_of(), 1.0, .Normal)
+            }
+        }
+    }
     for f in fx_list {
         if f is .Blur(r) { body = blood_motion.fx.blurred(body, w, h, r) }
     }

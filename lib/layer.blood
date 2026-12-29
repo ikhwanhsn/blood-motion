@@ -66,6 +66,7 @@ pub enum Fx {
     Glow(Glow)
     Blur(f32)
     Pixel(blood_motion.fx.PixelOp)
+    BackdropBlur(f32)
 }
 
 pub fn shadow(dx: f32, dy: f32, blur: f32, opacity: f32) -> Fx {
@@ -77,6 +78,10 @@ pub fn glow(radius: f32, intensity: f32) -> Fx {
 }
 
 pub fn blur_fx(radius: f32) -> Fx { Fx.Blur(radius) }
+
+/// Frosted glass: blurs everything already drawn behind the layer inside its painted silhouette
+/// before compositing the layer itself (usually a translucent card on top).
+pub fn backdrop_blur(radius: f32) -> Fx { Fx.BackdropBlur(radius) }
 
 /// Wraps any pixel op as a per-layer effect (the layer's raster pass is processed before compositing).
 pub fn pixel_fx(op: blood_motion.fx.PixelOp) -> Fx { Fx.Pixel(op.clone()) }
@@ -242,10 +247,10 @@ pub fn Layer.start_at(mut l: Layer, from: f32) { l.from = from }
 
 pub fn Layer.anchor(mut l: Layer, a: Anchor) { l.anchor = a }
 
-pub fn Layer.tracking(mut l: Layer, px: f32) {
+pub fn Layer.tracking(mut l: Layer, amount: f32) {
     let prev = l.kind
     l.kind = match prev {
-        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: px, line_height: line_height, align: align.clone() },
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: amount, line_height: line_height, align: align.clone() },
         .Rect { w, h, rx } => Kind.Rect { w, h, rx },
         .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
         .Circle { r } => Kind.Circle { r },
@@ -277,7 +282,7 @@ pub fn Layer.leading(mut l: Layer, factor: f32) {
 pub fn Layer.align(mut l: Layer, how: str) {
     let prev = l.kind
     l.kind = match prev {
-        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: tracking, line_height: line_height, align: align.clone() },
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking: tracking, line_height: line_height, align: how.clone() },
         .Rect { w, h, rx } => Kind.Rect { w, h, rx },
         .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
         .Circle { r } => Kind.Circle { r },
@@ -376,10 +381,19 @@ pub fn Layer.set_text_anim(mut l: Layer, ta: TextAnim) { l.text_anim = .Some(ta.
 fn clamp01(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
 
 fn prop_value(anims: [Anim], prop: Prop, t: f32, base_value: f32) -> f32 {
+    // Multiple tracks on the same property compose as offsets from the base value:
+    // base + sum(track_i(t) - base). With one track this equals track(t), matching the
+    // historical replace semantics; with two (e.g. enter_fade + exit_fade, or an entry
+    // slide + loop_float) both play.
+    let found = false
+    let sum: f32 = 0.0
     for a in anims {
-        if a.prop == prop { return a.track.sample(t) }
+        if a.prop == prop {
+            found = true
+            sum += a.track.sample(t) - base_value
+        }
     }
-    base_value
+    if found { base_value + sum } else { base_value }
 }
 
 /// True when the layer is an image or video raster pass.
@@ -645,4 +659,91 @@ pub fn Layer.loop_breathe(mut l: blood_motion.layer.Layer, amount: f32, period: 
 pub fn Layer.loop_spin(mut l: blood_motion.layer.Layer, turns: f32, period: f32) {
     let base = l.rotate
     l.animate(.Rotate, blood_motion.track.Track.of([blood_motion.track.k(0.0, base), blood_motion.track.k(period, base + 360.0 * turns)]))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text measurement and wrapping (exact advance widths from the same layout pass that renders).
+
+/// Measured size of a laid-out text block in pixels.
+pub struct TextSize {
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+}
+
+/// Width and height of `content` in the named font at `px`, with default line height (1.12).
+/// Newlines are laid out as separate lines. Unknown fonts measure as zero.
+pub fn text_measure(fonts: FontBook, content: str, px: f32, font: str, tracking: f32) -> TextSize {
+    text_measure_leading(fonts, content, px, font, tracking, 1.12)
+}
+
+/// Like `text_measure` with an explicit `line_height` factor.
+pub fn text_measure_leading(fonts: FontBook, content: str, px: f32, font: str, tracking: f32, line_height: f32) -> TextSize {
+    for e in fonts.entries.view_of() {
+        if e.name == font {
+            let block = blood_motion.text.layout_block(e.bytes.view_of(), content, px, tracking, line_height, "left") ?? blood_motion.text.Block { lines: [], width: 0.0, height: 0.0 }
+            return TextSize { width: block.width, height: block.height }
+        }
+    }
+    TextSize { width: 0.0, height: 0.0 }
+}
+
+/// Width of a single line of text (same metrics the renderer uses); 0 when the font is unknown.
+pub fn text_width(fonts: FontBook, content: str, px: f32, font: str, tracking: f32) -> f32 {
+    for e in fonts.entries.view_of() {
+        if e.name == font {
+            let lay = blood_motion.text.layout_line(e.bytes.view_of(), content, px, tracking) ?? blood_motion.text.Layout { glyphs: [], width: 0.0, height: px, px }
+            return lay.width
+        }
+    }
+    0.0
+}
+
+fn split_words(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(8)
+    let cur = ""
+    let i: u64 = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == 32u8 || c == 9u8 {
+            if cur.len() > 0u64 {
+                out.push(cur)
+                cur = ""
+            }
+        } else {
+            cur.push_byte(c)
+        }
+        i += 1u64
+    }
+    if cur.len() > 0u64 { out.push(cur) }
+    out
+}
+
+/// Word-wraps `content` to lines no wider than `max_width` (measured with `text_width`).
+/// Existing newlines start new paragraphs; blank paragraphs are preserved as empty lines.
+pub fn text_wrap(fonts: FontBook, content: str, px: f32, font: str, tracking: f32, max_width: f32) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(4)
+    let paragraphs = std.text.lines(content)
+    for p in paragraphs {
+        let words = split_words(p)
+        if words.len() == 0u64 {
+            out.push("")
+            continue
+        }
+        let cur = ""
+        for w in words.view_of() {
+            if cur.len() == 0u64 {
+                cur = w.clone()
+            } else {
+                let cand = "${cur} ${w}"
+                if text_width(fonts, cand, px, font, tracking) <= max_width {
+                    cur = cand
+                } else {
+                    out.push(cur)
+                    cur = w.clone()
+                }
+            }
+        }
+        if cur.len() > 0u64 { out.push(cur) }
+    }
+    out
 }

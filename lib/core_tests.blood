@@ -176,3 +176,119 @@ test "string normalisation for registry lookups" {
     assert blood_motion.textutil.normalize("mask_reveal.line") == "maskrevealline"
     assert blood_motion.textutil.xml_escape("a<b>&\"'") == "a&lt;b&gt;&amp;&quot;&apos;"
 }
+
+test "tracking only changes letter spacing, never the font size" {
+    let t = blood_motion.layer.text("Work", 400.0, "black")
+    t.tracking(-4.0)
+    t.leading(1.3)
+    t.align("center")
+    match t.kind {
+        .Text { content, px, font, tracking, line_height, align } => {
+            assert content == "Work"
+            assert px == 400.0
+            assert font == "black"
+            assert tracking == -4.0
+            assert line_height == 1.3
+            assert align == "center"
+        }
+        _ => assert false
+    }
+}
+
+test "multiple tracks on one property compose (enter + exit both play)" {
+    let l = blood_motion.layer.rect(20.0, 20.0)
+    l.enter_fade(0.4)
+    l.exit_fade(0.6, 0.4, blood_motion.ease.IN_OUT_CUBIC)
+    assert blood_motion.layer.eval_transform(l, 0.0) is .None
+    let mid = blood_motion.layer.eval_transform(l, 0.55) ?? blood_motion.layer.Transform { x: 0.0, y: 0.0, scale: 1.0, rotate: 0.0, opacity: 0.0 }
+    assert mid.opacity > 0.95
+    assert blood_motion.layer.eval_transform(l, 1.0) is .None
+    // single track still replaces the base value
+    let s = blood_motion.layer.rect(10.0, 10.0)
+    s.scale_to(1.0)
+    s.animate(.Scale, blood_motion.track.still(2.0))
+    let st = blood_motion.layer.eval_transform(s, 0.0) ?? blood_motion.layer.Transform { x: 0.0, y: 0.0, scale: 1.0, rotate: 0.0, opacity: 0.0 }
+    assert st.scale > 1.99 && st.scale < 2.01
+    // two positional tracks add their offsets from the base
+    let p = blood_motion.layer.rect(10.0, 10.0)
+    p.move_to(100.0, 0.0)
+    p.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 120.0), blood_motion.track.k(1.0, 100.0)]))
+    p.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 100.0), blood_motion.track.k(1.0, 130.0)]))
+    let a = blood_motion.layer.eval_transform(p, 0.0) ?? blood_motion.layer.Transform { x: 0.0, y: 0.0, scale: 1.0, rotate: 0.0, opacity: 0.0 }
+    assert a.x > 119.99 && a.x < 120.01
+    let b = blood_motion.layer.eval_transform(p, 1.0) ?? blood_motion.layer.Transform { x: 0.0, y: 0.0, scale: 1.0, rotate: 0.0, opacity: 0.0 }
+    assert b.x > 129.99 && b.x < 130.01
+}
+
+test "scenes and timelines accept a rendered WAV soundtrack" {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(300.0), audio.SR)
+    tr.add_cinema_impact(0.05, 1.0, -6.0)
+    let wav = blood_motion.audio.track_wav(tr, -16.0, -1.5)
+    assert wav.len() > 1000u64
+    assert wav[0u64] == 82u8 && wav[1u64] == 73u8
+    let sc = blood_motion.scene.scene(32u64, 18u64, 30u64, 0.3)
+    assert !blood_motion.scene.has_audio(sc)
+    sc.set_wav(wav.clone())
+    assert blood_motion.scene.has_audio(sc)
+    let sw = blood_motion.scene.scene_wav(sc) ?? Vec.with_capacity<u8>(0)
+    assert sw.len() == wav.len()
+    let tl = blood_motion.timeline.Timeline.new(32u64, 18u64, 30u64)
+    tl.add(sc)
+    assert !blood_motion.timeline.Timeline.has_audio(tl)
+    tl.set_wav(wav.clone())
+    assert blood_motion.timeline.Timeline.has_audio(tl)
+    let tw = blood_motion.timeline.timeline_wav(tl) ?? Vec.with_capacity<u8>(0)
+    assert tw.len() == wav.len()
+    // setting a plan clears any attached WAV and vice versa
+    let plan = blood_motion.audio.AudioPlan.new()
+    plan.impact(0.05, 1.0, -6.0)
+    tl.set_audio(plan)
+    assert tl.audio_wav is .None
+    tl.set_wav(wav)
+    assert tl.audio is .None
+}
+
+test "blur preserves opaque alpha while mixing colours" {
+    let src: Vec<u8> = Vec.with_capacity<u8>(64u64 * 48u64 * 4u64)
+    for y in 0..48u64 {
+        for x in 0..64u64 {
+            if x < 32u64 {
+                src.push(255u8); src.push(0u8); src.push(0u8); src.push(255u8)
+            } else {
+                src.push(0u8); src.push(0u8); src.push(255u8); src.push(255u8)
+            }
+        }
+        let _y = y
+    }
+    let b = blood_motion.fx.blurred(src, 64u64, 48u64, 10.0)
+    let c = (24u64 * 64u64 + 32u64) * 4u64
+    assert b[c + 3u64] > 250u8
+    assert b[c] > 80u8 && b[c + 2u64] > 80u8
+    let far = (24u64 * 64u64 + 2u64) * 4u64
+    assert b[far + 3u64] > 250u8
+    assert b[far] > 200u8
+}
+
+test "backdrop blur frosts the layers behind a card" {
+    let sc = blood_motion.scene.scene(64u64, 48u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#000000"))
+    let left = blood_motion.layer.rect(32.0, 48.0)
+    left.move_to(16.0, 24.0)
+    left.fill(blood_motion.color.hex("#ff0000"))
+    sc.add(left)
+    let right = blood_motion.layer.rect(32.0, 48.0)
+    right.move_to(48.0, 24.0)
+    right.fill(blood_motion.color.hex("#0000ff"))
+    sc.add(right)
+    let card = blood_motion.layer.round_rect(40.0, 32.0, 6.0)
+    card.move_to(32.0, 24.0)
+    card.fill(blood_motion.color.rgba(1.0, 1.0, 1.0, 0.06))
+    card.add_fx(blood_motion.layer.backdrop_blur(10.0))
+    sc.add(card)
+    let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    assert buf.len() == 64u64 * 48u64 * 4u64
+    let c = (24u64 * 64u64 + 32u64) * 4u64
+    assert buf[c] > 30u8 && buf[c + 2u64] > 30u8
+    let o = (24u64 * 64u64 + 4u64) * 4u64
+    assert buf[o] > 200u8 && buf[o + 2u64] < 30u8
+}

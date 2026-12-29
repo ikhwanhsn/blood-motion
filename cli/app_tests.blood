@@ -47,6 +47,57 @@ test "text layout measures kerned glyphs" {
     }
 }
 
+test "text measurement and word wrap use rendered metrics" {
+    provide { std.sys.Host } {
+        let fb = test_font() ?? blood_motion.layer.FontBook.new()
+        let size = blood_motion.layer.text_measure(fb, "Blood Motion", 100.0, "bold", 0.0)
+        assert size.width > 600.0 && size.width < 800.0
+        assert size.height == 100.0
+        assert blood_motion.layer.text_width(fb, "Blood", 100.0, "bold", 0.0) > 200.0
+        let tight = blood_motion.layer.text_width(fb, "Blood Motion", 100.0, "bold", -4.0)
+        assert tight < size.width
+        let multi = blood_motion.layer.text_measure(fb, "one\ntwo", 40.0, "bold", 0.0)
+        assert multi.height > 70.0 && multi.height < 100.0
+        let lines = blood_motion.layer.text_wrap(fb, "Blood Motion makes video", 40.0, "bold", 0.0, 300.0)
+        assert lines.len() >= 2u64
+        let joined = ""
+        for ln in lines.view_of() {
+            assert blood_motion.layer.text_width(fb, ln, 40.0, "bold", 0.0) <= 300.0
+            joined.push(ln)
+        }
+        assert joined.contains("Blood")
+        let missing = blood_motion.layer.text_measure(fb, "Blood", 40.0, "italic", 0.0)
+        assert missing.width == 0.0
+    }
+}
+
+test "italic font faces load and render through the FontBook" {
+    provide { std.sys.Host } {
+        let fb = blood_motion.layer.FontBook.new()
+        let italic = std.sys.Fs.read("assets/fonts/Lato-Italic.ttf")?
+        fb.add("italic", move italic)
+        let bold_i = std.sys.Fs.read("assets/fonts/Lato-BoldItalic.ttf")?
+        fb.add("bold-italic", move bold_i)
+        assert fb.has("italic") && fb.has("bold-italic")
+        let size = blood_motion.layer.text_measure(fb, "answer", 80.0, "italic", 0.0)
+        assert size.width > 150.0
+        let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+        sc.background(blood_motion.color.hex("#000000"))
+        let label = blood_motion.layer.text("answer", 36.0, "italic")
+        label.move_to(80.0, 45.0)
+        label.fill(blood_motion.color.WHITE)
+        sc.add(label)
+        let buf = blood_motion.scene.render_frame(sc, fb, 0u64)
+        let lit: u64 = 0u64
+        let k: u64 = 0u64
+        while k + 3u64 < buf.len() {
+            if buf[k] > 100u8 { lit += 1u64 }
+            k += 4u64
+        }
+        assert lit > 100u64
+    }
+}
+
 test "text animator tracks unit indices per char and per word" {
     provide { std.sys.Host } {
         let fb = test_font() ?? blood_motion.layer.FontBook.new()
@@ -213,6 +264,30 @@ test "ffmpeg smoke: render a tiny MP4 with AAC audio" {
         let bytes = std.sys.Fs.read(out) ?? Vec.with_capacity<u8>(0)
         assert bytes.len() > 1000u64
         // ISO BMFF signature 'ftyp' at offset 4.
+        assert bytes[4u64] == 102u8 && bytes[5u64] == 116u8 && bytes[6u64] == 121u8 && bytes[7u64] == 112u8
+    }
+}
+
+test "ffmpeg smoke: a custom WAV soundtrack renders and is muxed" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let out = "/tmp/blood_motion_smoke_wav.mp4"
+        let sc = tiny_scene("#22cc88")
+        sc.duration = 0.3
+        let plan = blood_motion.audio.AudioPlan.new()
+        plan.impact(0.05, 1.0, -6.0)
+        let wav = blood_motion.audio.plan_wav(plan, 0.3) ?? Vec.with_capacity<u8>(0)
+        assert wav.len() > 1000u64
+        sc.set_wav(wav)
+        let fonts = test_font() ?? blood_motion.layer.FontBook.new()
+        let args: Vec<str> = Vec.with_capacity<str>(5)
+        args.push("render")
+        args.push("--out")
+        args.push(out.clone())
+        args.push("--workers")
+        args.push("2")
+        blood_motion_cli.app.run(args.view_of(), sc, fonts)?
+        let bytes = std.sys.Fs.read(out) ?? Vec.with_capacity<u8>(0)
+        assert bytes.len() > 1000u64
         assert bytes[4u64] == 102u8 && bytes[5u64] == 116u8 && bytes[6u64] == 121u8 && bytes[7u64] == 112u8
     }
 }

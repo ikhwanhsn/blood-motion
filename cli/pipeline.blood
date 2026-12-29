@@ -37,12 +37,14 @@ pub fn reframe_scene(sc: blood_motion.scene.Scene, w: u64, h: u64, fps: u64) -> 
     out.add(g)
     out.fx = sc.fx.clone()
     out.audio = sc.audio.clone()
+    out.audio_wav = sc.audio_wav.clone()
     out
 }
 
 pub fn reframe_timeline(tl: blood_motion.timeline.Timeline, w: u64, h: u64, fps: u64) -> blood_motion.timeline.Timeline {
     let out = blood_motion.timeline.Timeline.new(w, h, fps)
     out.audio = tl.audio.clone()
+    out.audio_wav = tl.audio_wav.clone()
     for i in 0..tl.shots.len() {
         if i > 0u64 && i - 1u64 < tl.transitions.len() { out.link(tl.transitions[i - 1u64]) }
         let s = tl.shots[i]

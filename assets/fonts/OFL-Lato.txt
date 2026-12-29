@@ -1,0 +1,7 @@
+Lato fonts — Copyright (c) 2010-2011, Łukasz Dziedzic (Lato-Italic.ttf, Lato-BoldItalic.ttf)
+Licensed under the SIL Open Font License, Version 1.1.
+
+The OFL allows the fonts to be used, studied, modified and redistributed freely
+(bundled, embedded, redistributed and/or sold with software) provided that the
+reserved font names are not used by derivative works and the fonts are not sold
+by themselves. Full license text: https://openfontlicense.org/open-font-license-official-text/
