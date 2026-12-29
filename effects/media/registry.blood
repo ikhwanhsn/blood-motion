@@ -1,0 +1,5 @@
+namespace effects.media.registry
+
+pub fn names() -> Vec<str> {
+    ["image", "video", "stills"]
+}

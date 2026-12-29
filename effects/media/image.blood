@@ -1,0 +1,23 @@
+/// Host-side image loading: decode a PNG or JPEG file into a `Raster` (pure pixels in
+/// `blood_motion.media`) or an image layer ready for a scene.
+namespace effects.media.image
+
+/// Reads and decodes an image file. Returns an empty raster when the file is missing or not a
+/// decodable image (`blood_motion.media.is_empty`).
+pub fn load(path: str) -> blood_motion.media.Raster needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => { return blood_motion.media.empty() } }
+    blood_motion.media.decode(bytes.view_of()) ?? blood_motion.media.empty()
+}
+
+/// An image layer sized to the image's natural pixel dimensions.
+pub fn layer(path: str) -> blood_motion.layer.Layer needs { std.sys.Fs } {
+    blood_motion.layer.image(load(path))
+}
+
+/// An image layer fitted into a `w x h` box (`Fit.Cover` / `Fit.Contain` / `Fit.Fill`).
+pub fn layer_fit(path: str, w: f32, h: f32, fit: blood_motion.media.Fit) -> blood_motion.layer.Layer needs { std.sys.Fs } {
+    let l = layer(path)
+    l.size(w, h)
+    l.fit(fit)
+    l
+}

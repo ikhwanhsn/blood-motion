@@ -216,3 +216,13 @@ test "ffmpeg smoke: render a tiny MP4 with AAC audio" {
         assert bytes[4u64] == 102u8 && bytes[5u64] == 116u8 && bytes[6u64] == 121u8 && bytes[7u64] == 112u8
     }
 }
+
+test "media cache dir resolves from flag, env or default" {
+    provide { std.sys.Host } {
+        let a: Vec<str> = ["render", "--media-cache", "/tmp/custom-media-cache"]
+        assert blood_motion_cli.app.media_cache_dir(a.view_of()) == "/tmp/custom-media-cache"
+        let b: Vec<str> = ["render", "--out", "x.mp4"]
+        let fallback = blood_motion_cli.app.media_cache_dir(b.view_of())
+        assert fallback.len() > 0u64
+    }
+}

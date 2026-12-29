@@ -1,0 +1,267 @@
+namespace blood_motion.media_tests
+
+fn solid(w: u64, h: u64, r: u8, g: u8, b: u8, a: u8) -> blood_motion.media.Raster {
+    let p: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let i: u64 = 0u64
+    while i < w * h {
+        p.push(r)
+        p.push(g)
+        p.push(b)
+        p.push(a)
+        i += 1u64
+    }
+    blood_motion.media.Raster { w, h, pixels: p }
+}
+
+fn half_red_blue(w: u64, h: u64) -> blood_motion.media.Raster {
+    let p: Vec<u8> = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            if x < w / 2u64 {
+                p.push(255u8); p.push(0u8); p.push(0u8); p.push(255u8)
+            } else {
+                p.push(0u8); p.push(0u8); p.push(255u8); p.push(255u8)
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    blood_motion.media.Raster { w, h, pixels: p }
+}
+
+fn px(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+test "png and jpeg round-trip through the pure decoder" {
+    let src = solid(8u64, 8u64, 200u8, 60u8, 30u8, 255u8)
+    let png = blood_motion.media.encode_png(src) ?? Vec.with_capacity<u8>(0)
+    assert png.len() > 20u64
+    assert png[0u64] == 137u8 && png[1u64] == 80u8
+    let back = blood_motion.media.decode(png.view_of()) ?? blood_motion.media.empty()
+    assert back.w == 8u64 && back.h == 8u64
+    let (r, g, b, a) = px(back.pixels, 8u64, 3u64, 4u64)
+    assert r == 200u8 && g == 60u8 && b == 30u8 && a == 255u8
+
+    let jpg = blood_motion.media.encode_jpeg(src, 92u32) ?? Vec.with_capacity<u8>(0)
+    assert jpg.len() > 20u64
+    assert jpg[0u64] == 255u8 && jpg[1u64] == 216u8
+    let jback = blood_motion.media.decode(jpg.view_of()) ?? blood_motion.media.empty()
+    assert jback.w == 8u64 && jback.h == 8u64
+    let (jr, jg, jb, ja) = px(jback.pixels, 8u64, 3u64, 3u64)
+    assert jr > 150u8 && jr < 230u8
+    assert jg < 130u8 && jb < 100u8
+    assert ja == 255u8
+
+    assert blood_motion.media.decode([1u8, 2u8, 3u8]) is .None
+}
+
+test "fit modes, crop, thumbnail and grade" {
+    let src = half_red_blue(16u64, 8u64)
+    let cover = blood_motion.media.cover_fit(src, 8u64, 8u64)
+    assert cover.w == 8u64 && cover.h == 8u64
+    let (l_r, l_g, l_b, l_a) = px(cover.pixels, 8u64, 1u64, 4u64)
+    assert l_r > 200u8 && l_b < 60u8 && l_a == 255u8
+    let (r_r, r_g, r_b, r_a) = px(cover.pixels, 8u64, 6u64, 4u64)
+    assert r_b > 200u8 && r_r < 60u8 && r_a == 255u8
+
+    // 16x8 contain in 8x16: letterboxed top and bottom, content in the middle band.
+    let contain = blood_motion.media.contain_fit(src, 8u64, 16u64)
+    let top_a = px(contain.pixels, 8u64, 4u64, 0u64)
+    assert top_a.3 == 0u8
+    let mid_l = px(contain.pixels, 8u64, 1u64, 8u64)
+    assert mid_l.0 > 200u8 && mid_l.3 == 255u8
+    let mid_r = px(contain.pixels, 8u64, 6u64, 8u64)
+    assert mid_r.2 > 200u8
+
+    let fill = blood_motion.media.scaled(src, 4u64, 4u64)
+    let f = px(fill.pixels, 4u64, 1u64, 2u64)
+    assert f.0 > 200u8 && f.3 == 255u8
+
+    let cropped = blood_motion.media.crop(src, 8u64, 0u64, 4u64, 4u64)
+    let c = px(cropped.pixels, 4u64, 1u64, 1u64)
+    assert c.2 > 200u8 && c.0 < 60u8
+    let out = blood_motion.media.crop(src, 14u64, 0u64, 4u64, 4u64)
+    assert px(out.pixels, 4u64, 3u64, 1u64).3 == 0u8
+
+    let thumb = blood_motion.media.thumbnail(src, 4u64, 4u64)
+    assert thumb.w == 4u64 && thumb.h == 4u64
+
+    let grey = blood_motion.media.apply_grade(src, blood_motion.media.Grade.mono())
+    let (gr, gg, gb, ga) = px(grey.pixels, 16u64, 2u64, 2u64)
+    assert std.f32.abs(gr.to_f32() - gg.to_f32()) < 3.0
+    assert std.f32.abs(gg.to_f32() - gb.to_f32()) < 3.0
+    assert ga == 255u8
+    let mid = solid(4u64, 4u64, 120u8, 120u8, 120u8, 255u8)
+    let wm = blood_motion.media.apply_grade(mid, blood_motion.media.Grade.warm())
+    let (wr, _wg, wb, _wa) = px(wm.pixels, 4u64, 1u64, 1u64)
+    assert wr > wb
+    let cm = blood_motion.media.apply_grade(mid, blood_motion.media.Grade.cool())
+    let (cr, _cg, cb, _ca) = px(cm.pixels, 4u64, 1u64, 1u64)
+    assert cr < cb
+}
+
+test "gradient scrim darkens toward its end" {
+    let src = solid(16u64, 16u64, 200u8, 200u8, 200u8, 255u8)
+    let black_clear = blood_motion.color.hex("#00000000")
+    let black = blood_motion.color.hex("#000000ff")
+    let out = blood_motion.media.scrim(src, black_clear, black, 90.0, 1.0)
+    let top = px(out.pixels, 16u64, 8u64, 0u64)
+    let bottom = px(out.pixels, 16u64, 8u64, 15u64)
+    assert top.0 > 180u8
+    assert bottom.0 < 40u8
+    assert bottom.3 == 255u8
+}
+
+test "clip frame selection honours trim, offset, speed and loop" {
+    let frames: Vec<blood_motion.media.Raster> = Vec.with_capacity<blood_motion.media.Raster>(4)
+    for i in 0..4u64 {
+        frames.push(solid(2u64, 2u64, (i * 50u64).to_u8(), 0u8, 0u8, 255u8))
+    }
+    let clip = blood_motion.media.Clip.new(move frames, 10.0)
+    assert blood_motion.media.clip_frame(clip, 0.0) is .Some(0u64)
+    assert blood_motion.media.clip_frame(clip, 0.15) is .Some(1u64)
+    assert blood_motion.media.clip_frame(clip, 0.35) is .Some(3u64)
+    assert blood_motion.media.clip_frame(clip, 0.5) is .None
+
+    let slowed = clip.clone()
+    slowed.with_timing(0.0, 0.4, 0.1, 0.5, false)
+    assert blood_motion.media.clip_frame(slowed, 0.05) is .None
+    assert blood_motion.media.clip_frame(slowed, 0.1) is .Some(0u64)
+    assert blood_motion.media.clip_frame(slowed, 0.3) is .Some(1u64)
+    assert blood_motion.media.clip_frame(slowed, 0.65) is .Some(2u64)
+    assert blood_motion.media.clip_frame(slowed, 0.95) is .None
+
+    let looping = clip.clone()
+    looping.with_timing(0.0, 0.0, 0.0, 1.0, true)
+    assert blood_motion.media.clip_frame(looping, 0.45) is .Some(0u64)
+}
+
+fn render_solid_layer(l: blood_motion.layer.Layer, frame: u64) -> Vec<u8> {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#000000"))
+    sc.add(l)
+    blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), frame)
+}
+
+test "image layer renders with position, scale, opacity and rounded corners" {
+    let raster = solid(20u64, 20u64, 0u8, 220u8, 60u8, 255u8)
+    let l = blood_motion.layer.image(raster)
+    l.move_to(80.0, 45.0)
+    let buf = render_solid_layer(l, 0u64)
+    let (r, g, b, a) = px(buf, 160u64, 80u64, 45u64)
+    assert g > 200u8 && r < 40u8 && b < 100u8 && a == 255u8
+    // Outside the 20x20 box is the black background.
+    assert px(buf, 160u64, 20u64, 10u64).1 < 20u8
+
+    // Scale 2x doubles the box to 40x40.
+    let big = blood_motion.layer.image(solid(20u64, 20u64, 0u8, 220u8, 60u8, 255u8))
+    big.move_to(80.0, 45.0)
+    big.scale_to(2.0)
+    let bbuf = render_solid_layer(big, 0u64)
+    let g2 = px(bbuf, 160u64, 98u64, 63u64).1
+    assert g2 > 180u8
+    assert px(bbuf, 160u64, 102u64, 45u64).1 < 60u8
+
+    // Opacity 0.5 halves the green over black.
+    let half = blood_motion.layer.image(solid(20u64, 20u64, 0u8, 220u8, 60u8, 255u8))
+    half.move_to(80.0, 45.0)
+    half.alpha(0.5)
+    let hbuf = render_solid_layer(half, 0u64)
+    let hg = px(hbuf, 160u64, 80u64, 45u64).1
+    assert hg > 90u8 && hg < 130u8
+
+    // Rounded corners clip the rectangular corner pixel.
+    let round = blood_motion.layer.image(solid(40u64, 40u64, 0u8, 220u8, 60u8, 255u8))
+    round.move_to(80.0, 45.0)
+    round.corner(18.0)
+    let rbuf = render_solid_layer(round, 0u64)
+    assert px(rbuf, 160u64, 80u64, 45u64).1 > 200u8
+    assert px(rbuf, 160u64, 61u64, 26u64).1 < 40u8
+    assert px(rbuf, 160u64, 80u64, 26u64).1 > 180u8
+}
+
+test "image layer supports fit, grade, rotation, animation and layer fx" {
+    let wide = half_red_blue(40u64, 10u64)
+    let l = blood_motion.layer.image(wide)
+    l.move_to(80.0, 45.0)
+    l.size(40.0, 20.0)
+    l.fit(.Contain)
+    let buf = render_solid_layer(l, 0u64)
+    // 40x10 content centred inside a 40x20 box: left red, right blue, top transparent.
+    let left = px(buf, 160u64, 65u64, 45u64)
+    let right = px(buf, 160u64, 95u64, 45u64)
+    assert left.0 > 200u8 && left.2 < 60u8
+    assert right.2 > 200u8 && right.0 < 60u8
+    assert px(buf, 160u64, 80u64, 36u64).0 < 30u8
+
+    let graded = blood_motion.layer.image(solid(20u64, 20u64, 200u8, 40u8, 40u8, 255u8))
+    graded.move_to(80.0, 45.0)
+    graded.grade(blood_motion.media.Grade.mono())
+    let gbuf = render_solid_layer(graded, 0u64)
+    let gp = px(gbuf, 160u64, 80u64, 45u64)
+    let spread = std.f32.abs(gp.0.to_f32() - gp.2.to_f32())
+    assert spread < 6.0
+
+    // Rotating 90 degrees turns a 40x20 box into a 20x40 silhouette.
+    let rot = blood_motion.layer.image(half_red_blue(40u64, 20u64))
+    rot.move_to(80.0, 45.0)
+    rot.rotate_to(90.0)
+    let rbuf = render_solid_layer(rot, 0u64)
+    assert px(rbuf, 160u64, 80u64, 60u64).0 + px(rbuf, 160u64, 80u64, 60u64).2 > 150u8
+    assert px(rbuf, 160u64, 100u64, 45u64).0 + px(rbuf, 160u64, 100u64, 45u64).2 < 40u8
+
+    // Animation: slide right between frames 0 and 29.
+    let moving = blood_motion.layer.image(solid(10u64, 10u64, 230u8, 230u8, 30u8, 255u8))
+    moving.move_to(30.0, 45.0)
+    moving.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 30.0), blood_motion.track.k(1.0, 130.0)]))
+    let early = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+    early.background(blood_motion.color.hex("#000000"))
+    early.add(moving)
+    let f0 = blood_motion.scene.render_frame(early, blood_motion.layer.FontBook.new(), 0u64)
+    let f29 = blood_motion.scene.render_frame(early, blood_motion.layer.FontBook.new(), 29u64)
+    assert px(f0, 160u64, 30u64, 45u64).0 > 180u8
+    assert px(f29, 160u64, 130u64, 45u64).0 > 180u8
+    assert px(f29, 160u64, 30u64, 45u64).0 < 40u8
+
+    // Blur fx spreads the silhouette past the box edge.
+    let sharp = blood_motion.layer.image(solid(20u64, 20u64, 255u8, 255u8, 255u8, 255u8))
+    sharp.move_to(80.0, 45.0)
+    let sbuf = render_solid_layer(sharp, 0u64)
+    let soft = blood_motion.layer.image(solid(20u64, 20u64, 255u8, 255u8, 255u8, 255u8))
+    soft.move_to(80.0, 45.0)
+    soft.add_fx(blood_motion.layer.blur_fx(6.0))
+    let fbuf = render_solid_layer(soft, 0u64)
+    assert px(sbuf, 160u64, 68u64, 45u64).0 < 20u8
+    assert px(fbuf, 160u64, 68u64, 45u64).0 > 20u8
+
+    // Shadow fx darkens the background below the box.
+    let shadowed = blood_motion.layer.image(solid(20u64, 20u64, 0u8, 220u8, 60u8, 255u8))
+    shadowed.move_to(80.0, 45.0)
+    shadowed.add_fx(blood_motion.layer.shadow(10.0, 10.0, 6.0, 0.8))
+    let shbuf = render_solid_layer(shadowed, 0u64)
+    assert px(shbuf, 160u64, 80u64, 45u64).1 > 150u8
+}
+
+test "video layer selects its frame from layer-local time" {
+    let frames: Vec<blood_motion.media.Raster> = Vec.with_capacity<blood_motion.media.Raster>(2)
+    frames.push(solid(20u64, 20u64, 220u8, 0u8, 0u8, 255u8))
+    frames.push(solid(20u64, 20u64, 0u8, 0u8, 220u8, 255u8))
+    let clip = blood_motion.media.Clip.new(move frames, 2.0)
+    let l = blood_motion.layer.video(clip)
+    l.move_to(80.0, 45.0)
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#000000"))
+    sc.add(l)
+    let fonts = blood_motion.layer.FontBook.new()
+    let f0 = blood_motion.scene.render_frame(sc, fonts, 0u64)
+    let f15 = blood_motion.scene.render_frame(sc, fonts, 15u64)
+    assert px(f0, 160u64, 80u64, 45u64).0 > 180u8
+    assert px(f15, 160u64, 80u64, 45u64).2 > 180u8
+    // Past the 1 s clip window the layer is absent.
+    let f31 = blood_motion.scene.render_frame(sc, fonts, 31u64)
+    assert px(f31, 160u64, 80u64, 45u64).2 < 40u8
+}

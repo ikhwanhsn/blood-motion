@@ -111,6 +111,8 @@ pub enum Kind {
     Line { dx: f32, dy: f32 }
     Text { content: str, px: f32, font: str, tracking: f32, line_height: f32, align: str }
     Group { children: Vec<Layer> }
+    Image { raster: blood_motion.media.Raster, box_w: f32, box_h: f32, rx: f32, fit: blood_motion.media.Fit, grade: blood_motion.media.Grade }
+    Video { clip: blood_motion.media.Clip, box_w: f32, box_h: f32, rx: f32, fit: blood_motion.media.Fit, grade: blood_motion.media.Grade }
 }
 
 pub struct Layer {
@@ -186,6 +188,20 @@ pub fn text(content: str, px: f32, font: str) -> Layer {
 
 pub fn group(children: Vec<Layer>) -> Layer { base(.Group { children: children.clone() }) }
 
+/// An image layer. The box defaults to the raster's pixel size; `x`/`y` is the box centre.
+pub fn image(raster: blood_motion.media.Raster) -> Layer {
+    let bw = raster.w.to_f32()
+    let bh = raster.h.to_f32()
+    base(.Image { raster: raster.clone(), box_w: bw, box_h: bh, rx: 0.0, fit: .Cover, grade: blood_motion.media.Grade.neutral() })
+}
+
+/// A video layer backed by a pre-decoded clip. The box defaults to the first frame's size.
+pub fn video(clip: blood_motion.media.Clip) -> Layer {
+    let bw = if clip.frames.len() > 0u64 { clip.frames[0u64].w.to_f32() } else { 0.0 }
+    let bh = if clip.frames.len() > 0u64 { clip.frames[0u64].h.to_f32() } else { 0.0 }
+    base(.Video { clip: clip.clone(), box_w: bw, box_h: bh, rx: 0.0, fit: .Cover, grade: blood_motion.media.Grade.neutral() })
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fluent mutators. Call as `l.move_to(960.0, 540.0)`; each returns nothing and edits in place.
 
@@ -236,7 +252,9 @@ pub fn Layer.tracking(mut l: Layer, px: f32) {
         .Path { d } => Kind.Path { d: d.clone() },
         .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
         .Line { dx, dy } => Kind.Line { dx, dy },
-        .Group { children } => Kind.Group { children: children.clone() }
+        .Group { children } => Kind.Group { children: children.clone() },
+        .Image { raster, box_w, box_h, rx, fit, grade } => Kind.Image { raster: raster.clone(), box_w, box_h, rx, fit, grade },
+        .Video { clip, box_w, box_h, rx, fit, grade } => Kind.Video { clip: clip.clone(), box_w, box_h, rx, fit, grade }
     }
 }
 
@@ -250,7 +268,9 @@ pub fn Layer.leading(mut l: Layer, factor: f32) {
         .Path { d } => Kind.Path { d: d.clone() },
         .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
         .Line { dx, dy } => Kind.Line { dx, dy },
-        .Group { children } => Kind.Group { children: children.clone() }
+        .Group { children } => Kind.Group { children: children.clone() },
+        .Image { raster, box_w, box_h, rx, fit, grade } => Kind.Image { raster: raster.clone(), box_w, box_h, rx, fit, grade },
+        .Video { clip, box_w, box_h, rx, fit, grade } => Kind.Video { clip: clip.clone(), box_w, box_h, rx, fit, grade }
     }
 }
 
@@ -264,7 +284,77 @@ pub fn Layer.align(mut l: Layer, how: str) {
         .Path { d } => Kind.Path { d: d.clone() },
         .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
         .Line { dx, dy } => Kind.Line { dx, dy },
-        .Group { children } => Kind.Group { children: children.clone() }
+        .Group { children } => Kind.Group { children: children.clone() },
+        .Image { raster, box_w, box_h, rx, fit, grade } => Kind.Image { raster: raster.clone(), box_w, box_h, rx, fit, grade },
+        .Video { clip, box_w, box_h, rx, fit, grade } => Kind.Video { clip: clip.clone(), box_w, box_h, rx, fit, grade }
+    }
+}
+
+/// Sets the layer box size for an image or video layer (no-op on other kinds).
+pub fn Layer.size(mut l: Layer, w: f32, h: f32) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Image { raster, rx, fit, grade, .. } => Kind.Image { raster: raster.clone(), box_w: w, box_h: h, rx, fit, grade },
+        .Video { clip, rx, fit, grade, .. } => Kind.Video { clip: clip.clone(), box_w: w, box_h: h, rx, fit, grade },
+        .Rect { w: rw, h: rh, rx } => Kind.Rect { w: rw, h: rh, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking, line_height, align: align.clone() },
+        .Group { children } => Kind.Group { children: children.clone() },
+    }
+}
+
+/// Sets the fit mode (cover / contain / fill) for an image or video layer.
+pub fn Layer.fit(mut l: Layer, f: blood_motion.media.Fit) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Image { raster, box_w, box_h, rx, grade } => Kind.Image { raster: raster.clone(), box_w, box_h, rx, fit: f, grade },
+        .Video { clip, box_w, box_h, rx, grade } => Kind.Video { clip: clip.clone(), box_w, box_h, rx, fit: f, grade },
+        .Rect { w, h, rx } => Kind.Rect { w, h, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking, line_height, align: align.clone() },
+        .Group { children } => Kind.Group { children: children.clone() },
+    }
+}
+
+/// Sets the rounded-corner radius (local pixels) for an image or video layer.
+pub fn Layer.corner(mut l: Layer, radius: f32) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Image { raster, box_w, box_h, fit, grade, .. } => Kind.Image { raster: raster.clone(), box_w, box_h, rx: radius, fit, grade },
+        .Video { clip, box_w, box_h, fit, grade, .. } => Kind.Video { clip: clip.clone(), box_w, box_h, rx: radius, fit, grade },
+        .Rect { w, h, rx } => Kind.Rect { w, h, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking, line_height, align: align.clone() },
+        .Group { children } => Kind.Group { children: children.clone() },
+    }
+}
+
+/// Attaches a colour grade to an image or video layer.
+pub fn Layer.grade(mut l: Layer, g: blood_motion.media.Grade) {
+    let prev = l.kind
+    l.kind = match prev {
+        .Image { raster, box_w, box_h, rx, fit } => Kind.Image { raster: raster.clone(), box_w, box_h, rx, fit, grade: g },
+        .Video { clip, box_w, box_h, rx, fit } => Kind.Video { clip: clip.clone(), box_w, box_h, rx, fit, grade: g },
+        .Rect { w, h, rx } => Kind.Rect { w, h, rx },
+        .Ellipse { rx, ry } => Kind.Ellipse { rx, ry },
+        .Circle { r } => Kind.Circle { r },
+        .Path { d } => Kind.Path { d: d.clone() },
+        .Star { points, outer, inner, rotation } => Kind.Star { points, outer, inner, rotation },
+        .Line { dx, dy } => Kind.Line { dx, dy },
+        .Text { content, px, font, tracking, line_height, align } => Kind.Text { content: content.clone(), px, font: font.clone(), tracking, line_height, align: align.clone() },
+        .Group { children } => Kind.Group { children: children.clone() },
     }
 }
 
@@ -292,9 +382,40 @@ fn prop_value(anims: [Anim], prop: Prop, t: f32, base_value: f32) -> f32 {
     base_value
 }
 
+/// True when the layer is an image or video raster pass.
+pub fn is_media(l: Layer) -> bool {
+    match l.kind {
+        .Image { .. } => true,
+        .Video { .. } => true,
+        _ => false,
+    }
+}
+
 /// True when the layer can be merged into the shared vector pass with no pixel work.
 pub fn is_simple(l: Layer) -> bool {
-    l.mask is .None && l.fx.len() == 0u64 && l.blend is .Normal
+    !is_media(l) && l.mask is .None && l.fx.len() == 0u64 && l.blend is .Normal
+}
+
+/// Evaluated layer transform at time `t`: `.None` outside the layer's time window or when the
+/// layer is fully transparent.
+pub struct Transform {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub scale: f32 = 1.0
+    pub rotate: f32 = 0.0
+    pub opacity: f32 = 1.0
+}
+
+pub fn eval_transform(l: Layer, t: f32) -> Option<Transform> {
+    if t < l.from || t > l.to { return .None }
+    let lt = t - l.from
+    let op = prop_value(l.anims, .Opacity, lt, l.opacity)
+    if op <= 0.003 { return .None }
+    let x = prop_value(l.anims, .X, lt, l.x)
+    let y = prop_value(l.anims, .Y, lt, l.y)
+    let sc = prop_value(l.anims, .Scale, lt, l.scale)
+    let rot = prop_value(l.anims, .Rotate, lt, l.rotate)
+    .Some(Transform { x, y, scale: sc, rotate: rot, opacity: clamp01(op) })
 }
 
 fn shape_d(kind: Kind) -> str {
@@ -313,6 +434,8 @@ fn shape_d(kind: Kind) -> str {
             let _n = children.len()
             ""
         }
+        .Image { .. } => ""
+        .Video { .. } => ""
     }
 }
 

@@ -293,14 +293,81 @@ blood_motion_cli.app.run_timeline(args, timeline, fonts) // multi-shot timeline
 
 | Command | Flags | Output |
 |---|---|---|
-| `render` (default) | `--out`, `--fps`, `--size WxH`, `--crf`, `--workers`, `--from`, `--to`, `--muted` | H.264/AAC MP4 (frames streamed to ffmpeg; audio muxed in a second pass) |
+| `render` (default) | `--out`, `--fps`, `--size WxH`, `--crf`, `--workers`, `--from`, `--to`, `--muted`, `--media-cache <dir>` | H.264/AAC MP4 (frames streamed to ffmpeg; audio muxed in a second pass) |
 | `still` | `--at <seconds>`, `--out` | PNG |
 | `audio` | `--out` | WAV of the audio plan |
 
 `--size`/`--fps` override the composition's own values (a size change wraps the layer stack in a
-scaled group). Run with `blood run <package>.main -- <command> <flags>`.
+scaled group; media layers render at the composition's native frame size). Run with
+`blood run <package>.main -- <command> <flags>`.
 
-## 13. Gotchas
+`--media-cache <dir>` names the folder where video layers cache decoded frames. Scenes read it
+with `blood_motion_cli.app.media_cache_dir(args)`, which resolves the flag first, then
+`$BLOOD_MEDIA_CACHE`, then `/tmp/blood-motion-media-cache`. Each clip gets a deterministic folder
+`clip_<hash>/` (hash of source path + decode size + fps) holding `frame_000000.rgba`,
+`frame_000001.rgba`, ... and `count.txt`; re-renders reuse the cache.
+
+## 13. Media layers (images and video)
+
+Image and video layers are ordinary `Layer` values: they take `x`/`y`, `scale`, `rotate`,
+`opacity`, keyframe tracks, `start_at`, masks, blend modes and every per-layer fx (shadow, glow,
+blur, pixel fx). The engine stays pure — decoding PNG/JPEG happens in `blood_motion.media`
+(via `pkg/image`, `caps: []`), and video frames are decoded ahead of time by the host.
+
+```blood
+// Pure engine: decode bytes, or build from an RGBA raster
+let raster = blood_motion.media.decode(png_bytes) ?? blood_motion.media.empty()
+let img = blood_motion.layer.image(raster)            // box defaults to the image size
+img.move_to(640.0, 360.0)
+img.size(480.0, 320.0)                                // destination box (centre = x/y)
+img.fit(.Cover)                                       // .Cover | .Contain | .Fill
+img.corner(28.0)                                      // rounded-corner mask (local px)
+img.grade(blood_motion.media.Grade.warm())            // brightness/contrast/saturation/temperature
+img.rotate_to(-3.0)
+img.add_fx(blood_motion.layer.shadow(0.0, 20.0, 40.0, 0.35))
+img.enter_pop(0.9, blood_motion.ease.SNAPPY)
+sc.add(img)
+
+// Video: pre-decoded clip (frames at `fps`), frame chosen by layer-local time
+let clip = blood_motion.media.Clip.new(frames, 30.0)
+clip.with_timing(0.4, 2.4, 0.2, 1.5, true)           // trim_start, trim_end, offset, speed, looping
+let vid = blood_motion.layer.video(clip)
+vid.size(460.0, 260.0); vid.corner(26.0); vid.fit(.Cover); vid.start_at(0.5)
+sc.add(vid)
+```
+
+Host package `effects.media` (caps: Fs, Process, Stdio, Env) loads files and decodes mp4:
+
+```blood
+let still = effects.media.image.load("assets/media/still.jpg")           // Raster
+let img   = effects.media.image.layer_fit("assets/media/still.jpg", 480.0, 320.0, .Cover)
+let cache = blood_motion_cli.app.media_cache_dir(args)
+let opts  = effects.media.video.VideoOptions { w: 640u64, h: 360u64, fps: 30u64, looping: true }
+let clip  = effects.media.video.decode("assets/media/clip.mp4", cache, opts)   // ffmpeg → frame cache → Clip
+let vid   = effects.media.video.layer("assets/media/clip.mp4", cache, opts)
+```
+
+Pure still helpers in `blood_motion.media`:
+
+| Helper | Signature | Notes |
+|---|---|---|
+| `thumbnail` | `(raster, w, h)` | cover-fit preview |
+| `cover_fit` / `contain_fit` / `scaled` | `(raster, w, h)` | resample into a box |
+| `crop` | `(raster, x, y, w, h)` | copy a rectangle (out of bounds = transparent) |
+| `scrim` | `(raster, c0, c1, angle_deg, strength)` | linear gradient scrim over the media (90° = top→bottom) |
+| `apply_grade` | `(raster, Grade)` | bake a grade into the pixels |
+| `decode` / `encode_png` / `encode_jpeg` | `(bytes)` / `(raster[, quality])` | PNG/JPEG via `pkg/image` |
+
+`Grade` presets: `Grade.neutral()`, `.warm()`, `.cool()`, `.mono()`, `.vivid()`, `.faded()`.
+`effects.media.stills` adds file helpers: `save_png`, `save_jpeg`, `thumbnail_file`,
+`crop_file`, `cover_file`.
+
+`clip_frame(clip, lt)` returns the frame index at layer-local time `lt` (or `.None` outside the
+clip window); `Clip.source_duration`, `.end_time` and `.play_duration` expose the timing maths.
+Because frames live in the layer value, cloning a scene copies its clips — keep clips short or
+decode at a modest size.
+
+## 14. Gotchas
 
 - **Tracks replace base values**, they do not add. Use the layer-base-aware helpers (`enter_*`,
   `exit_*`, `loop_*`) or `loop_float`/`loop_breathe` to stay relative.
@@ -312,6 +379,11 @@ scaled group). Run with `blood run <package>.main -- <command> <flags>`.
   to `(x, y)`.
 - **A layer with a shadow/glow/blur/mask/blend is a separate raster pass**; plain layers in a row
   share one pass. Many full-frame blurred passes are the slow case (~0.1–0.3 s per frame at 720p).
+- **Media layers** are always their own raster pass (bilinear resample per frame). `--size` group
+  scaling does not rescale media layers — render media compositions at their native size.
+- **Video layers need their host decode step**: the pure engine never reads files; run
+  `effects.media.video.decode` (or pass a `Clip` of decoded frames) before rendering. Frame
+  selection is a pure function of layer-local time, so parallel renders and stills agree.
 - **`?` in `main`** after `provide { std.tasks.PoolTasks } { ... ? }`.
 - **Namespaces**: an example package named `examples.foo` puts its `main` in namespace
   `examples.foo` so `blood run examples.foo.main` resolves (`<namespace>.<fn>`).
