@@ -1,0 +1,387 @@
+/// SVG path-string importer: parses arbitrary `d="M… C… Z"` data (absolute or relative,
+/// M/L/H/V/C/S/Q/T/A/Z with implicit repeats, arcs converted to cubics) and rewrites it into
+/// absolute `M L Q C Z` coordinates scaled from a `view_box` square to `size` px, centred on the
+/// origin — ready for a `blood_motion.layer.path` (stroked or filled).
+namespace effects.icons.svgpath
+
+fn is_sep(c: u8) -> bool { c == 32u8 || c == 44u8 || c == 10u8 || c == 13u8 || c == 9u8 }
+
+fn is_digit(c: u8) -> bool { c >= 48u8 && c <= 57u8 }
+
+fn is_cmd(c: u8) -> bool { (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) }
+
+struct Num { ok: bool, v: f32, next: u64 }
+
+fn scan_num(s: str, i0: u64) -> Num {
+    let n = s.len()
+    let i = i0
+    while i < n && is_sep(s.byte(i)) { i += 1u64 }
+    let start = i
+    if i < n && (s.byte(i) == 43u8 || s.byte(i) == 45u8) { i += 1u64 }
+    let has = false
+    while i < n && is_digit(s.byte(i)) { i += 1u64; has = true }
+    if i < n && s.byte(i) == 46u8 {
+        i += 1u64
+        while i < n && is_digit(s.byte(i)) { i += 1u64; has = true }
+    }
+    if has && i < n && (s.byte(i) == 101u8 || s.byte(i) == 69u8) {
+        let j = i + 1u64
+        if j < n && (s.byte(j) == 43u8 || s.byte(j) == 45u8) { j += 1u64 }
+        let ed = false
+        while j < n && is_digit(s.byte(j)) { j += 1u64; ed = true }
+        if ed { i = j }
+    }
+    if !has { return Num { ok: false, v: 0.0, next: i0 } }
+    let tok = s[start..i]
+    let v: f64 = std.num.parse_f64(tok) ?? 0.0
+    Num { ok: true, v: v.to_f32(), next: i }
+}
+
+struct Ctx {
+    half: f32
+    k: f32
+    out: str
+    cx: f32
+    cy: f32
+    sx: f32
+    sy: f32
+    px: f32
+    py: f32
+    pcmd: u8
+    cmd: u8
+}
+
+fn tx(c: Ctx, x: f32) -> str { blood_motion.doc.fmt((x - c.half) * c.k) }
+
+fn emit_m(mut c: Ctx, x: f32, y: f32) {
+    let a = tx(c, x)
+    let b = tx(c, y)
+    c.out.push("M $a $b ")
+    c.cx = x
+    c.cy = y
+    c.sx = x
+    c.sy = y
+}
+
+fn emit_l(mut c: Ctx, x: f32, y: f32) {
+    let a = tx(c, x)
+    let b = tx(c, y)
+    c.out.push("L $a $b ")
+    c.cx = x
+    c.cy = y
+}
+
+fn emit_c(mut c: Ctx, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+    let a = tx(c, x1)
+    let b = tx(c, y1)
+    let cc = tx(c, x2)
+    let dd = tx(c, y2)
+    let e = tx(c, x)
+    let f = tx(c, y)
+    c.out.push("C $a $b $cc $dd $e $f ")
+    c.cx = x
+    c.cy = y
+}
+
+fn emit_q(mut c: Ctx, x1: f32, y1: f32, x: f32, y: f32) {
+    let a = tx(c, x1)
+    let b = tx(c, y1)
+    let cc = tx(c, x)
+    let dd = tx(c, y)
+    c.out.push("Q $a $b $cc $dd ")
+    c.cx = x
+    c.cy = y
+}
+
+fn emit_z(mut c: Ctx) {
+    c.out.push("Z ")
+    c.cx = c.sx
+    c.cy = c.sy
+}
+
+fn vec_angle(ux: f32, uy: f32, vx: f32, vy: f32) -> f32 {
+    std.f32.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+}
+
+fn emit_arc(mut c: Ctx, x1: f32, y1: f32, rx0: f32, ry0: f32, rot_deg: f32, fa: f32, fs: f32, x2: f32, y2: f32) {
+    if std.f32.abs(x1 - x2) < 0.0001 && std.f32.abs(y1 - y2) < 0.0001 { return }
+    let mut_rx = std.f32.abs(rx0)
+    let mut_ry = std.f32.abs(ry0)
+    if mut_rx < 0.0001 || mut_ry < 0.0001 {
+        emit_l(mut c, x2, y2)
+        return
+    }
+    let phi = rot_deg * 0.017453292
+    let cp = std.f32.cos(phi)
+    let sp = std.f32.sin(phi)
+    let dx = (x1 - x2) * 0.5
+    let dy = (y1 - y2) * 0.5
+    let x1p = cp * dx + sp * dy
+    let y1p = -sp * dx + cp * dy
+    let lam = (x1p * x1p) / (mut_rx * mut_rx) + (y1p * y1p) / (mut_ry * mut_ry)
+    if lam > 1.0 {
+        let s = std.f32.sqrt(lam)
+        mut_rx *= s
+        mut_ry *= s
+    }
+    let rx2 = mut_rx * mut_rx
+    let ry2 = mut_ry * mut_ry
+    let num = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p
+    let den = rx2 * y1p * y1p + ry2 * x1p * x1p
+    let ratio = if den > 0.00001 { std.num.max(0.0, num / den) } else { 0.0 }
+    let sgn = if (fa != 0.0) == (fs != 0.0) { -1.0 } else { 1.0 }
+    let coef = sgn * std.f32.sqrt(ratio)
+    let cxp = coef * (mut_rx * y1p / mut_ry)
+    let cyp = -coef * (mut_ry * x1p / mut_rx)
+    let ccx = cp * cxp - sp * cyp + (x1 + x2) * 0.5
+    let ccy = sp * cxp + cp * cyp + (y1 + y2) * 0.5
+    let ux = (x1p - cxp) / mut_rx
+    let uy = (y1p - cyp) / mut_ry
+    let vx = (-x1p - cxp) / mut_rx
+    let vy = (-y1p - cyp) / mut_ry
+    let t1 = vec_angle(1.0, 0.0, ux, uy)
+    let mut_dt = vec_angle(ux, uy, vx, vy)
+    if fs == 0.0 && mut_dt > 0.0 { mut_dt -= 6.2831853 }
+    if fs != 0.0 && mut_dt < 0.0 { mut_dt += 6.2831853 }
+    let segs = std.num.max(1u64, std.f32.ceil(std.f32.abs(mut_dt) / 1.5707963).to_u64())
+    let stepd = mut_dt / segs.to_f32()
+    let kk = (4.0 / 3.0) * std.f32.tan(stepd * 0.25)
+    for s in 0..segs {
+        let a1 = t1 + stepd * s.to_f32()
+        let a2 = a1 + stepd
+        let e1x = ccx + mut_rx * cp * std.f32.cos(a1) - mut_ry * sp * std.f32.sin(a1)
+        let e1y = ccy + mut_rx * sp * std.f32.cos(a1) + mut_ry * cp * std.f32.sin(a1)
+        let d1x = -mut_rx * cp * std.f32.sin(a1) - mut_ry * sp * std.f32.cos(a1)
+        let d1y = -mut_rx * sp * std.f32.sin(a1) + mut_ry * cp * std.f32.cos(a1)
+        let e2x = ccx + mut_rx * cp * std.f32.cos(a2) - mut_ry * sp * std.f32.sin(a2)
+        let e2y = ccy + mut_rx * sp * std.f32.cos(a2) + mut_ry * cp * std.f32.sin(a2)
+        let d2x = -mut_rx * cp * std.f32.sin(a2) - mut_ry * sp * std.f32.cos(a2)
+        let d2y = -mut_rx * sp * std.f32.sin(a2) + mut_ry * cp * std.f32.cos(a2)
+        emit_c(mut c, e1x + kk * d1x, e1y + kk * d1y, e2x - kk * d2x, e2y - kk * d2y, e2x, e2y)
+    }
+    c.px = x2
+    c.py = y2
+}
+
+fn step(mut c: Ctx, d: str, i0: u64) -> u64 {
+    let n = d.len()
+    let rel = c.cmd >= 97u8
+    let up = if rel { c.cmd - 32u8 } else { c.cmd }
+    let i = i0
+    match up {
+        77u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let x = if rel { c.cx + r1.v } else { r1.v }
+            let y = if rel { c.cy + r2.v } else { r2.v }
+            emit_m(mut c, x, y)
+            c.px = x
+            c.py = y
+            c.pcmd = 77u8
+            c.cmd = if rel { 108u8 } else { 76u8 }
+            r2.next
+        }
+        76u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let x = if rel { c.cx + r1.v } else { r1.v }
+            let y = if rel { c.cy + r2.v } else { r2.v }
+            emit_l(mut c, x, y)
+            c.px = x
+            c.py = y
+            c.pcmd = 76u8
+            r2.next
+        }
+        72u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let x = if rel { c.cx + r1.v } else { r1.v }
+            emit_l(mut c, x, c.cy)
+            c.px = x
+            c.py = c.cy
+            c.pcmd = 72u8
+            r1.next
+        }
+        86u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let y = if rel { c.cy + r1.v } else { r1.v }
+            emit_l(mut c, c.cx, y)
+            c.px = c.cx
+            c.py = y
+            c.pcmd = 86u8
+            r1.next
+        }
+        67u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let r3 = scan_num(d, r2.next)
+            if !r3.ok { return n }
+            let r4 = scan_num(d, r3.next)
+            if !r4.ok { return n }
+            let r5 = scan_num(d, r4.next)
+            if !r5.ok { return n }
+            let r6 = scan_num(d, r5.next)
+            if !r6.ok { return n }
+            let bx = if rel { c.cx } else { 0.0 }
+            let by = if rel { c.cy } else { 0.0 }
+            let x1 = bx + r1.v
+            let y1 = by + r2.v
+            let x2 = bx + r3.v
+            let y2 = by + r4.v
+            let x = bx + r5.v
+            let y = by + r6.v
+            emit_c(mut c, x1, y1, x2, y2, x, y)
+            c.px = x2
+            c.py = y2
+            c.pcmd = 67u8
+            r6.next
+        }
+        83u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let r3 = scan_num(d, r2.next)
+            if !r3.ok { return n }
+            let r4 = scan_num(d, r3.next)
+            if !r4.ok { return n }
+            let bx = if rel { c.cx } else { 0.0 }
+            let by = if rel { c.cy } else { 0.0 }
+            let x2 = bx + r1.v
+            let y2 = by + r2.v
+            let x = bx + r3.v
+            let y = by + r4.v
+            let x1 = if c.pcmd == 67u8 || c.pcmd == 83u8 { 2.0 * c.cx - c.px } else { c.cx }
+            let y1 = if c.pcmd == 67u8 || c.pcmd == 83u8 { 2.0 * c.cy - c.py } else { c.cy }
+            emit_c(mut c, x1, y1, x2, y2, x, y)
+            c.px = x2
+            c.py = y2
+            c.pcmd = 83u8
+            r4.next
+        }
+        81u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let r3 = scan_num(d, r2.next)
+            if !r3.ok { return n }
+            let r4 = scan_num(d, r3.next)
+            if !r4.ok { return n }
+            let bx = if rel { c.cx } else { 0.0 }
+            let by = if rel { c.cy } else { 0.0 }
+            let x1 = bx + r1.v
+            let y1 = by + r2.v
+            let x = bx + r3.v
+            let y = by + r4.v
+            emit_q(mut c, x1, y1, x, y)
+            c.px = x1
+            c.py = y1
+            c.pcmd = 81u8
+            r4.next
+        }
+        84u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let bx = if rel { c.cx } else { 0.0 }
+            let by = if rel { c.cy } else { 0.0 }
+            let x = bx + r1.v
+            let y = by + r2.v
+            let x1 = if c.pcmd == 81u8 || c.pcmd == 84u8 { 2.0 * c.cx - c.px } else { c.cx }
+            let y1 = if c.pcmd == 81u8 || c.pcmd == 84u8 { 2.0 * c.cy - c.py } else { c.cy }
+            emit_q(mut c, x1, y1, x, y)
+            c.px = x1
+            c.py = y1
+            c.pcmd = 84u8
+            r2.next
+        }
+        65u8 => {
+            let r1 = scan_num(d, i)
+            if !r1.ok { return n }
+            let r2 = scan_num(d, r1.next)
+            if !r2.ok { return n }
+            let r3 = scan_num(d, r2.next)
+            if !r3.ok { return n }
+            let r4 = scan_num(d, r3.next)
+            if !r4.ok { return n }
+            let r5 = scan_num(d, r4.next)
+            if !r5.ok { return n }
+            let r6 = scan_num(d, r5.next)
+            if !r6.ok { return n }
+            let r7 = scan_num(d, r6.next)
+            if !r7.ok { return n }
+            let x = if rel { c.cx + r6.v } else { r6.v }
+            let y = if rel { c.cy + r7.v } else { r7.v }
+            let x1 = c.cx
+            let y1 = c.cy
+            emit_arc(mut c, x1, y1, r1.v, r2.v, r3.v, r4.v, r5.v, x, y)
+            c.pcmd = 65u8
+            c.px = x
+            c.py = y
+            r7.next
+        }
+        _ => n
+    }
+}
+
+/// Normalise any SVG path string into absolute `M L Q C Z` commands, scaled from a square
+/// `view_box` to `size` px and centred on the origin.
+pub fn parse_svg_path(d: str, view_box: f32, size: f32) -> str {
+    let vb = if view_box > 0.0 { view_box } else { 24.0 }
+    let c = Ctx { half: vb * 0.5, k: size / vb, out: "", cx: 0.0, cy: 0.0, sx: 0.0, sy: 0.0, px: 0.0, py: 0.0, pcmd: 0u8, cmd: 0u8 }
+    let n = d.len()
+    let i: u64 = 0u64
+    while i < n {
+        let ch = d.byte(i)
+        if is_sep(ch) { i += 1u64; continue }
+        if is_cmd(ch) {
+            c.cmd = ch
+            i += 1u64
+            if ch == 90u8 || ch == 122u8 {
+                emit_z(mut c)
+                c.cmd = 0u8
+            }
+            continue
+        }
+        if c.cmd == 0u8 { i += 1u64; continue }
+        let ni = step(mut c, d, i)
+        if ni <= i { i += 1u64 } else { i = ni }
+    }
+    c.out.clone()
+}
+
+/// Number of drawable commands in normalised path data (useful for tests and sanity checks).
+pub fn command_count(d: str) -> u64 {
+    let n = d.len()
+    let i: u64 = 0u64
+    let count: u64 = 0u64
+    while i < n {
+        let c = d.byte(i)
+        if c == 77u8 || c == 76u8 || c == 81u8 || c == 67u8 || c == 90u8 { count += 1u64 }
+        i += 1u64
+    }
+    count
+}
+
+/// Import an arbitrary SVG icon path as a stroked layer.
+pub fn svg_stroke(d: str, view_box: f32, size: f32, color: blood_motion.color.Rgba, weight: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.path(parse_svg_path(d, view_box, size))
+    l.stroke(color, weight)
+    l
+}
+
+/// Import an arbitrary SVG icon path as a filled layer.
+pub fn svg_fill(d: str, view_box: f32, size: f32, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.path(parse_svg_path(d, view_box, size))
+    l.fill(color)
+    l
+}

@@ -1,0 +1,33 @@
+namespace effects.icons.squiggle_tests
+
+test "logo M and variants build thick round-stroked paths" {
+    let l = effects.icons.squiggle.logo_m(120.0, blood_motion.color.hex("#1876fd"), 15.0)
+    assert l.kind is .Path
+    assert l.stroke_width == 15.0
+    match l.kind {
+        .Path { d } => assert d.contains("C") && d.len() > 60u64
+        _ => assert false
+    }
+    let vs = effects.icons.squiggle.variants()
+    assert vs.len() >= 4u64
+    for v in vs.view_of() {
+        assert effects.icons.squiggle.squiggle(v, 120.0, blood_motion.color.WHITE, 12.0) is .Some
+    }
+    assert effects.icons.squiggle.squiggle("nope", 120.0, blood_motion.color.WHITE, 12.0) is .None
+}
+
+test "gradient logo uses a gradient paint and the badge bundles disc plus M" {
+    let g = effects.icons.squiggle.logo_m_gradient(160.0, blood_motion.color.hex("#0064fa"), blood_motion.color.hex("#1876fd"), 20.0)
+    match g.stroke {
+        .Gradient(_) => assert true
+        _ => assert false
+    }
+    let badge = effects.icons.squiggle.logo_badge(64.0, blood_motion.color.hex("#ffffff"), blood_motion.color.hex("#2568ff"))
+    match badge.kind {
+        .Group { children } => {
+            assert children.len() == 2u64
+            assert children[0u64].kind is .Circle
+        }
+        _ => assert false
+    }
+}

@@ -1,0 +1,37 @@
+/// Name lists and unified lookup for the icon kit. Scenes can resolve any UI icon, app-icon
+/// mark or squiggle logo by name here.
+namespace effects.icons.registry
+
+/// Every UI icon name (78).
+pub fn icons() -> Vec<str> { effects.icons.icons.names() }
+
+/// Every app-icon mark name (32).
+pub fn marks() -> Vec<str> { effects.icons.marks.names() }
+
+/// Every squiggle logo variant.
+pub fn squiggles() -> Vec<str> { effects.icons.squiggle.variants() }
+
+/// Everything the kit can build, icon names first then marks then squiggles.
+pub fn names() -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(120)
+    for n in icons().view_of() { out.push(n.clone()) }
+    for n in marks().view_of() { out.push(n.clone()) }
+    for n in squiggles().view_of() { out.push(n.clone()) }
+    out
+}
+
+pub fn has(name: str) -> bool {
+    effects.icons.icons.has(name) || effects.icons.marks.has(name) || blood_motion.textutil.normalize(name) == "wave"
+}
+
+/// Resolve any kit name to a layer (mark palette first for marks, otherwise an icon stroke,
+/// otherwise a squiggle). Useful for contact sheets and mixed orbits.
+pub fn build(name: str, size: f32, color: blood_motion.color.Rgba, weight: f32) -> Option<blood_motion.layer.Layer> {
+    if effects.icons.marks.has(name) {
+        return effects.icons.marks.mark_palette_for(name, size)
+    }
+    let ic = effects.icons.icons.icon(name, size, color, weight)
+    if ic is .Some(l) { return .Some(l) }
+    let w = if weight > 0.0 { weight } else { effects.icons.squiggle.weight_for(size) }
+    effects.icons.squiggle.squiggle(name, size, color, w)
+}
