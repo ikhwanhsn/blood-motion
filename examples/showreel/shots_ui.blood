@@ -1,0 +1,312 @@
+/// Product-shots: UI kit components, icon orbit, data-viz cards and captions.
+namespace examples.showreel.shots_ui
+
+fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+/// 6 beats — UI kit: a browser window, a toast, a CTA button and a cursor that clicks it.
+pub fn uikit_one() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#e9ecf6"))
+    for l in effects.uikit.theme.backdrop(1280.0, 720.0).view_of() { sc.add(l.clone()) }
+
+    let browser = effects.uikit.frames.browser_window(effects.uikit.frames.BrowserOpts {
+        w: 680.0, h: 430.0, radius: 22.0, url: "bloodmotion.app/inbox".clone(), title: "Inbox".clone(),
+    })
+    sc.add(effects.uikit.motion.pop_box(browser, 448.0, 396.0, 0.05, 0.86, blood_motion.ease.SNAPPY))
+
+    let toast = effects.uikit.feedback.toast(effects.uikit.feedback.ToastOpts {
+        w: 344.0, h: 84.0, title: "Video exported".clone(), message: "1280×720 · 60 fps · H.264".clone(), glyph: "check".clone(),
+    })
+    sc.add(effects.uikit.motion.slide_box(toast, 986.0, 232.0, 0.5, 90.0, 0.0, 0.6, blood_motion.ease.OUT_EXPO))
+
+    let cta = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts { label: "Try it free".clone(), w: 230.0, h: 56.0 })
+    sc.add(effects.uikit.motion.pop_box(cta, 986.0, 352.0, 0.75, 0.82, blood_motion.ease.SNAPPY))
+
+    let chips = effects.uikit.feedback.chip_row(effects.uikit.feedback.ChipsOpts { labels: ["Design", "Motion", "Code"], active: 1u64, h: 38.0, px: 14.0 })
+    sc.add(effects.uikit.motion.slide_box(chips, 986.0, 438.0, 0.9, 40.0, 0.0, 0.5, blood_motion.ease.OUT_EXPO))
+
+    let click_x: f32 = 986.0
+    let click_y: f32 = 352.0
+    for l in effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "os", size: 46.0 }).view_of() {
+        let c = l.clone()
+        c.move_to(780.0, 540.0)
+        c.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 780.0),
+            blood_motion.track.ke(0.55, 780.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.ke(1.15, click_x + 10.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(dur, click_x + 10.0),
+        ]))
+        c.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 540.0),
+            blood_motion.track.ke(0.55, 540.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.ke(1.15, click_y + 8.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(dur, click_y + 8.0),
+        ]))
+        c.start_at(0.45)
+        sc.add(c)
+    }
+
+    let ring = blood_motion.layer.circle(40.0)
+    ring.move_to(click_x, click_y)
+    ring.stroke(col("#2f6bfa"), 3.0)
+    ring.start_at(1.15)
+    ring.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.3), blood_motion.track.ke(0.45, 1.9, blood_motion.ease.OUT_CUBIC)]))
+    ring.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 1.0), blood_motion.track.ke(0.45, 0.0, blood_motion.ease.OUT_CUBIC)]))
+    sc.add(ring)
+
+    examples.showreel.common.label(mut sc, "UI kit", "browser · toast · CTA · cursor", false)
+    sc
+}
+
+/// 6 beats — UI kit: chat bubbles, a metric card and a phone frame.
+pub fn uikit_two() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#e9ecf6"))
+    for l in effects.uikit.theme.backdrop(1280.0, 720.0).view_of() { sc.add(l.clone()) }
+
+    let phone = effects.uikit.frames.phone_frame(effects.uikit.frames.PhoneOpts {
+        w: 250.0, h: 500.0, title: "Tomorrow".clone(), subtitle: "4 meetings".clone(),
+    })
+    sc.add(effects.uikit.motion.pop_box(phone, 1010.0, 386.0, 0.1, 0.86, blood_motion.ease.SNAPPY))
+
+    let b1 = effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Can we ship the cut today?".clone(), user: false, px: 19.0 })
+    sc.add(effects.uikit.motion.slide_box(b1, 350.0, 214.0, 0.12, -70.0, 0.0, 0.55, blood_motion.ease.OUT_EXPO))
+
+    let b2 = effects.uikit.chat.chat_bubble(effects.uikit.chat.ChatOpts { text: "Rendered in 1.4 seconds.".clone(), user: true, px: 19.0, max_w: 430.0 })
+    sc.add(effects.uikit.motion.slide_box(b2, 430.0, 290.0, 0.42, 70.0, 0.0, 0.55, blood_motion.ease.OUT_EXPO))
+
+    let typing = effects.uikit.chat.typing_indicator(effects.uikit.chat.TypingOpts {})
+    sc.add(effects.uikit.motion.pop_box(typing, 250.0, 360.0, 0.72, 0.85, blood_motion.ease.SNAPPY))
+
+    let metric = effects.uikit.cards.metric_card(effects.uikit.cards.MetricOpts {
+        w: 330.0, h: 156.0, label: "Render speed".clone(), value: "70 ms".clone(), delta: "-18%".clone(), up: false,
+    })
+    sc.add(effects.uikit.motion.pop_box(metric, 500.0, 528.0, 0.58, 0.86, blood_motion.ease.SNAPPY))
+
+    examples.showreel.common.label(mut sc, "UI kit", "chat · phone frame · metric card", false)
+    sc
+}
+
+/// 6 beats — icons & orbit: a mascot hub ringed by app marks and white icon tokens.
+pub fn icons_orbit() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#e9ecf6"))
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#f2f3fa"), col("#d6ddf2")).angle(140.0)))
+    sc.add(bg)
+
+    let halo = blood_motion.layer.circle(210.0)
+    halo.move_to(640.0, 372.0)
+    halo.fill(col("#b9cdff"))
+    halo.alpha(0.35)
+    halo.loop_breathe(0.05, 2.4)
+    sc.add(halo)
+
+    let outer_names: [str] = ["hash", "notion", "gmail", "asana", "shopify", "google", "meta", "figma", "github", "dropbox", "spotify", "zoom", "docs", "chat"]
+    let cfg = effects.icons.orbit.spec()
+    cfg.radius = 224.0
+    cfg.size = 54.0
+    cfg.stagger = 0.05
+    cfg.start_at = 0.1
+    cfg.start_angle = -90.0
+    let outer_layers = effects.icons.orbit.orbit_marks(outer_names, cfg)
+    let outer_grp = blood_motion.layer.group(outer_layers)
+    outer_grp.move_to(640.0, 372.0)
+    outer_grp.loop_spin(0.12, dur)
+    sc.add(outer_grp)
+
+    let ring_cfg = effects.icons.orbit.spec()
+    ring_cfg.radius = 224.0
+    ring_cfg.cx = 640.0
+    ring_cfg.cy = 360.0
+    let ring = effects.icons.orbit.ring(ring_cfg, col("#7f93d6"), 1.5)
+    ring.alpha(0.45)
+    sc.add(ring)
+
+    let inner_names: [str] = ["search", "cart", "chat", "calendar", "mail", "cloud", "video", "music"]
+    let ipts = effects.icons.orbit.positions(inner_names.len(), 132.0, 22.5)
+    let inner_layers: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    for i in 0..inner_names.len() {
+        let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+        let disc = blood_motion.layer.circle(24.0)
+        disc.fill(col("#ffffff"))
+        kids.push(disc)
+        if effects.icons.icons.icon_auto(inner_names[i], 25.0, col("#1c2440")) is .Some(ic) {
+            kids.push(ic)
+        }
+        let tk = blood_motion.layer.group(kids)
+        tk.move_to(ipts[i * 2u64], ipts[i * 2u64 + 1u64])
+        tk.enter_pop(0.25, blood_motion.ease.BOUNCY)
+        tk.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.2, 1.0, blood_motion.ease.OUT_CUBIC)]))
+        tk.start_at(0.4 + 0.05 * i.to_f32())
+        inner_layers.push(tk)
+    }
+    let inner_grp = blood_motion.layer.group(inner_layers)
+    inner_grp.move_to(640.0, 372.0)
+    inner_grp.loop_spin(-0.2, dur)
+    sc.add(inner_grp)
+
+    let shadow = blood_motion.layer.ellipse(78.0, 16.0)
+    shadow.move_to(640.0, 470.0)
+    shadow.fill(col("#6b7bb0"))
+    shadow.alpha(0.28)
+    shadow.loop_breathe(0.06, 1.8)
+    sc.add(shadow)
+
+    let hero = effects.icons.mascot.mascot_animated(212.0, col("#e8d8c3"), col("#ff9aa2"), 12.0, 1.8)
+    hero.move_to(640.0, 364.0)
+    hero.enter_pop(0.55, blood_motion.ease.BOUNCY)
+    hero.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.25, 1.0, blood_motion.ease.OUT_CUBIC)]))
+    sc.add(hero)
+
+    let caption = blood_motion.layer.text("All your apps, in one orbit", 36.0, "bold")
+    caption.move_to(640.0, 672.0)
+    caption.fill(col("#1b2140"))
+    caption.enter_rise(24.0, 0.5, blood_motion.ease.OUT_EXPO)
+    caption.enter_fade(0.4)
+    caption.start_at(0.55)
+    sc.add(caption)
+
+    examples.showreel.common.label(mut sc, "icons & orbit", "effects.icons · 81 icons · 32 marks", false)
+    sc
+}
+
+fn q_labels() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(5u64)
+    v.push("Q1"); v.push("Q2"); v.push("Q3"); v.push("Q4"); v.push("Q5")
+    v
+}
+
+fn months7() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(7u64)
+    v.push("Mon"); v.push("Tue"); v.push("Wed"); v.push("Thu"); v.push("Fri"); v.push("Sat"); v.push("Sun")
+    v
+}
+
+/// 6 beats — data-viz: bar chart + multi-line chart inside product cards.
+pub fn dataviz_one() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#f1f0f7", "#d9def0")
+
+    let bar = effects.dataviz.bars.bar_chart(effects.dataviz.bars.BarChartOpts {
+        labels: q_labels(), width: 520.0, height: 280.0, label_size: 15.0, value_size: 13.0, bar_radius: 10.0, ticks: 4u64, suffix: "k".clone(),
+    })
+    let card1 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts {
+        width: 610.0, height: 420.0, title: "Quarterly revenue".clone(), subtitle: "Last 5 quarters".clone(),
+        title_size: 23.0, subtitle_size: 13.0, pad: 24.0, header: 90.0,
+    }, bar)
+    card1.move_to(345.0, 436.0)
+    sc.add(card1)
+
+    let line = effects.dataviz.lines.multi_line_chart(effects.dataviz.lines.MultiLineOpts {
+        width: 520.0, height: 270.0, label_size: 13.0, value_size: 12.0, categories: months7(), series_count: 2u64, series_names: ["Open", "Paid"],
+    })
+    let card2 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts {
+        width: 610.0, height: 420.0, title: "Weekly activity".clone(), subtitle: "Two series".clone(),
+        title_size: 23.0, subtitle_size: 13.0, pad: 24.0, header: 90.0,
+    }, line)
+    card2.move_to(975.0, 436.0)
+    sc.add(card2)
+
+    examples.showreel.common.label(mut sc, "data visualization", "effects.dataviz · 35 builders", false)
+    sc
+}
+
+/// 6 beats — data-viz: donut, gauge and a count-up stat.
+pub fn dataviz_two() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#f1f0f7", "#d9def0")
+
+    let donut = effects.dataviz.radial.donut_chart(effects.dataviz.radial.DonutOpts {
+        width: 480.0, height: 250.0, radius: 86.0, thickness: 28.0, label_size: 13.0, center_label: "Sessions".clone(), center_suffix: "k".clone(), gap_deg: 2.0,
+    })
+    let card1 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts {
+        width: 500.0, height: 380.0, title: "Traffic sources".clone(), subtitle: "This month".clone(),
+        title_size: 21.0, subtitle_size: 12.0, pad: 22.0, header: 80.0,
+    }, donut)
+    card1.move_to(310.0, 432.0)
+    sc.add(card1)
+
+    let gauge = effects.dataviz.radial.gauge(effects.dataviz.radial.GaugeOpts {
+        width: 480.0, height: 260.0, radius: 92.0, thickness: 20.0, value: 72.0, label: "Capacity".clone(), value_size: 40.0, label_size: 13.0, ticks: 10u64,
+    })
+    let card2 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts {
+        width: 500.0, height: 380.0, title: "Storage used".clone(), subtitle: "Workspace plan".clone(),
+        title_size: 21.0, subtitle_size: 12.0, pad: 22.0, header: 80.0,
+    }, gauge)
+    card2.move_to(838.0, 432.0)
+    sc.add(card2)
+
+    let stat = effects.dataviz.stats.stat_card(effects.dataviz.stats.StatCardOpts {
+        width: 240.0, height: 152.0, value_size: 36.0, label_size: 12.0, show_spark: true, pad: 18.0,
+    })
+    stat.move_to(1128.0, 148.0)
+    sc.add(stat)
+
+    examples.showreel.common.label(mut sc, "data visualization", "donut · gauge · stat card", false)
+    sc
+}
+
+/// 4 beats — captions: an SRT-driven karaoke caption over a dark title card.
+pub fn captions_shot(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(4.0)
+    let sc = examples.showreel.common.base(dur, "#070b16", "#101a33")
+
+    let srt = "1\n00:00:00,050 --> 00:00:00,950\nEvery word lands on the beat.\n\n2\n00:00:01,000 --> 00:00:01,850\nSRT in. Captions out.\n"
+    let caps = effects.captions.parse.parse(srt)
+
+    let glow = blood_motion.layer.circle(200.0)
+    glow.move_to(990.0, 170.0)
+    glow.fill(col("#4f46e5"))
+    glow.alpha(0.38)
+    glow.loop_breathe(0.08, 2.4)
+    sc.add(glow)
+
+    let ring = blood_motion.layer.circle(118.0)
+    ring.move_to(990.0, 170.0)
+    ring.stroke(col("#ffd23f"), 7.0)
+    ring.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(1.1, 1.0, blood_motion.ease.OUT_EXPO),
+    ]))
+    ring.loop_spin(1.0, 8.0)
+    sc.add(ring)
+
+    let kicker = blood_motion.layer.text("CAPTIONS / SRT / VTT", 17.0, "bold")
+    kicker.anchor(.TopLeft)
+    kicker.move_to(104.0, 128.0)
+    kicker.fill(col("#ffd23f"))
+    kicker.enter_fade(0.35)
+    sc.add(kicker)
+
+    let title = blood_motion.layer.text("MAKE\nIT MOVE", 104.0, "black")
+    title.anchor(.TopLeft)
+    title.move_to(100.0, 252.0)
+    title.align("left")
+    title.leading(0.94)
+    title.fill(col("#ffffff"))
+    title.set_text_anim(blood_motion.api.anim_rise(0.03, 0.6, 42.0))
+    title.start_at(0.08)
+    sc.add(title)
+
+    let bar = blood_motion.layer.line(240.0, 0.0)
+    bar.move_to(104.0, 462.0)
+    bar.stroke(col("#ffd23f"), 4.0)
+    bar.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.1, 0.0),
+        blood_motion.track.ke(0.9, 1.0, blood_motion.ease.OUT_EXPO),
+    ]))
+    sc.add(bar)
+
+    let fmt = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.6667)
+    let th = effects.captions.theme.dark()
+    let cue_layers = effects.captions.render.render(caps, fonts.clone(), fmt, .Karaoke, "bold", 30.0, th)
+    for l in cue_layers.view_of() { sc.add(l.clone()) }
+
+    examples.showreel.common.label(mut sc, "captions", "SRT / VTT · 5 styles · lower thirds", true)
+    sc
+}

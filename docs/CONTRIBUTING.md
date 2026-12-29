@@ -25,15 +25,16 @@ independent contributions. This document is the contract that keeps ten threads 
 ## Repository layout
 
 ```
-workspace.blood      # members: ["lib", "cli", "vendor/text-font", "examples/**"]
+workspace.blood      # members: ["lib", "cli", "vendor/text-font", "examples/**", "effects/**"]
 lib/                 # blood_motion  — the engine (color, ease, track, doc, text, shapes,
-                     #   layer, fx, scene, timeline, audio, api, registry)
+                     #   layer, fx, scene, timeline, audio, api, media, registry)
 cli/                 # blood_motion_cli — render app: args, ffmpeg, parallel frames, stills
+effects/<group>/     # effect packages, each with package.blood, README.md and tests
 vendor/text-font/    # vendored pkg/text/font (TrueType parser; not in the package catalog)
 examples/<name>/     # one package per example composition: package.blood + main.blood
 assets/fonts/        # Roboto Black/Bold/Regular for the demos
 demos/               # rendered MP4s + frame screenshots referenced by the README
-docs/                # api.md, CONTRIBUTING.md, adding-effects.md, roadmap.md
+docs/                # api.md, packages.md, preview.md, CONTRIBUTING.md, adding-effects.md, roadmap.md
 ```
 
 ## The engine at a glance (what you build on)
@@ -121,7 +122,7 @@ grew by one arm.
 
 ```sh
 blood check            # every workspace member (types, ownership, capabilities)
-blood test             # every member's *_tests.blood  (22 tests in Wave 1)
+blood test             # every member's *_tests.blood  (310 tests)
 blood test lib/        # inner loop: engine only
 blood test -k "trim"   # filter by test name
 blood lint             # style advice
@@ -149,9 +150,14 @@ blood run examples.hello.main   -- render --out demos/hello.mp4
 blood run examples.kinetic.main -- render --out demos/kinetic.mp4
 blood run examples.promo.main   -- render --out demos/promo.mp4
 blood run examples.promo.main   -- still --at 3.4 --out demos/promo-frame-2.png
+
+# the showreel + its contact sheet
+blood run examples.showreel.main -- render --out demos/showreel.mp4
+python3 examples/showreel/contact_sheet.py demos/showreel.mp4 demos/showreel-contact-sheet.png
 ```
 
-Keep demos short (≤ 10 s), 1280×720 at 60 fps and under ~1 MB.
+Keep the small demos short (≤ 10 s, 1280×720 at 60 fps, under ~1 MB); the showreel and the Muse
+rebuild are the two full-length showcase pieces.
 
 ## Commits and PRs
 
