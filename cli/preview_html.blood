@@ -1,0 +1,416 @@
+/// The single-page Studio preview UI served at `/`. It fetches `/api/meta`, scrubs with
+/// pre-rendered thumbnails, asks for full-resolution frames on demand, and drives the render button.
+namespace blood_motion_cli.preview_html
+
+pub fn page() -> str {
+    """
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood Motion · Studio Preview</title>
+<style>
+  :root {
+    --bg: #0b0d17;
+    --panel: #121528;
+    --panel-2: #171b33;
+    --line: #262b4a;
+    --text: #e8eaf6;
+    --muted: #8b91b5;
+    --accent: #7c6cff;
+    --accent-2: #4fd1c5;
+    --danger: #ff6b81;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: rgba(18,21,40,0.9); position: sticky; top: 0; z-index: 10; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: 0.2px; font-size: 15px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 12px rgba(124,108,255,0.8); }
+  .brand .sep { color: var(--muted); }
+  .brand #scene-name { color: var(--accent-2); font-weight: 600; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); white-space: nowrap; }
+  .chip.accent { color: var(--accent-2); border-color: rgba(79,209,197,0.35); }
+  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.9fr); gap: 18px; padding: 18px 22px 8px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .stage { position: relative; width: 100%; background: #05060d; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .stage img { display: block; width: 100%; height: 100%; object-fit: contain; background: #05060d; }
+  .frame-badge { position: absolute; top: 10px; right: 10px; background: rgba(5,6,13,0.72); border: 1px solid var(--line); color: var(--muted); font-size: 12px; padding: 3px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .transport { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; cursor: pointer; transition: border-color .12s, background .12s, transform .05s; }
+  button:hover { border-color: var(--accent); background: #1c2140; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: linear-gradient(135deg, #6c5ce7, #4f9ff7); border-color: transparent; font-weight: 600; min-width: 92px; }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  .readout { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+  #time-readout { font-size: 16px; font-weight: 650; }
+  #frame-readout { font-size: 12px; color: var(--muted); }
+  .scrubber-wrap { margin-top: 12px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; height: 22px; }
+  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; padding: 0 2px; }
+  .audio-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .audio-row[hidden] { display: none; }
+  .audio-label { font-size: 10px; letter-spacing: 1.2px; color: var(--muted); }
+  .audio-track { position: relative; flex: 1; height: 44px; background: #0d1022; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer; }
+  .audio-track canvas { width: 100%; height: 100%; display: block; }
+  .audio-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); left: 0%; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 12px; line-height: 1.5; }
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .panel h2 { margin: 0; font-size: 14px; font-weight: 650; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .render-btn { width: 100%; background: linear-gradient(135deg, #3b82f6, #4fd1c5); border: none; font-weight: 650; padding: 11px 12px; }
+  .render-status { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; word-break: break-word; }
+  .render-status.error { color: var(--danger); }
+  .render-status.ok { color: var(--accent-2); }
+  .download { display: inline-block; margin-top: 10px; color: #fff; background: #1b2a55; border: 1px solid var(--accent); padding: 8px 12px; border-radius: 9px; text-decoration: none; font-size: 13px; }
+  .download[hidden] { display: none; }
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 520px; overflow-y: auto; padding-right: 2px; }
+  .thumb { padding: 0; overflow: hidden; background: #05060d; border: 2px solid transparent; border-radius: 8px; position: relative; }
+  .thumb img { display: block; width: 100%; }
+  .thumb span { display: block; font-size: 10px; color: var(--muted); padding: 3px 4px; text-align: center; font-variant-numeric: tabular-nums; background: rgba(5,6,13,0.65); }
+  .thumb.active { border-color: var(--accent-2); }
+  footer { color: var(--muted); font-size: 11px; padding: 10px 22px 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> Blood Motion <span class="sep">/</span> <span id="scene-name">Studio Preview</span></div>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <section class="stage-wrap">
+    <div class="stage" id="stage">
+      <img id="frame" alt="Rendered frame">
+      <div class="frame-badge" id="frame-badge">frame 0</div>
+    </div>
+    <div class="transport">
+      <button id="btn-prev" title="Previous frame">◀</button>
+      <button id="btn-play" class="primary" title="Play / pause">Play</button>
+      <button id="btn-next" title="Next frame">▶</button>
+      <div class="readout">
+        <span id="time-readout">0.00 / 0.00 s</span>
+        <span id="frame-readout">0 / 0</span>
+      </div>
+    </div>
+    <div class="scrubber-wrap">
+      <input type="range" id="scrub" min="0" max="0" value="0" step="1">
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="audio-row" id="audio-row" hidden>
+      <span class="audio-label">AUDIO</span>
+      <div class="audio-track" id="audio-track">
+        <canvas id="wave" width="1200" height="48"></canvas>
+        <div class="audio-head" id="audio-head"></div>
+      </div>
+      <audio id="audio" preload="auto"></audio>
+    </div>
+    <div class="hint">Space = play/pause · ←/→ = step one frame · Shift+←/→ = 10 frames · drag the scrubber to preview. Thumbnails swap instantly while scrubbing; the full-resolution frame is requested when you stop.</div>
+  </section>
+  <section class="side">
+    <div class="panel">
+      <div class="panel-head"><h2>Export</h2></div>
+      <button id="btn-render" class="render-btn">Render MP4</button>
+      <div class="render-status" id="render-status">Renders the complete scene through the CLI ffmpeg pipeline.</div>
+      <a id="download" class="download" hidden>Download MP4</a>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Storyboard</h2><span class="muted" id="board-count"></span></div>
+      <div class="board" id="board"></div>
+    </div>
+  </section>
+</main>
+<footer>Local preview on 127.0.0.1 only · every frame is rendered server-side through the frame-pure engine.</footer>
+<script>
+(function () {
+  var meta = null;
+  var cur = 0;
+  var playing = false;
+  var fullToken = 0;
+  var fullTimer = 0;
+  var playStart = 0;
+  var playFrame0 = 0;
+  var lastThumb = -1;
+
+  function q(id) { return document.getElementById(id); }
+
+  function nearestThumb(f) {
+    var tf = meta.thumb_frames;
+    if (!tf || tf.length === 0) { return -1; }
+    var best = 0;
+    var bestD = 1e18;
+    for (var i = 0; i < tf.length; i++) {
+      var d = Math.abs(tf[i] - f);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  function showThumb(f) {
+    var i = nearestThumb(f);
+    if (i < 0) { return; }
+    if (i !== lastThumb || !q('frame').src) {
+      lastThumb = i;
+      q('frame').src = '/api/thumb?i=' + i;
+    }
+    highlightBoard(i);
+  }
+
+  function requestFull(f) {
+    var token = ++fullToken;
+    var im = new Image();
+    im.onload = function () {
+      if (token === fullToken && f === cur) {
+        q('frame').src = im.src;
+      }
+    };
+    im.src = '/api/frame?f=' + f;
+  }
+
+  function scheduleFull() {
+    if (fullTimer) { clearTimeout(fullTimer); }
+    fullTimer = setTimeout(function () {
+      fullTimer = 0;
+      if (!playing) { requestFull(cur); }
+    }, 110);
+  }
+
+  function updateReadout() {
+    var t = cur / meta.fps;
+    q('time-readout').textContent = t.toFixed(2) + ' / ' + meta.duration.toFixed(2) + ' s';
+    q('frame-readout').textContent = cur + ' / ' + Math.max(0, meta.frames - 1) + ' frames';
+    q('frame-badge').textContent = 'frame ' + cur + ' · ' + t.toFixed(2) + 's';
+    var pct = meta.frames > 1 ? (cur / (meta.frames - 1)) * 100 : 0;
+    q('audio-head').style.left = pct + '%';
+  }
+
+  function setFrame(f, full) {
+    if (f < 0) { f = 0; }
+    if (f > meta.frames - 1) { f = meta.frames - 1; }
+    cur = f;
+    q('scrub').value = String(cur);
+    updateReadout();
+    if (full) { requestFull(cur); showThumb(cur); }
+    else { showThumb(cur); scheduleFull(); }
+    highlightBoard(nearestThumb(cur));
+  }
+
+  function highlightBoard(i) {
+    var items = document.querySelectorAll('.thumb');
+    for (var k = 0; k < items.length; k++) {
+      if (k === i) { items[k].classList.add('active'); } else { items[k].classList.remove('active'); }
+    }
+  }
+
+  function audioSeek(f) {
+    var a = q('audio');
+    if (!meta.has_audio) { return; }
+    if (a.readyState >= 1) {
+      a.currentTime = f / meta.fps;
+    }
+  }
+
+  function setPlaying(on) {
+    if (on === playing) { return; }
+    playing = on;
+    var a = q('audio');
+    q('btn-play').textContent = playing ? 'Pause' : 'Play';
+    if (playing) {
+      if (cur >= meta.frames - 1) { setFrame(0, false); }
+      playStart = performance.now();
+      playFrame0 = cur;
+      if (meta.has_audio) {
+        audioSeek(cur);
+        var p = a.play();
+        if (p && p.catch) { p.catch(function () {}); }
+      }
+      requestAnimationFrame(tick);
+    } else {
+      if (meta.has_audio) { a.pause(); }
+      scheduleFull();
+    }
+  }
+
+  function tick() {
+    if (!playing) { return; }
+    var f;
+    var a = q('audio');
+    if (meta.has_audio && !a.paused && a.readyState >= 2) {
+      f = Math.floor(a.currentTime * meta.fps);
+    } else {
+      f = playFrame0 + Math.floor((performance.now() - playStart) * meta.fps / 1000);
+    }
+    if (f >= meta.frames || (meta.has_audio && a.ended)) {
+      setPlaying(false);
+      var lastF = meta.frames - 1;
+      cur = lastF;
+      q('scrub').value = String(cur);
+      updateReadout();
+      showThumb(cur);
+      requestFull(cur);
+      return;
+    }
+    if (f !== cur) {
+      cur = f;
+      q('scrub').value = String(cur);
+      updateReadout();
+      showThumb(cur);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function drawWave() {
+    var c = q('wave');
+    var ctx = c.getContext('2d');
+    var peaks = meta.peaks || [];
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (peaks.length === 0) { return; }
+    var bw = c.width / peaks.length;
+    for (var i = 0; i < peaks.length; i++) {
+      var h = Math.max(2, (peaks[i] / 100) * (c.height - 6));
+      var y = (c.height - h) / 2;
+      ctx.fillStyle = i / peaks.length < cur / Math.max(1, meta.frames - 1) ? '#4fd1c5' : '#46508a';
+      ctx.fillRect(i * bw + 1, y, Math.max(1, bw - 2), h);
+    }
+  }
+
+  function buildBoard() {
+    var board = q('board');
+    board.innerHTML = '';
+    q('board-count').textContent = meta.thumb_frames.length + ' thumbs';
+    for (var i = 0; i < meta.thumb_frames.length; i++) {
+      (function (idx) {
+        var b = document.createElement('button');
+        b.className = 'thumb';
+        var im = document.createElement('img');
+        im.loading = 'lazy';
+        im.src = '/api/thumb?i=' + idx;
+        im.alt = 'Thumbnail ' + idx;
+        var label = document.createElement('span');
+        label.textContent = (meta.thumb_frames[idx] / meta.fps).toFixed(2) + 's';
+        b.appendChild(im);
+        b.appendChild(label);
+        b.addEventListener('click', function () {
+          setPlaying(false);
+          setFrame(meta.thumb_frames[idx], true);
+          audioSeek(cur);
+        });
+        board.appendChild(b);
+      })(i);
+    }
+    highlightBoard(nearestThumb(cur));
+  }
+
+  function buildTicks() {
+    var ticks = q('ticks');
+    var n = 5;
+    for (var i = 0; i < n; i++) {
+      var s = document.createElement('span');
+      s.textContent = (meta.duration * i / (n - 1)).toFixed(2) + 's';
+      ticks.appendChild(s);
+    }
+  }
+
+  function buildChips() {
+    var chips = q('chips');
+    function chip(text, accent) {
+      var el = document.createElement('span');
+      el.className = accent ? 'chip accent' : 'chip';
+      el.textContent = text;
+      chips.appendChild(el);
+    }
+    chip(meta.width + ' × ' + meta.height);
+    chip(meta.fps + ' fps');
+    chip(meta.duration.toFixed(2) + ' s');
+    chip(meta.frames + ' frames');
+    if (meta.has_audio) { chip('audio', true); }
+  }
+
+  function init() {
+    q('scene-name').textContent = meta.name;
+    document.title = meta.name + ' · Blood Motion Preview';
+    q('stage').style.aspectRatio = meta.width + ' / ' + meta.height;
+    var scrub = q('scrub');
+    scrub.max = String(Math.max(0, meta.frames - 1));
+    buildChips();
+    buildTicks();
+    buildBoard();
+    buildChipsDone = true;
+    if (meta.has_audio) {
+      q('audio-row').hidden = false;
+      q('audio').src = '/api/audio';
+      drawWave();
+    }
+    var start = Math.max(0, Math.min(meta.frames - 1, meta.start_frame || 0));
+    setFrame(start, true);
+
+    scrub.addEventListener('input', function () {
+      setPlaying(false);
+      setFrame(parseInt(scrub.value, 10), false);
+      audioSeek(cur);
+    });
+    q('btn-prev').addEventListener('click', function () { setPlaying(false); setFrame(cur - 1, true); audioSeek(cur); });
+    q('btn-next').addEventListener('click', function () { setPlaying(false); setFrame(cur + 1, true); audioSeek(cur); });
+    q('btn-play').addEventListener('click', function () { setPlaying(!playing); });
+
+    q('audio-track').addEventListener('click', function (e) {
+      if (!meta.has_audio) { return; }
+      var rect = q('audio-track').getBoundingClientRect();
+      var frac = (e.clientX - rect.left) / rect.width;
+      var f = Math.max(0, Math.min(meta.frames - 1, Math.round(frac * (meta.frames - 1))));
+      setFrame(f, true);
+      audioSeek(f);
+    });
+
+    q('btn-render').addEventListener('click', function () {
+      var btn = q('btn-render');
+      var st = q('render-status');
+      btn.disabled = true;
+      btn.textContent = 'Rendering...';
+      st.className = 'render-status';
+      st.textContent = 'Running the CLI render pipeline (ffmpeg). This can take a moment.';
+      fetch('/api/render', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+        btn.disabled = false;
+        btn.textContent = 'Render MP4';
+        if (j.ok) {
+          st.className = 'render-status ok';
+          st.textContent = 'Done: ' + j.path;
+          var a = q('download');
+          a.hidden = false;
+          a.href = '/api/render.mp4?t=' + Date.now();
+          a.textContent = 'Download ' + j.path;
+        } else {
+          st.className = 'render-status error';
+          st.textContent = 'Render failed: ' + j.message;
+        }
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Render MP4';
+        st.className = 'render-status error';
+        st.textContent = 'Render request failed: ' + err;
+      });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.target && e.target.tagName === 'INPUT') { return; }
+      if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlaying(false); setFrame(cur - (e.shiftKey ? 10 : 1), true); audioSeek(cur); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); setPlaying(false); setFrame(cur + (e.shiftKey ? 10 : 1), true); audioSeek(cur); }
+    });
+  }
+
+  fetch('/api/meta').then(function (r) { return r.json(); }).then(function (m) {
+    meta = m;
+    init();
+  }).catch(function (err) {
+    q('frame-badge').textContent = 'failed to load metadata: ' + err;
+  });
+})();
+</script>
+</body>
+</html>
+"""
+}

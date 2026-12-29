@@ -1,0 +1,439 @@
+/// Local Studio preview server. Serves a single-page timeline scrubber on 127.0.0.1 and
+/// renders frames on demand through the frame-pure `render_frame` path.
+namespace blood_motion_cli.preview
+
+pub struct PreviewOptions {
+    pub port: u16 = 4321u16
+    pub name: str = "Blood Motion scene"
+    pub render_out: str = "preview-render.mp4"
+    pub thumb_width: u64 = 320u64
+    pub entry: str = ""
+    pub thumbs: bool = true
+    pub at: f32 = 0.0
+}
+
+pub struct Preview {
+    pub tl: blood_motion.timeline.Timeline
+    pub fonts: blood_motion.layer.FontBook
+    pub opts: PreviewOptions
+    pub w: u64
+    pub h: u64
+    pub fps: u64
+    pub duration: f32
+    pub frames: u64
+    pub thumb_w: u64
+    pub thumb_h: u64
+    pub thumb_frames: Vec<u64>
+    pub thumbs: Vec<Vec<u8>>
+    pub audio: Vec<u8>
+    pub peaks: Vec<u64>
+    pub last_frame: u64
+    pub last_png: Vec<u8>
+}
+
+// --- scene helpers -------------------------------------------------------------------------
+
+fn resized(sc: blood_motion.scene.Scene, w: u64, h: u64, fps: u64) -> blood_motion.scene.Scene {
+    if w == sc.w && h == sc.h && fps == sc.fps { return sc.clone() }
+    let layers: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(sc.layers.len())
+    if w != sc.w || h != sc.h {
+        let kx = w.to_f32() / sc.w.to_f32()
+        let g = blood_motion.layer.group(sc.layers.clone())
+        g.animate(.Scale, blood_motion.track.still(kx))
+        g.animate(.X, blood_motion.track.still(w.to_f32() * 0.5))
+        g.animate(.Y, blood_motion.track.still(h.to_f32() * 0.5))
+        layers.push(g)
+    } else {
+        for l in sc.layers.view_of() { layers.push(l.clone()) }
+    }
+    blood_motion.scene.Scene { w, h, fps, duration: sc.duration, bg: sc.bg, layers, fx: sc.fx.clone(), audio: sc.audio.clone() }
+}
+
+/// Same re-framing as the CLI's `--size`, used for the low-resolution thumbnails.
+pub fn scaled_timeline(tl: blood_motion.timeline.Timeline, w: u64, h: u64, fps: u64) -> blood_motion.timeline.Timeline {
+    let out = blood_motion.timeline.Timeline.new(w, h, fps)
+    out.audio = tl.audio.clone()
+    for i in 0..tl.shots.len() {
+        if i > 0u64 && i - 1u64 < tl.transitions.len() { out.link(tl.transitions[i - 1u64]) }
+        let s = tl.shots[i]
+        out.add_for(resized(s.scene, w, h, fps), s.duration)
+    }
+    out
+}
+
+pub fn thumb_dimensions(w: u64, h: u64, max_w: u64) -> (u64, u64) {
+    if w <= max_w || w == 0u64 { return (w, h) }
+    let th = (h.to_f32() * max_w.to_f32() / w.to_f32() + 0.5).to_u64()
+    (max_w, if th < 1u64 { 1u64 } else { th })
+}
+
+/// Evenly spaced timeline frames for the storyboard and the scrub thumbnails.
+pub fn sample_frames(n_frames: u64, count: u64) -> Vec<u64> {
+    let out: Vec<u64> = Vec.with_capacity<u64>(count)
+    if n_frames == 0u64 || count == 0u64 { return out }
+    if count == 1u64 || n_frames <= 1u64 {
+        out.push(0u64)
+        return out
+    }
+    let span = n_frames - 1u64
+    let den = count - 1u64
+    for i in 0..count {
+        let f = (i * span + den / 2u64) / den
+        out.push(if f > span { span } else { f })
+    }
+    out
+}
+
+pub fn thumb_count(duration: f32) -> u64 {
+    let c = (duration * 4.0f32 + 0.5f32).to_u64()
+    if c < 1u64 { 1u64 } else if c > 64u64 { 64u64 } else { c }
+}
+
+// --- rendering -----------------------------------------------------------------------------
+
+fn encode_png(move buf: Vec<u8>, w: u64, h: u64) -> Vec<u8> {
+    let img = image.Image { w: w.to_u32(), h: h.to_u32(), pixels: buf }
+    image.png_encode(img) ?? Vec.with_capacity<u8>(0)
+}
+
+pub fn frame_png(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, frame: u64, w: u64, h: u64) -> Vec<u8> {
+    let buf = blood_motion.timeline.render_frame(tl, fonts, frame)
+    encode_png(move buf, w, h)
+}
+
+pub fn build_preview(opts: PreviewOptions, tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook) -> Preview needs { std.tasks.Tasks } {
+    let duration = tl.duration()
+    let frames = tl.frame_count()
+    let (tw, th) = thumb_dimensions(tl.w, tl.h, opts.thumb_width)
+    let tframes: Vec<u64> = if opts.thumbs { sample_frames(frames, thumb_count(duration)) } else { Vec.with_capacity<u64>(0) }
+    let tpngs: Vec<Vec<u8>> = if opts.thumbs {
+        let ttl = scaled_timeline(tl, tw, th, tl.fps)
+        if tframes.len() > 0u64 {
+            std.tasks.par_map(tframes.view_of(), { f => frame_png(ttl, fonts, f, tw, th) })
+        } else { Vec.with_capacity<Vec<u8>>(0) }
+    } else { Vec.with_capacity<Vec<u8>>(0) }
+    let wav = if blood_motion.timeline.Timeline.has_audio(tl) {
+        blood_motion.timeline.timeline_wav(tl) ?? Vec.with_capacity<u8>(0)
+    } else { Vec.with_capacity<u8>(0) }
+    let peaks = if wav.len() > 0u64 { wav_peaks(wav.view_of(), 96u64) } else { Vec.with_capacity<u64>(0) }
+    Preview {
+        tl: tl.clone(),
+        fonts: fonts.clone(),
+        opts: opts.clone(),
+        w: tl.w,
+        h: tl.h,
+        fps: tl.fps,
+        duration,
+        frames,
+        thumb_w: tw,
+        thumb_h: th,
+        thumb_frames: tframes,
+        thumbs: tpngs,
+        audio: wav,
+        peaks,
+        last_frame: 0xffff_ffff_ffff_ffffu64,
+        last_png: Vec.with_capacity<u8>(0),
+    }
+}
+
+/// 16-bit PCM WAV peaks (0..100) for the audio strip. Handles mono and stereo.
+pub fn wav_peaks(wav: [u8], buckets: u64) -> Vec<u64> {
+    let out: Vec<u64> = Vec.with_capacity<u64>(buckets)
+    if wav.len() < 44u64 || buckets == 0u64 { return out }
+    let channels = (wav[22u64].to_u64() | (wav[23u64].to_u64() << 8u64))
+    if channels == 0u64 || channels > 2u64 { return out }
+    let frame_bytes = channels * 2u64
+    let data_start = find_data_chunk(wav)
+    if data_start == 0u64 || data_start + frame_bytes > wav.len() { return out }
+    let total_frames = (wav.len() - data_start) / frame_bytes
+    if total_frames == 0u64 { return out }
+    for b in 0..buckets {
+        let f0 = b * total_frames / buckets
+        let f1 = (b + 1u64) * total_frames / buckets
+        let mut_mx: u64 = 0u64
+        let start = if f1 > f0 { f0 } else { f0 }
+        let end = if f1 > start { f1 } else { start + 1u64 }
+        let mut_i = start
+        while mut_i < end && mut_i < total_frames {
+            let p = data_start + mut_i * frame_bytes
+            let lo = wav[p].to_u64()
+            let hi = wav[p + 1u64].to_u64()
+            let u = lo | (hi << 8u64)
+            let amp = if hi >= 128u64 { 65536u64 - u } else { u }
+            if amp > mut_mx { mut_mx = amp }
+            mut_i += 1u64
+        }
+        out.push(mut_mx * 100u64 / 32768u64)
+    }
+    out
+}
+
+fn find_data_chunk(wav: [u8]) -> u64 {
+    let n = wav.len()
+    let i: u64 = 12u64
+    while i + 8u64 < n {
+        if wav[i] == 100u8 && wav[i + 1u64] == 97u8 && wav[i + 2u64] == 116u8 && wav[i + 3u64] == 97u8 {
+            return i + 8u64
+        }
+        i += 1u64
+    }
+    0u64
+}
+
+// --- JSON ----------------------------------------------------------------------------------
+
+pub fn json_str(s: str) -> str {
+    let out = "\""
+    for c in s.chars() {
+        if c == '"' { out.push("\\\"") }
+        else if c == '\\' { out.push("\\\\") }
+        else if c == '\n' { out.push("\\n") }
+        else if c == '\r' { out.push("\\r") }
+        else if c == '\t' { out.push("\\t") }
+        else { out.push_char(c) }
+    }
+    out.push("\"")
+    out
+}
+
+fn json_u64_array(xs: [u64]) -> str {
+    let out = "["
+    for i in 0..xs.len() {
+        if i > 0u64 { out.push(",") }
+        out.push("${xs[i]}")
+    }
+    out.push("]")
+    out
+}
+
+pub fn meta_json(pv: Preview) -> str {
+    let s = "{"
+    s.push("\"name\":"); s.push(json_str(pv.opts.name))
+    s.push(",\"width\":${pv.w}")
+    s.push(",\"height\":${pv.h}")
+    s.push(",\"fps\":${pv.fps}")
+    s.push(",\"duration\":${pv.duration}")
+    s.push(",\"frames\":${pv.frames}")
+    s.push(",\"thumb_width\":${pv.thumb_w}")
+    s.push(",\"thumb_height\":${pv.thumb_h}")
+    s.push(",\"thumb_frames\":"); s.push(json_u64_array(pv.thumb_frames.view_of()))
+    s.push(",\"has_audio\":${pv.audio.len() > 0u64}")
+    s.push(",\"peaks\":"); s.push(json_u64_array(pv.peaks.view_of()))
+    s.push(",\"render_out\":"); s.push(json_str(pv.opts.render_out))
+    s.push(",\"start_frame\":${(pv.opts.at * pv.fps.to_f32() + 0.5f32).to_u64()}")
+    s.push("}")
+    s
+}
+
+// --- HTTP ----------------------------------------------------------------------------------
+
+fn reason_of(code: u64) -> str {
+    if code == 200u64 { "OK" }
+    else if code == 204u64 { "No Content" }
+    else if code == 400u64 { "Bad Request" }
+    else if code == 404u64 { "Not Found" }
+    else if code == 405u64 { "Method Not Allowed" }
+    else if code == 500u64 { "Internal Server Error" }
+    else { "OK" }
+}
+
+pub fn make_response(code: u64, content_type: str, body: [u8], cache: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(body.len() + 256u64)
+    b.push_str("HTTP/1.1 ${code} ${reason_of(code)}\r\n")
+    b.push_str("Content-Type: ${content_type}\r\n")
+    b.push_str("Content-Length: ${body.len()}\r\n")
+    b.push_str("Cache-Control: ${cache}\r\n")
+    b.push_str("Connection: close\r\n")
+    b.push_str("X-Content-Type-Options: nosniff\r\n")
+    b.push_str("\r\n")
+    b.push_bytes(body)
+    b.into_vec()
+}
+
+fn text_response(code: u64, content_type: str, text: str) -> Vec<u8> {
+    let bytes: [u8] = text
+    make_response(code, content_type, bytes, "no-store")
+}
+
+pub struct ParsedRequest {
+    pub method: str
+    pub path: str
+    pub query: str
+}
+
+pub fn parse_request(raw: str) -> Option<ParsedRequest> {
+    let lines = std.text.split(raw, "\r\n")
+    if lines.len() == 0u64 { return .None }
+    let parts = std.text.split(lines[0u64], " ")
+    if parts.len() < 2u64 { return .None }
+    let target = parts[1u64]
+    let q = std.text.split(target, "?")
+    let path = q[0u64].clone()
+    let query = if q.len() > 1u64 { q[1u64].clone() } else { "" }
+    .Some(ParsedRequest { method: parts[0u64].clone(), path, query })
+}
+
+pub fn query_get(query: str, key: str) -> Option<str> {
+    if query.len() == 0u64 { return .None }
+    let pairs = std.text.split(query, "&")
+    for pair in pairs.view_of() {
+        let kv = std.text.split(pair, "=")
+        if kv.len() >= 1u64 && kv[0u64] == key {
+            if kv.len() >= 2u64 { return .Some(kv[1u64].clone()) }
+            return .Some("")
+        }
+    }
+    .None
+}
+
+fn read_http_request(fd: std.os.Fd) -> Vec<u8> needs { std.sys.Net } fails { std.sys.IoError } {
+    let raw = std.bytes.Bytes.with_capacity(4096u64)
+    let header_done = false
+    while !header_done && raw.len() < 65536u64 {
+        let n = std.sys.Net.recv_upto(fd, mut raw, 4096u64)?
+        if n == 0u64 { header_done = true }
+        else if has_header_end(raw.view_of()) { header_done = true }
+    }
+    raw.into_vec()
+}
+
+fn has_header_end(xs: [u8]) -> bool {
+    if xs.len() < 4u64 { return false }
+    let i: u64 = 0u64
+    while i + 3u64 < xs.len() {
+        if xs[i] == 13u8 && xs[i + 1u64] == 10u8 && xs[i + 2u64] == 13u8 && xs[i + 3u64] == 10u8 {
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+fn send_bytes(fd: std.os.Fd, bytes: [u8]) needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.send(fd, bytes)?
+}
+
+fn render_job(pv: Preview) -> (bool, str) needs { std.sys.Process, std.sys.Fs } {
+    let cmd = if pv.opts.entry.len() > 0u64 {
+        let c = std.sys.command("blood")
+        std.sys.arg(mut c, "run")
+        std.sys.arg(mut c, pv.opts.entry)
+        std.sys.arg(mut c, "--")
+        c
+    } else {
+        std.sys.command("/proc/self/exe")
+    }
+    std.sys.arg(mut cmd, "render")
+    std.sys.arg(mut cmd, "--out")
+    std.sys.arg(mut cmd, pv.opts.render_out)
+    let outcome = try { std.sys.Process.run(cmd)? } catch {
+        std.sys.IoError { .. } => {
+            return (false, "could not start the renderer")
+        },
+        std.sys.Nonzero { .. } => {
+            return (false, "renderer exited with a non-zero status")
+        },
+    }
+    let _ = outcome
+    if std.sys.Fs.exists(pv.opts.render_out) ?? false { (true, "rendered") } else { (false, "renderer produced no file") }
+}
+
+fn dispatch(mut pv: Preview, fd: std.os.Fd, raw: Vec<u8>) -> bool needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let text = std.bytes.to_str(raw.view_of()) ?? ""
+    let .Some(req) = parse_request(text) else {
+        send_bytes(fd, text_response(400u64, "text/plain; charset=utf-8", "bad request\n"))?
+        return false
+    }
+    let is_get = req.method == "GET"
+    let is_post = req.method == "POST"
+    if req.path == "/" && is_get {
+        send_bytes(fd, text_response(200u64, "text/html; charset=utf-8", blood_motion_cli.preview_html.page()))?
+    } else if req.path == "/api/meta" && is_get {
+        send_bytes(fd, text_response(200u64, "application/json; charset=utf-8", meta_json(pv)))?
+    } else if req.path == "/api/health" && is_get {
+        send_bytes(fd, text_response(200u64, "text/plain; charset=utf-8", "ok\n"))?
+    } else if req.path == "/api/frame" && is_get {
+        let f_opt = query_get(req.query, "f")
+        let t_opt = query_get(req.query, "t")
+        let frame = if f_opt is .Some(fs) {
+            std.text.parse_u64(fs) ?? 0xffff_ffff_ffff_ffffu64
+        } else if t_opt is .Some(ts) {
+            let t = std.num.parse_f32(ts) ?? 0.0
+            let f = (t * pv.fps.to_f32() + 0.5f32).to_u64()
+            if t < 0.0 { 0xffff_ffff_ffff_ffffu64 } else { f }
+        } else { 0u64 }
+        if frame >= pv.frames {
+            send_bytes(fd, text_response(404u64, "text/plain; charset=utf-8", "frame out of range\n"))?
+        } else {
+            if pv.last_frame == frame && pv.last_png.len() > 0u64 {
+                send_bytes(fd, make_response(200u64, "image/png", pv.last_png.view_of(), "private, max-age=3600"))?
+            } else {
+                let png = frame_png(pv.tl, pv.fonts, frame, pv.w, pv.h)
+                if png.len() == 0u64 {
+                    send_bytes(fd, text_response(500u64, "text/plain; charset=utf-8", "png encode failed\n"))?
+                } else {
+                    pv.last_frame = frame
+                    pv.last_png = png.clone()
+                    send_bytes(fd, make_response(200u64, "image/png", png.view_of(), "private, max-age=3600"))?
+                }
+            }
+        }
+    } else if req.path == "/api/thumb" && is_get {
+        let idx = query_get(req.query, "i") ?? "0"
+        let i = std.text.parse_u64(idx) ?? 0xffff_ffff_ffff_ffffu64
+        if i >= pv.thumbs.len() {
+            send_bytes(fd, text_response(404u64, "text/plain; charset=utf-8", "no such thumbnail\n"))?
+        } else {
+            send_bytes(fd, make_response(200u64, "image/png", pv.thumbs[i].view_of(), "private, max-age=3600"))?
+        }
+    } else if req.path == "/api/audio" && is_get {
+        if pv.audio.len() == 0u64 {
+            send_bytes(fd, text_response(404u64, "text/plain; charset=utf-8", "scene has no audio\n"))?
+        } else {
+            send_bytes(fd, make_response(200u64, "audio/wav", pv.audio.view_of(), "private, max-age=3600"))?
+        }
+    } else if req.path == "/api/render" && is_post {
+        std.sys.Stdio.write_out("preview: rendering ${pv.opts.render_out} via the CLI render path...\n")?
+        let (ok, msg) = render_job(pv)
+        let json = "{\"ok\":${ok},\"path\":${json_str(pv.opts.render_out)},\"message\":${json_str(msg)}}"
+        send_bytes(fd, text_response(if ok { 200u64 } else { 500u64 }, "application/json; charset=utf-8", json))?
+    } else if req.path == "/api/render.mp4" && is_get {
+        if !(std.sys.Fs.exists(pv.opts.render_out) ?? false) {
+            send_bytes(fd, text_response(404u64, "text/plain; charset=utf-8", "no render yet\n"))?
+        } else {
+            let bytes = std.sys.Fs.read(pv.opts.render_out)?
+            send_bytes(fd, make_response(200u64, "video/mp4", bytes.view_of(), "no-store"))?
+        }
+    } else if req.path == "/api/shutdown" && is_post {
+        send_bytes(fd, text_response(200u64, "text/plain; charset=utf-8", "stopping\n"))?
+        return true
+    } else {
+        send_bytes(fd, text_response(404u64, "text/plain; charset=utf-8", "not found\n"))?
+    }
+    false
+}
+
+/// Handles one accepted connection. Returns true when the client asked the server to stop.
+pub fn handle_connection(mut pv: Preview, move fd: std.os.Fd) -> bool needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    defer std.sys.Net.close_quiet(move fd)
+    let raw = try { read_http_request(fd)? } catch { std.sys.IoError { .. } => return false }
+    dispatch(mut pv, fd, raw)?
+}
+
+/// Starts the preview server on 127.0.0.1 and serves until `POST /api/shutdown` or Ctrl+C.
+pub fn serve(opts: PreviewOptions, tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook) needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let t0 = std.time.Timer.start()
+    let pv = build_preview(opts, tl, fonts)
+    std.sys.Stdio.write_out("preview: ${pv.w}x${pv.h} @ ${pv.fps} fps, ${pv.duration}s (${pv.frames} frames), ${pv.thumbs.len()} thumbnails, audio=${pv.audio.len() > 0u64} (${t0.elapsed_ms()} ms)\n")?
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(pv.opts.port), std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    let actual = std.sys.Net.local_port(listener) ?? pv.opts.port
+    std.sys.Stdio.write_out("preview: http://127.0.0.1:${actual}/  (Ctrl+C or POST /api/shutdown to stop)\n")?
+    let running = true
+    while running {
+        let client = std.sys.Net.accept(listener)?
+        let stop = try { handle_connection(mut pv, move client)? } catch { std.sys.IoError { .. } => false }
+        if stop { running = false }
+    }
+    std.sys.Stdio.write_out("preview: stopped\n")?
+}

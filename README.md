@@ -30,6 +30,9 @@ blood run examples.promo.main -- render --out out.mp4
   AAC; audio analysis gives per-frame RMS, 8 FFT bands and onsets that drive any track.
 - **A CLI that renders video.** `render` (MP4), `still` (PNG), `audio` (WAV), with parallel
   frame workers (`std.tasks.par_map` over a `PoolTasks` pool).
+- **Studio preview.** A local browser preview (`preview`) with a timeline scrubber, play/pause,
+  storyboard thumbnails, an audio playhead, and a one-click "Render MP4" button. Frames are
+  rendered on demand through the frame-pure engine; see [docs/preview.md](docs/preview.md).
 
 ## Install
 
@@ -56,6 +59,9 @@ blood run examples.promo.main -- still --at 3.4 --out frame.png
 
 # Only the soundtrack
 blood run examples.promo.main -- audio --out track.wav
+
+# Local Studio preview (timeline scrubber + storyboard + render button) on 127.0.0.1:4321
+blood run examples.promo.main -- preview --port 4321 --name "Promo"
 ```
 
 Flags: `--out <path>`, `--fps <n>`, `--size <WxH>`, `--crf <n>`, `--workers <n>`,

@@ -19,10 +19,17 @@ pub struct Options {
     pub to: f32
     pub at: f32
     pub audio: bool
+    pub port: u16
+    pub name: str
+    pub render_out: str
+    pub thumb_width: u64
+    pub entry: str
+    pub thumbs: bool
+    pub start_at: f32
 }
 
 pub fn usage() -> str {
-    "usage: blood-motion <command> [options]\n  render [out.mp4]  --out <path> --fps <n> --size <WxH> --crf <n> --workers <n> --from <s> --to <s> --muted\n  still [out.png]    --at <seconds> --out <path>\n  audio [out.wav]    --out <path>\n"
+    "usage: blood-motion <command> [options]\n  render [out.mp4]  --out <path> --fps <n> --size <WxH> --crf <n> --workers <n> --from <s> --to <s> --muted\n  still [out.png]    --at <seconds> --out <path>\n  audio [out.wav]    --out <path>\n  preview            --port <n> --name <label> --render-out <mp4> --thumb-width <px> --at <s> --no-thumbs\n"
 }
 
 fn set_out(mut opts: Options, out: str) { opts.out = out.clone() }
@@ -40,13 +47,13 @@ fn set_size(mut opts: Options, s: str) {
 }
 
 fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options needs { std.sys.Stdio } {
-    let opts = Options { mode: "render", out: "", fps, w, h, crf: 18u64, workers: 0u64, from: 0.0, to: duration, at: -1.0, audio: true }
+    let opts = Options { mode: "render", out: "", fps, w, h, crf: 18u64, workers: 0u64, from: 0.0, to: duration, at: -1.0, audio: true, port: 4321u16, name: "Blood Motion scene", render_out: "preview-render.mp4", thumb_width: 320u64, entry: "", thumbs: true, start_at: 0.0 }
     let i: u64 = 0u64
     let n = args.len()
     while i < n {
         let a = args[i]
         let next = if i + 1u64 < n { args[i + 1u64] } else { "" }
-        if a == "render" || a == "still" || a == "audio" {
+        if a == "render" || a == "still" || a == "audio" || a == "preview" {
             opts.mode = a.clone()
             i += 1u64
         } else if a == "--out" || a == "-o" {
@@ -72,8 +79,30 @@ fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options n
             opts.to = std.num.parse_f32(next) ?? duration
             i += 2u64
         } else if a == "--at" {
-            opts.at = std.num.parse_f32(next) ?? 0.0
+            let v = std.num.parse_f32(next) ?? 0.0
+            opts.at = v
+            opts.start_at = v
             i += 2u64
+        } else if a == "--port" {
+            let p = std.text.parse_u64(next) ?? 4321u64
+            opts.port = if p > 0u64 && p < 65536u64 { p.to_u16() } else { 4321u16 }
+            i += 2u64
+        } else if a == "--name" {
+            opts.name = next.clone()
+            i += 2u64
+        } else if a == "--render-out" {
+            opts.render_out = next.clone()
+            i += 2u64
+        } else if a == "--thumb-width" {
+            let tw = std.text.parse_u64(next) ?? 320u64
+            if tw >= 64u64 { opts.thumb_width = tw }
+            i += 2u64
+        } else if a == "--entry" {
+            opts.entry = next.clone()
+            i += 2u64
+        } else if a == "--no-thumbs" {
+            opts.thumbs = false
+            i += 1u64
         } else if a == "--muted" {
             opts.audio = false
             i += 1u64
@@ -201,7 +230,7 @@ fn render_video(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.Fo
 }
 
 /// Entry point for single-scene compositions.
-pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
     let tl = blood_motion.timeline.Timeline.new(sc.w, sc.h, sc.fps)
     tl.set_audio(sc.audio ?? blood_motion.audio.AudioPlan.new())
     tl.add(sc)
@@ -209,10 +238,21 @@ pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.
 }
 
 /// Entry point for multi-shot timelines.
-pub fn run_timeline(args: [str], tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+pub fn run_timeline(args: [str], tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
     let opts = parse_args(args, tl.w, tl.h, tl.fps, tl.duration())
     let film = scaled_timeline(tl, opts)
-    if opts.mode == "still" {
+    if opts.mode == "preview" {
+        let pv_opts = blood_motion_cli.preview.PreviewOptions {
+            port: opts.port,
+            name: opts.name,
+            render_out: opts.render_out,
+            thumb_width: opts.thumb_width,
+            entry: opts.entry,
+            thumbs: opts.thumbs,
+            at: opts.start_at,
+        }
+        blood_motion_cli.preview.serve(pv_opts, film, fonts)?
+    } else if opts.mode == "still" {
         let at = if opts.at >= 0.0 { opts.at } else { 0.0 }
         let frame = (at * opts.fps.to_f32() + 0.5).to_u64()
         let buf = blood_motion.timeline.render_frame(film, fonts, frame)

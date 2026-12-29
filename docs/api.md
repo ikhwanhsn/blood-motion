@@ -296,6 +296,7 @@ blood_motion_cli.app.run_timeline(args, timeline, fonts) // multi-shot timeline
 | `render` (default) | `--out`, `--fps`, `--size WxH`, `--crf`, `--workers`, `--from`, `--to`, `--muted` | H.264/AAC MP4 (frames streamed to ffmpeg; audio muxed in a second pass) |
 | `still` | `--at <seconds>`, `--out` | PNG |
 | `audio` | `--out` | WAV of the audio plan |
+| `preview` | `--port <n>`, `--name <label>`, `--at <s>`, `--render-out <mp4>`, `--thumb-width <px>`, `--no-thumbs`, `--entry <module>` | Local Studio preview server on `127.0.0.1` (timeline scrubber, thumbnails, audio strip, MP4 button) — see [preview.md](preview.md) |
 
 `--size`/`--fps` override the composition's own values (a size change wraps the layer stack in a
 scaled group). Run with `blood run <package>.main -- <command> <flags>`.

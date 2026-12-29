@@ -168,7 +168,7 @@ fn contact_sheet() -> blood_motion.scene.Scene {
     sc
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let args = std.os.args()
     if args.len() > 0u64 && args[0u64] == "wav" {
         let slots = schedule()
