@@ -1,0 +1,34 @@
+/// Heart / like burst: hearts pop out of the origin, drift up and out under gravity, and fade
+/// with a quick scale pop — the classic "liked!" reaction.
+namespace effects.motion.hearts
+
+pub fn heart_path(size: f32) -> str {
+    let s = size
+    "M 0 ${blood_motion.doc.fmt(0.35 * s)} C ${blood_motion.doc.fmt(-0.55 * s)} ${blood_motion.doc.fmt(-0.15 * s)} ${blood_motion.doc.fmt(-0.5 * s)} ${blood_motion.doc.fmt(-0.78 * s)} 0 ${blood_motion.doc.fmt(-0.34 * s)} C ${blood_motion.doc.fmt(0.5 * s)} ${blood_motion.doc.fmt(-0.78 * s)} ${blood_motion.doc.fmt(0.55 * s)} ${blood_motion.doc.fmt(-0.15 * s)} 0 ${blood_motion.doc.fmt(0.35 * s)} Z"
+}
+
+pub fn hearts(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let g = if pr.gravity == 0.0 { 220.0 } else { pr.gravity }
+    let i: u64 = 0u64
+    while i < pr.count {
+        let dir = effects.motion.kinetics.rad(-90.0 + effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread)
+        let v = pr.speed * (0.4 + 0.8 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let s = pr.size * (1.1 + 0.9 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let l = blood_motion.layer.path(heart_path(s))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, effects.motion.kinetics.ramp(pr.x, pr.x + std.f32.cos(dir) * v * pr.duration * 0.7, pr.duration))
+        l.animate(.Y, effects.motion.kinetics.curve(pr.y, std.f32.sin(dir) * v, g, pr.duration, n))
+        l.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.2, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(pr.duration * 0.3, 1.0),
+            blood_motion.track.k(pr.duration, 0.9),
+        ]))
+        l.animate(.Rotate, effects.motion.kinetics.ramp(effects.motion.rng.signed(pr.seed, i, 4u64) * 18.0, 0.0, pr.duration * 0.5))
+        l.animate(.Opacity, effects.motion.kinetics.burst_fade(pr.alpha, 0.05, pr.duration * 0.4, pr.duration))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

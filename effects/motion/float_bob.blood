@@ -1,0 +1,15 @@
+/// Floating / idle bob: a gentle sinusoidal hover on the camera — mostly vertical, a touch of
+/// horizontal — that keeps a static composition alive while nothing else moves.
+namespace effects.motion.float_bob
+
+pub fn floating_bob(c: effects.motion.camera.Cam, amp: f32, period: f32, phase: f32, dur: f32) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let freq = 1.0 / std.num.max(0.05, period)
+    let ty = effects.motion.kinetics.wave(0.0, amp, freq, phase, dur, n)
+    let tx = effects.motion.kinetics.wave(0.0, amp * 0.28, freq * 0.5, phase + 1.1, dur, n)
+    let tr = effects.motion.kinetics.wave(0.0, 0.4, freq * 0.7, phase + 0.4, dur, n)
+    let a = base_cam.add_y(ty)
+    let b = a.add_x(tx)
+    b.add_rotate(tr)
+}

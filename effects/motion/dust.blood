@@ -1,0 +1,26 @@
+/// Dust motes: soft slow dots floating in a `spread`-px box, drifting on slow sine currents and
+/// fading in and out independently — the ambient air layer behind hero content.
+namespace effects.motion.dust
+
+pub fn dust(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let bx = pr.x + effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread
+        let by = pr.y + effects.motion.rng.signed(pr.seed, i, 2u64) * pr.spread * 0.7
+        let ax = pr.speed * (0.08 + 0.18 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let ay = pr.speed * (0.06 + 0.16 * effects.motion.rng.unit(pr.seed, i, 4u64))
+        let f = 0.12 + 0.3 * effects.motion.rng.unit(pr.seed, i, 5u64)
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 6u64)
+        let l = blood_motion.layer.circle(pr.size * (0.22 + 0.5 * effects.motion.rng.unit(pr.seed, i, 7u64)))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, effects.motion.kinetics.wave(bx, ax, f, phase, pr.duration, n))
+        l.animate(.Y, effects.motion.kinetics.wave(by, ay, f * 0.8, phase + 1.2, pr.duration, n))
+        l.animate(.Opacity, effects.motion.kinetics.pulse(pr.alpha * 0.2, pr.alpha * 0.65, f * 1.3, phase, pr.duration, n))
+        l.animate(.Scale, effects.motion.kinetics.pulse(0.8, 0.45, f * 1.1, phase + 0.4, pr.duration, n))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

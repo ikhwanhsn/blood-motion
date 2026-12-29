@@ -1,0 +1,41 @@
+/// Drift field: a grid of dots whose offsets follow a smooth seeded value-noise flow field, so
+/// the whole lattice breathes and swirls together instead of moving as independent particles.
+namespace effects.motion.drift_field
+
+pub fn drift_field(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let cols = std.num.max(2u64, std.f32.sqrt(pr.count.to_f32()).to_u64())
+    let rows = (pr.count + cols - 1u64) / cols
+    let bw = pr.spread * 2.0
+    let bh = pr.spread * 1.2
+    let i: u64 = 0u64
+    while i < pr.count {
+        let col = i % cols
+        let row = i / cols
+        let gx = pr.x + (bw * col.to_f32() / (cols - 1u64).to_f32()) - pr.spread
+        let gy = pr.y - bh * 0.5 + bh * (row.to_f32() + 0.5) / rows.to_f32()
+        let amp = pr.size * (0.8 + 0.6 * effects.motion.rng.unit(pr.seed, i, 1u64))
+        let f = 0.25 + 0.25 * effects.motion.rng.unit(pr.seed, i, 2u64)
+        let lag = effects.motion.rng.unit(pr.seed, i, 3u64) * 2.0
+        let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let j: u64 = 0u64
+        while j <= n {
+            let t = pr.duration * j.to_f32() / n.to_f32()
+            let ox = effects.motion.rng.noise(pr.seed + 17u64, (gx / 120.0) + t * f, 1u64)
+            let oy = effects.motion.rng.noise(pr.seed + 31u64, (gy / 120.0) + t * f, 2u64)
+            kx.push(blood_motion.track.k(t, gx + ox * amp * 1.6))
+            ky.push(blood_motion.track.k(t, gy + oy * amp * 1.2))
+            j += 1u64
+        }
+        let l = blood_motion.layer.circle(pr.size * (0.22 + 0.3 * effects.motion.rng.unit(pr.seed, i, 4u64)))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+        l.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+        l.animate(.Opacity, effects.motion.kinetics.pulse(pr.alpha * 0.3, pr.alpha * 0.7, f * 1.4, lag, pr.duration, n))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

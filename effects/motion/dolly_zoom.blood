@@ -1,0 +1,13 @@
+/// Dolly zoom: pushes the camera's zoom from one level to another while the parallax wrapper
+/// scales each depth plane by `1 + (zoom - 1) * depth`, so backgrounds compress against the
+/// foreground instead of the whole frame blowing up uniformly.
+namespace effects.motion.dolly_zoom
+
+pub fn dolly_zoom(c: effects.motion.camera.Cam, from_zoom: f32, to_zoom: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let tr = blood_motion.track.Track.of([
+        blood_motion.track.k(at, from_zoom - 1.0),
+        blood_motion.track.ke(at + dur, to_zoom - 1.0, e),
+    ])
+    base_cam.add_zoom(tr)
+}

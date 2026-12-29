@@ -1,0 +1,29 @@
+/// Camera shake: a sharp impulse that rings down with exponential decay. Frequencies and phases
+/// are derived from the seed, and x/y use different frequencies so the shake traces a loose
+/// lissajous instead of a straight line. Deterministic — same seed, same shake.
+namespace effects.motion.shake
+
+pub fn shake(c: effects.motion.camera.Cam, amp: f32, dur: f32, seed: u64, decay: f32) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let fx = 7.0 + 4.0 * effects.motion.rng.unit(seed, 1u64, 1u64)
+    let fy = 8.5 + 4.5 * effects.motion.rng.unit(seed, 2u64, 1u64)
+    let px = 6.2831853 * effects.motion.rng.unit(seed, 3u64, 1u64)
+    let py = 6.2831853 * effects.motion.rng.unit(seed, 4u64, 1u64)
+    let fr = 5.0 + 3.0 * effects.motion.rng.unit(seed, 5u64, 1u64)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let kr = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        let env = std.f32.exp(-decay * t)
+        kx.push(blood_motion.track.k(t, amp * env * std.f32.cos(6.2831853 * fx * t + px)))
+        ky.push(blood_motion.track.k(t, amp * 0.85 * env * std.f32.sin(6.2831853 * fy * t + py)))
+        kr.push(blood_motion.track.k(t, amp * 0.022 * env * std.f32.cos(6.2831853 * fr * t + px)))
+        i += 1u64
+    }
+    let a = base_cam.add_x(blood_motion.track.Track.of(kx.view_of()))
+    let b = a.add_y(blood_motion.track.Track.of(ky.view_of()))
+    b.add_rotate(blood_motion.track.Track.of(kr.view_of()))
+}

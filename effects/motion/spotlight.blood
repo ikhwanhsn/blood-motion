@@ -1,0 +1,31 @@
+/// Spotlight follow: dims the whole frame through a feathered circular hole that follows a target
+/// (given by x/y tracks) and adds a soft additive pool of light on the same spot. Returns the
+/// veil and light layers in draw order.
+namespace effects.motion.spotlight
+
+pub fn spotlight_follow(w: f32, h: f32, tx: blood_motion.track.Track, ty: blood_motion.track.Track, radius: f32, darkness: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2u64)
+    let veil = blood_motion.layer.rect(w, h)
+    veil.move_to(w * 0.5, h * 0.5)
+    veil.fill(blood_motion.color.BLACK.with_alpha(effects.motion.kinetics.clamp01(darkness)))
+    let m = blood_motion.layer.mask(blood_motion.shapes.circle(radius))
+    m.feather = radius * 0.55
+    m.invert = true
+    m.x = tx.sample(0.0)
+    m.y = ty.sample(0.0)
+    m.anims = [
+        blood_motion.layer.anim(.X, tx.clone()),
+        blood_motion.layer.anim(.Y, ty.clone()),
+    ]
+    veil.set_mask(m)
+    out.push(veil)
+
+    let light = blood_motion.layer.circle(radius * 0.92)
+    light.fill(blood_motion.color.hex("#fff4d6").with_alpha(0.14))
+    light.set_blend(.Screen)
+    light.animate(.X, tx)
+    light.animate(.Y, ty)
+    light.animate(.Scale, effects.motion.kinetics.pulse(0.96, 0.08, 0.8, 0.3, dur, effects.motion.kinetics.steps(dur)))
+    out.push(light)
+    out
+}

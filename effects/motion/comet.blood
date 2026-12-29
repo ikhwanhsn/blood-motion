@@ -1,0 +1,48 @@
+/// Comet with tail: a bright head sweeping along a quadratic arc while `count` shrinking, fading
+/// tail dots follow the same path with increasing time lag.
+namespace effects.motion.comet
+
+pub fn comet_arc(pr: effects.motion.preset.P, u: f32) -> (f32, f32) {
+    let p0x = pr.x - pr.spread
+    let p0y = pr.y + pr.spread * 0.32
+    let p1x = pr.x
+    let p1y = pr.y - pr.spread * 0.72
+    let p2x = pr.x + pr.spread
+    let p2y = pr.y + pr.spread * 0.1
+    let a = (1.0 - u) * (1.0 - u)
+    let b = 2.0 * (1.0 - u) * u
+    let c = u * u
+    (a * p0x + b * p1x + c * p2x, a * p0y + b * p1y + c * p2y)
+}
+
+pub fn comet(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count + 1u64)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let tail = pr.count
+    let lag = pr.duration * 0.55 / (tail + 1u64).to_f32()
+    let j: u64 = 0u64
+    while j <= tail {
+        let delay = lag * j.to_f32()
+        let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let jj: u64 = 0u64
+        while jj <= n {
+            let t = pr.duration * jj.to_f32() / n.to_f32()
+            let u = effects.motion.kinetics.clamp01((t - delay) / pr.duration)
+            let (px, py) = comet_arc(pr, u * 0.98)
+            kx.push(blood_motion.track.k(t, px))
+            ky.push(blood_motion.track.k(t, py))
+            jj += 1u64
+        }
+        let growth = 1.0 - 0.82 * j.to_f32() / (tail + 1u64).to_f32()
+        let l = blood_motion.layer.circle(pr.size * (0.55 + 0.75 * growth))
+        l.fill(if j == 0u64 { pr.color } else { effects.motion.preset.tone(pr, j) })
+        l.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+        l.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+        l.animate(.Opacity, effects.motion.kinetics.ramp(pr.alpha * growth, 0.0, pr.duration))
+        l.animate(.Scale, effects.motion.kinetics.ramp(growth, 0.25, pr.duration))
+        out.push(l)
+        j += 1u64
+    }
+    out
+}

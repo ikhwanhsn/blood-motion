@@ -1,0 +1,27 @@
+/// Jiggle: high-frequency deterministic jitter on a layer's position and rotation, driven by
+/// seeded value noise — a nervous, springy vibration for small UI elements or stressed objects.
+namespace effects.motion.jiggle
+
+pub fn jiggle(l: blood_motion.layer.Layer, amp: f32, freq: f32, seed: u64, dur: f32) -> blood_motion.layer.Layer {
+    let child = l.clone()
+    child.x = 0.0
+    child.y = 0.0
+    let g = blood_motion.layer.group([child])
+    g.move_to(l.x, l.y)
+    let n = effects.motion.kinetics.steps(dur)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let kr = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        kx.push(blood_motion.track.k(t, amp * effects.motion.rng.noise(seed, t * freq + 0.3, 1u64)))
+        ky.push(blood_motion.track.k(t, amp * 0.8 * effects.motion.rng.noise(seed, t * freq + 3.7, 2u64)))
+        kr.push(blood_motion.track.k(t, amp * 0.35 * effects.motion.rng.noise(seed, t * freq * 0.75 + 8.2, 3u64)))
+        i += 1u64
+    }
+    g.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+    g.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+    g.animate(.Rotate, blood_motion.track.Track.of(kr.view_of()))
+    g
+}

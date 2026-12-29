@@ -1,0 +1,115 @@
+/// Render-level checks: particle systems, the parallax camera, rack focus and spotlights render
+/// through the real rasteriser, stay frame-pure and change the expected pixels.
+namespace effects.motion.render_tests
+
+fn px(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+fn add_all(mut sc: blood_motion.scene.Scene, layers: Vec<blood_motion.layer.Layer>) {
+    for l in layers.view_of() {
+        sc.add(l.clone())
+    }
+}
+
+fn confetti_preset(x: f32, y: f32) -> effects.motion.preset.P {
+    let pr = effects.motion.preset.p(x, y)
+    pr.count = 24u64
+    pr.size = 8.0
+    pr.spread = 160.0
+    pr.speed = 130.0
+    pr.gravity = 500.0
+    pr.duration = 1.0
+    pr.color = blood_motion.color.hex("#ff3b6b")
+    pr.color2 = blood_motion.color.hex("#ffd166")
+    pr
+}
+
+test "particle systems render deterministically and colour the frame" {
+    let fb = blood_motion.layer.FontBook.new()
+    let blank = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    blank.background(blood_motion.color.hex("#0b1026"))
+    let base = blood_motion.scene.render_frame(blank, fb, 10u64)
+
+    let sc = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc.background(blood_motion.color.hex("#0b1026"))
+    add_all(mut sc, effects.motion.confetti.confetti(confetti_preset(80.0, 50.0)))
+    add_all(mut sc, effects.motion.sparkle.sparkle(confetti_preset(80.0, 45.0)))
+    let a = blood_motion.scene.render_frame(sc, fb, 10u64)
+    let b = blood_motion.scene.render_frame(sc, fb, 10u64)
+    assert a == b
+    assert a != base
+    assert a.len() == 160u64 * 90u64 * 4u64
+}
+
+test "parallax planes move by different amounts under one camera pan" {
+    let fb = blood_motion.layer.FontBook.new()
+    let cam = effects.motion.camera.camera()
+    let moved = effects.motion.pan.pan(cam, -40.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+    let sc = blood_motion.scene.scene(160u64, 90u64, 60u64, 4.0)
+    sc.background(blood_motion.color.hex("#0b1026"))
+
+    let near_dot = blood_motion.layer.circle(10.0)
+    near_dot.fill(blood_motion.color.hex("#ffffff"))
+    let far_dot = blood_motion.layer.circle(6.0)
+    far_dot.move_to(-30.0, 18.0)
+    far_dot.fill(blood_motion.color.hex("#ffd166"))
+    sc.add(effects.motion.parallax.parallax(moved, [near_dot], 1.0, 80.0, 45.0))
+    sc.add(effects.motion.parallax.parallax(moved, [far_dot], 0.5, 80.0, 45.0))
+    let f0 = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let f1 = blood_motion.scene.render_frame(sc, fb, 60u64)
+    assert f0 != f1
+    let (r0, _, _, _) = px(f0, 160u64, 80u64, 45u64)
+    let (r1, _, _, _) = px(f1, 160u64, 120u64, 45u64)
+    assert r0 > 200u8
+    assert r1 > 200u8
+}
+
+test "rack focus and spotlight render through the rasteriser" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc.background(blood_motion.color.hex("#eef1ff"))
+    let card = blood_motion.layer.round_rect(60.0, 40.0, 10.0)
+    card.move_to(80.0, 45.0)
+    card.fill(blood_motion.color.hex("#4f46e5"))
+    add_all(mut sc, effects.motion.rack_focus.rack_focus([card], 0.0, 8.0, 0.0, 0.8, 4u64))
+    let f0 = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let f48 = blood_motion.scene.render_frame(sc, fb, 48u64)
+    assert f0 != f48
+    let (r, g, b, _) = px(f0, 160u64, 80u64, 45u64)
+    assert b > r
+
+    let sc2 = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc2.background(blood_motion.color.hex("#ffffff"))
+    let tx = blood_motion.track.Track.of([blood_motion.track.k(0.0, 80.0), blood_motion.track.k(1.0, 80.0)])
+    let ty = blood_motion.track.Track.of([blood_motion.track.k(0.0, 45.0), blood_motion.track.k(1.0, 45.0)])
+    add_all(mut sc2, effects.motion.spotlight.spotlight_follow(160.0, 90.0, tx, ty, 18.0, 0.7, 1.0))
+    let s = blood_motion.scene.render_frame(sc2, fb, 0u64)
+    let (cr, _, _, _) = px(s, 160u64, 80u64, 45u64)
+    let (er, _, _, _) = px(s, 160u64, 4u64, 4u64)
+    assert cr > 200u8
+    assert er < 120u8
+}
+
+test "micro-motion helpers render: squash, wobble, anticipation and path follow" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(160u64, 90u64, 60u64, 1.0)
+    sc.background(blood_motion.color.hex("#0b1026"))
+    let ball = blood_motion.layer.circle(14.0)
+    ball.move_to(80.0, 55.0)
+    ball.fill(blood_motion.color.hex("#ffd166"))
+    sc.add(effects.motion.squash.squash_stretch(ball, 0.4, 0.0, 0.7, blood_motion.ease.BOUNCY))
+    let sq = blood_motion.layer.round_rect(18.0, 18.0, 4.0)
+    sq.move_to(30.0, 30.0)
+    sq.fill(blood_motion.color.hex("#ff3b6b"))
+    sc.add(effects.motion.wobble.wobble(sq, 14.0, 4.0, 4.0, 0.8))
+    let fly = blood_motion.layer.circle(5.0)
+    fly.fill(blood_motion.color.hex("#8ce99a"))
+    sc.add(effects.motion.bezier.path_follow(fly, (10.0, 80.0), (40.0, 0.0), (120.0, 0.0), (150.0, 80.0), 1.0, blood_motion.ease.IN_OUT_SINE, true))
+    let f0 = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let f30 = blood_motion.scene.render_frame(sc, fb, 30u64)
+    let f0b = blood_motion.scene.render_frame(sc, fb, 0u64)
+    assert f0 == f0b
+    assert f0 != f30
+}

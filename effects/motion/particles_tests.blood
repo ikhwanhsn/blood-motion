@@ -1,0 +1,157 @@
+/// Behavioural tests for the particle systems: registry coverage, determinism, parameter
+/// respect (count / colour / fade / gravity), loop-friendly pass splitting and motion direction.
+namespace effects.motion.particles_tests
+
+fn small(x: f32, y: f32) -> effects.motion.preset.P {
+    let pr = effects.motion.preset.p(x, y)
+    pr.count = 6u64
+    pr.size = 5.0
+    pr.spread = 80.0
+    pr.speed = 120.0
+    pr.duration = 1.0
+    pr.seed = 9u64
+    pr.alpha = 0.9
+    pr
+}
+
+fn anim_sample(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop, t: f32, fallback: f32) -> f32 {
+    for a in l.anims.view_of() {
+        if a.prop == p { return a.track.sample(t) }
+    }
+    fallback
+}
+
+test "registry lists every particle, camera and micro-motion name and resolves kinds" {
+    let names = effects.motion.registry.names()
+    assert names.len() == 47u64
+    assert effects.motion.registry.particle_names().len() == 23u64
+    assert effects.motion.registry.camera_names().len() == 15u64
+    assert effects.motion.registry.micro_names().len() == 9u64
+    assert effects.motion.registry.has("click-burst") || effects.motion.registry.has("clickBurst")
+    assert effects.motion.registry.kind_of("sparkle") == "particle"
+    assert effects.motion.registry.kind_of("rack-focus") == "camera"
+    assert effects.motion.registry.kind_of("squashStretch") == "micro"
+    assert effects.motion.registry.kind_of("nope") == ""
+}
+
+test "every particle system builds the requested count and is deterministic from its seed" {
+    let pr = small(100.0, 60.0)
+    let names = effects.motion.registry.particle_names()
+    for n in names.view_of() {
+        let a = effects.motion.registry.particle_by_name(n, pr)
+        let b = effects.motion.registry.particle_by_name(n, pr)
+        let la = a ?? Vec.with_capacity<blood_motion.layer.Layer>(0u64)
+        let lb = b ?? Vec.with_capacity<blood_motion.layer.Layer>(0u64)
+        assert la.len() >= 1u64
+        assert la.len() == lb.len()
+        let l0 = la[0u64]
+        let l1 = lb[0u64]
+        assert l0.x == l1.x && l0.y == l1.y
+        assert anim_sample(l0, .X, 0.25, l0.x) == anim_sample(l1, .X, 0.25, l1.x)
+        assert anim_sample(l0, .Y, 0.25, l0.y) == anim_sample(l1, .Y, 0.25, l1.y)
+    }
+}
+
+test "a different seed changes the scatter but keeps every system valid" {
+    let pr = small(100.0, 60.0)
+    let other = small(100.0, 60.0)
+    other.seed = 42u64
+    let a = effects.motion.sparkle.sparkle(pr)
+    let b = effects.motion.sparkle.sparkle(other)
+    assert a.len() == 6u64 && b.len() == 6u64
+    assert a[0u64].x != b[0u64].x || a[0u64].y != b[0u64].y
+}
+
+test "sparkle twinkles inside its spread and fades within 0..1" {
+    let pr = small(200.0, 120.0)
+    let ls = effects.motion.sparkle.sparkle(pr)
+    assert ls.len() == 6u64
+    let l = ls[0u64]
+    let dx = l.x - pr.x
+    let dy = l.y - pr.y
+    assert std.f32.sqrt(dx * dx + dy * dy) <= pr.spread + 0.01
+    let o0 = anim_sample(l, .Opacity, 0.0, 1.0)
+    let o1 = anim_sample(l, .Opacity, 0.3, 1.0)
+    assert o0 >= 0.0 && o0 <= 1.0 && o1 >= 0.0 && o1 <= 1.0
+    assert o0 != o1
+}
+
+test "confetti obeys gravity and bursts away from the origin" {
+    let pr = small(100.0, 60.0)
+    pr.gravity = 900.0
+    let ls = effects.motion.confetti.confetti(pr)
+    let l = ls[0u64]
+    let y0 = anim_sample(l, .Y, 0.0, pr.y)
+    let y1 = anim_sample(l, .Y, pr.duration, pr.y)
+    let x0 = anim_sample(l, .X, 0.0, pr.x)
+    let x1 = anim_sample(l, .X, pr.duration, pr.x)
+    assert y1 > y0
+    assert std.f32.abs(x1 - x0) > 1.0
+    let o0 = anim_sample(l, .Opacity, 0.0, 1.0)
+    let oend = anim_sample(l, .Opacity, pr.duration, 1.0)
+    assert o0 < 0.01 && oend < 0.01
+}
+
+test "wrapped systems split particles into pass-aligned layers" {
+    let pr = small(100.0, 60.0)
+    let snow = effects.motion.snow.snow(pr)
+    assert snow.len() >= pr.count
+    let early = snow[0u64]
+    let later = snow[snow.len() - 1u64]
+    assert early.from >= 0.0
+    assert later.from >= 0.0
+    let rain = effects.motion.rain.rain(pr)
+    assert rain.len() >= pr.count
+    let petals = effects.motion.petals.petals(pr)
+    assert petals.len() >= pr.count
+}
+
+test "magnetic particles spiral inward and comet heads lead their tails" {
+    let pr = small(160.0, 120.0)
+    let mag = effects.motion.magnetic.magnetic(pr)
+    let l = mag[0u64]
+    let x0 = anim_sample(l, .X, pr.duration * 0.25, pr.x)
+    let y0 = anim_sample(l, .Y, pr.duration * 0.25, pr.y)
+    let x1 = anim_sample(l, .X, pr.duration, pr.x)
+    let y1 = anim_sample(l, .Y, pr.duration, pr.y)
+    let d0 = std.f32.sqrt((x0 - pr.x) * (x0 - pr.x) + (y0 - pr.y) * (y0 - pr.y))
+    let d1 = std.f32.sqrt((x1 - pr.x) * (x1 - pr.x) + (y1 - pr.y) * (y1 - pr.y))
+    assert d1 < d0
+
+    let com = effects.motion.comet.comet(pr)
+    assert com.len() == pr.count + 1u64
+    let head = com[0u64]
+    let tail = com[com.len() - 1u64]
+    assert anim_sample(head, .X, 0.6, 0.0) != anim_sample(tail, .X, 0.6, 0.0) || anim_sample(head, .Y, 0.6, 0.0) != anim_sample(tail, .Y, 0.6, 0.0)
+}
+
+test "ripple rings expand and pixel confetti snaps to its grid" {
+    let pr = small(100.0, 60.0)
+    let rings = effects.motion.ripple_rings.ripple_rings(pr)
+    assert rings.len() >= 4u64
+    let s0 = anim_sample(rings[0u64], .Scale, 0.0, 1.0)
+    let s1 = anim_sample(rings[0u64], .Scale, 0.4, 1.0)
+    assert s1 > s0
+
+    pr.size = 8.0
+    let pc = effects.motion.pixel_confetti.pixel_confetti(pr)
+    let l = pc[0u64]
+    let xv = anim_sample(l, .X, 0.5, 0.0)
+    let q = xv / 8.0
+    assert std.f32.abs(q - q.to_i64().to_f32()) < 0.001
+}
+
+test "parameter flow: colour, alpha and count are honoured" {
+    let pr = small(100.0, 60.0)
+    pr.color = blood_motion.color.hex("#ff0000")
+    pr.color2 = blood_motion.color.hex("#ff0000")
+    pr.count = 3u64
+    let ls = effects.motion.click_burst.click_burst(pr)
+    assert ls.len() == 3u64
+    match ls[0u64].fill {
+        .Solid(c) => { assert c.r > 0.99 && c.g < 0.01 }
+        _ => { assert false }
+    }
+    let o = anim_sample(ls[0u64], .Opacity, 0.3, 1.0)
+    assert o <= pr.alpha + 0.001
+}

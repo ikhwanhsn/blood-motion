@@ -1,0 +1,20 @@
+/// Mouse-drift / pointer parallax: slow, smooth camera drift as if following a pointer moving
+/// across the frame. Uses low-frequency seeded value noise so the motion is organic and endlessly
+/// loop-safe; pair it with `parallax` layers for hover-dependent depth.
+namespace effects.motion.mouse_parallax
+
+pub fn mouse_drift(c: effects.motion.camera.Cam, amp: f32, seed: u64, dur: f32) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        kx.push(blood_motion.track.k(t, amp * effects.motion.rng.noise(seed, t * 0.45 + 2.0, 1u64)))
+        ky.push(blood_motion.track.k(t, amp * 0.7 * effects.motion.rng.noise(seed, t * 0.45 + 5.0, 2u64)))
+        i += 1u64
+    }
+    let a = base_cam.add_x(blood_motion.track.Track.of(kx.view_of()))
+    a.add_y(blood_motion.track.Track.of(ky.view_of()))
+}

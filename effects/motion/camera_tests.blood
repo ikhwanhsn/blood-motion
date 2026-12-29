@@ -1,0 +1,124 @@
+/// Behavioural tests for the 2.5D camera ops and the parallax wrapper.
+namespace effects.motion.camera_tests
+
+fn anim_sample(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop, t: f32, fallback: f32) -> f32 {
+    for a in l.anims.view_of() {
+        if a.prop == p { return a.track.sample(t) }
+    }
+    fallback
+}
+
+fn card() -> blood_motion.layer.Layer {
+    let c = blood_motion.layer.round_rect(40.0, 24.0, 6.0)
+    c.move_to(-30.0, 0.0)
+    c.fill(blood_motion.color.hex("#4f46e5"))
+    c
+}
+
+test "camera stacks pan, tilt, dolly zoom, dutch rotate and samples channels" {
+    let cam = effects.motion.camera.camera()
+    let a = effects.motion.pan.pan(cam, 120.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+    let b = effects.motion.pan.tilt(a, 60.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+    let c = effects.motion.dolly_zoom.dolly_zoom(b, 1.0, 1.5, 0.0, 1.0, blood_motion.ease.LINEAR)
+    let d = effects.motion.dutch.dutch_rotate(c, 12.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+    assert std.f32.abs(effects.motion.camera.sample(d, 0u64, 0.5) - 60.0) < 0.01
+    assert std.f32.abs(effects.motion.camera.sample(d, 1u64, 0.5) - 30.0) < 0.01
+    assert std.f32.abs(effects.motion.camera.sample(d, 2u64, 0.5) - 1.25) < 0.01
+    assert std.f32.abs(effects.motion.camera.sample(d, 3u64, 0.5) - 6.0) < 0.01
+    assert std.f32.abs(effects.motion.camera.duration(d) - 1.0) < 0.01
+}
+
+test "parallax depth scales offset, zoom and rotation per group" {
+    let cam = effects.motion.camera.camera()
+    let moved = effects.motion.pan.pan(cam, -100.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+    let moved2 = effects.motion.push_in.push_in(moved, 1.0, 1.2, 0.0, 1.0, blood_motion.ease.LINEAR)
+    let moved3 = effects.motion.dutch.dutch_rotate(moved2, 10.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+
+    let far = effects.motion.parallax.parallax(moved3, [card()], 0.0, 80.0, 45.0)
+    let near = effects.motion.parallax.parallax(moved3, [card()], 2.0, 80.0, 45.0)
+    assert std.f32.abs(anim_sample(far, .X, 1.0, 0.0) - 80.0) < 0.01
+    assert std.f32.abs(anim_sample(near, .X, 1.0, 0.0) - 280.0) < 0.1
+    assert std.f32.abs(anim_sample(far, .Scale, 1.0, 1.0) - 1.0) < 0.001
+    assert std.f32.abs(anim_sample(near, .Scale, 1.0, 1.0) - 1.4) < 0.01
+    assert std.f32.abs(anim_sample(near, .Rotate, 1.0, 0.0) - 20.0) < 0.01
+    assert near.x == 80.0 && near.y == 45.0
+
+    let stack = effects.motion.parallax.parallax_stack(cam, [[card()], [card()]], [0.5, 1.5], 80.0, 45.0)
+    assert stack.len() == 2u64
+}
+
+test "handheld drift and shake are deterministic, bounded and decaying" {
+    let cam = effects.motion.camera.camera()
+    let a = effects.motion.handheld.handheld(cam, 12.0, 1.2, 5u64, 1.5)
+    let b = effects.motion.handheld.handheld(cam, 12.0, 1.2, 5u64, 1.5)
+    let c = effects.motion.handheld.handheld(cam, 12.0, 1.2, 6u64, 1.5)
+    assert effects.motion.camera.sample(a, 0u64, 0.7) == effects.motion.camera.sample(b, 0u64, 0.7)
+    assert effects.motion.camera.sample(a, 0u64, 0.7) != effects.motion.camera.sample(c, 0u64, 0.7)
+    let xa = effects.motion.camera.sample(a, 0u64, 0.7)
+    assert std.f32.abs(xa) <= 12.0 + 0.001
+
+    let sh = effects.motion.shake.shake(cam, 20.0, 1.0, 4u64, 5.0)
+    let start = std.f32.abs(effects.motion.camera.sample(sh, 0u64, 0.0))
+    let late = std.f32.abs(effects.motion.camera.sample(sh, 0u64, 0.9))
+    assert start <= 20.01
+    assert late < 5.0
+    assert start > late
+}
+
+test "floating bob, mouse drift and overshoot settle move the camera" {
+    let cam = effects.motion.camera.camera()
+    let bob = effects.motion.float_bob.floating_bob(cam, 8.0, 1.0, 0.0, 2.0)
+    let y_peak = effects.motion.camera.sample(bob, 1u64, 0.25)
+    assert y_peak > 5.0
+    let drift = effects.motion.mouse_parallax.mouse_drift(cam, 20.0, 3u64, 2.0)
+    let d0 = effects.motion.camera.sample(drift, 0u64, 0.0)
+    let d1 = effects.motion.camera.sample(drift, 0u64, 1.4)
+    assert std.f32.abs(d0 - d1) > 0.1
+
+    let settle = effects.motion.settle.overshoot_settle(cam, 60.0, blood_motion.ease.BOUNCY, 1.5)
+    let x0 = effects.motion.camera.sample(settle, 0u64, 0.0)
+    let x_late = effects.motion.camera.sample(settle, 0u64, 1.5)
+    assert std.f32.abs(x0 - 60.0) < 0.01
+    assert std.f32.abs(x_late) < 1.0
+}
+
+test "swing tilt decays and zoom through scales a group" {
+    let cam = effects.motion.camera.camera()
+    let sw = effects.motion.swing.swing_tilt(cam, 4.0, 0.4, 3.0, 1.2)
+    let r0 = effects.motion.camera.sample(sw, 3u64, 0.1)
+    let r1 = effects.motion.camera.sample(sw, 3u64, 1.1)
+    assert std.f32.abs(r1) < std.f32.abs(r0) + 0.01
+
+    let z = effects.motion.zoom_through.zoom_through(cam, 1.0, 1.8, 0.0, 0.8, blood_motion.ease.IN_CUBIC)
+    assert std.f32.abs(effects.motion.camera.sample(z, 2u64, 0.8) - 1.8) < 0.01
+
+    let g = effects.motion.zoom_through.zoom_through_layers([card()], 80.0, 45.0, 1.0, 2.0, 0.0, 1.0, blood_motion.ease.LINEAR)
+    assert std.f32.abs(anim_sample(g, .Scale, 0.5, 1.0) - 1.5) < 0.01
+}
+
+test "rack focus crossfades blurred copies whose weights always sum to one" {
+    let layers = effects.motion.rack_focus.rack_focus([card()], 0.0, 12.0, 0.2, 0.6, 5u64)
+    assert layers.len() == 5u64
+    let t: f32 = 0.2
+    let w0 = anim_sample(layers[0u64], .Opacity, t, 1.0)
+    assert std.f32.abs(w0 - 1.0) < 0.001
+    let mid = anim_sample(layers[0u64], .Opacity, 0.5, 0.0) + anim_sample(layers[1u64], .Opacity, 0.5, 0.0) + anim_sample(layers[2u64], .Opacity, 0.5, 0.0) + anim_sample(layers[3u64], .Opacity, 0.5, 0.0) + anim_sample(layers[4u64], .Opacity, 0.5, 0.0)
+    assert std.f32.abs(mid - 1.0) < 0.05
+    assert layers[0u64].fx.len() == 0u64
+    assert layers[4u64].fx.len() == 1u64
+}
+
+test "spotlight follow returns a masked veil and a screen-blend light on the target" {
+    let tx = blood_motion.track.Track.of([blood_motion.track.k(0.0, 30.0), blood_motion.track.k(1.0, 120.0)])
+    let ty = blood_motion.track.Track.of([blood_motion.track.k(0.0, 20.0), blood_motion.track.k(1.0, 70.0)])
+    let ls = effects.motion.spotlight.spotlight_follow(160.0, 90.0, tx, ty, 24.0, 0.6, 1.0)
+    assert ls.len() == 2u64
+    let veil = ls[0u64]
+    match veil.mask {
+        .Some(_) => {}
+        .None => { assert false }
+    }
+    let lx = anim_sample(ls[1u64], .X, 0.5, 0.0)
+    let ly = anim_sample(ls[1u64], .Y, 0.5, 0.0)
+    assert std.f32.abs(lx - 75.0) < 0.01 && std.f32.abs(ly - 45.0) < 0.01
+}

@@ -1,0 +1,29 @@
+/// Anticipation: before the move, the layer leans back by `(dx, dy)` over `pull` seconds, then
+/// springs forward past rest and settles — the wind-up that makes an action read on screen.
+namespace effects.motion.anticipation
+
+pub fn anticipate(l: blood_motion.layer.Layer, dx: f32, dy: f32, pull: f32, sp: blood_motion.ease.Spring, dur: f32) -> blood_motion.layer.Layer {
+    let child = l.clone()
+    child.x = 0.0
+    child.y = 0.0
+    let g = blood_motion.layer.group([child])
+    g.move_to(l.x, l.y)
+    let n = effects.motion.kinetics.steps(dur)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        let k: f32 = if t < pull {
+            if pull > 0.0001 { blood_motion.ease.apply(blood_motion.ease.OUT_CUBIC, t / pull) } else { 1.0 }
+        } else {
+            1.0 - blood_motion.ease.spring_at(sp, t - pull)
+        }
+        kx.push(blood_motion.track.k(t, -dx * k))
+        ky.push(blood_motion.track.k(t, -dy * k))
+        i += 1u64
+    }
+    g.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+    g.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+    g
+}

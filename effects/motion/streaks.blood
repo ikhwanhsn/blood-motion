@@ -1,0 +1,27 @@
+/// Streak lines: fast radial trail strokes shooting out from the origin, each pointing along its
+/// own direction and decelerating as it fades — a "zip" accent for clicks and impacts.
+namespace effects.motion.streaks
+
+pub fn streaks(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let ang = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 1u64)
+        let len = pr.size * (2.0 + 5.0 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let reach = pr.speed * pr.duration * (0.4 + 0.6 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let l = blood_motion.layer.line(len * std.f32.cos(ang), len * std.f32.sin(ang))
+        l.stroke(effects.motion.preset.tone(pr, i), pr.size * (0.18 + 0.25 * effects.motion.rng.unit(pr.seed, i, 4u64)))
+        l.move_to(pr.x, pr.y)
+        l.animate(.X, effects.motion.kinetics.eased(pr.x, pr.x + std.f32.cos(ang) * reach, pr.duration, blood_motion.ease.OUT_EXPO))
+        l.animate(.Y, effects.motion.kinetics.eased(pr.y, pr.y + std.f32.sin(ang) * reach, pr.duration, blood_motion.ease.OUT_EXPO))
+        l.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.ke(pr.duration * 0.55, 0.25, blood_motion.ease.IN_CUBIC),
+            blood_motion.track.k(pr.duration, 0.0),
+        ]))
+        l.animate(.Opacity, effects.motion.kinetics.burst_fade(pr.alpha, 0.02, pr.duration * 0.4, pr.duration))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

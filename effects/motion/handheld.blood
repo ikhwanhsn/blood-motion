@@ -1,0 +1,22 @@
+/// Handheld drift: organic, deterministic camera wobble built from smooth value noise — two
+/// slow lanes on x and y plus a whisper of rotation, as if the camera were resting in a hand.
+namespace effects.motion.handheld
+
+pub fn handheld(c: effects.motion.camera.Cam, amp: f32, freq: f32, seed: u64, dur: f32) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let kr = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        kx.push(blood_motion.track.k(t, amp * effects.motion.rng.noise(seed, t * freq + 1.7, 1u64)))
+        ky.push(blood_motion.track.k(t, amp * 0.75 * effects.motion.rng.noise(seed, t * freq + 4.3, 2u64)))
+        kr.push(blood_motion.track.k(t, amp * 0.018 * effects.motion.rng.noise(seed, t * freq * 0.8 + 9.1, 3u64)))
+        i += 1u64
+    }
+    let a = base_cam.add_x(blood_motion.track.Track.of(kx.view_of()))
+    let b = a.add_y(blood_motion.track.Track.of(ky.view_of()))
+    b.add_rotate(blood_motion.track.Track.of(kr.view_of()))
+}

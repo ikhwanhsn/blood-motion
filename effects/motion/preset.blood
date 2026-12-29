@@ -1,0 +1,35 @@
+/// The shared parameter block every particle system takes: count, size, colour(s), speed,
+/// gravity, alpha, spatial spread, seed, origin and duration.
+namespace effects.motion.preset
+
+pub struct P {
+    pub count: u64 = 24u64
+    pub size: f32 = 8.0
+    pub color: blood_motion.color.Rgba = blood_motion.color.Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
+    pub color2: blood_motion.color.Rgba = blood_motion.color.Rgba { r: 0.55, g: 0.75, b: 1.0, a: 1.0 }
+    pub speed: f32 = 140.0
+    pub gravity: f32 = 0.0
+    pub alpha: f32 = 0.92
+    pub spread: f32 = 200.0
+    pub seed: u64 = 1u64
+    pub x: f32 = 640.0
+    pub y: f32 = 360.0
+    pub duration: f32 = 2.0
+    pub looping: bool = true
+}
+
+/// A preset at the given origin with sensible defaults.
+pub fn p(x: f32, y: f32) -> P {
+    P { x, y }
+}
+
+/// A preset with an explicit count, size and seed — the common case in galleries.
+pub fn shape(x: f32, y: f32, count: u64, size: f32, seed: u64) -> P {
+    P { x, y, count, size, seed }
+}
+
+/// Pick the primary or secondary colour per particle so systems get two-tone variety.
+pub fn tone(pr: P, i: u64) -> blood_motion.color.Rgba {
+    let u = effects.motion.rng.unit(pr.seed, i, 91u64)
+    if u > 0.5 { pr.color } else { pr.color2 }
+}
