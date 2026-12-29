@@ -1,0 +1,55 @@
+/// Shared timing, palette and in-frame chrome for the showreel: every shot lives on the
+/// 123 BPM beat grid and carries a feature pill so viewers know which package is on screen.
+namespace examples.showreel.common
+
+pub const W: f32 = 1280.0
+pub const H: f32 = 720.0
+pub const FPS: u64 = 60u64
+pub const BPM: f32 = 123.0
+
+pub fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+/// Seconds for `n` beats at the showreel's BPM.
+pub fn beats(n: f32) -> f32 { n * (60.0 / BPM) }
+
+pub fn base(dur: f32, top: str, bottom: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col(top))
+    let bg = blood_motion.layer.rect(W, H)
+    bg.move_to(W * 0.5, H * 0.5)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col(top), col(bottom)).angle(135.0)))
+    sc.add(bg)
+    sc
+}
+
+/// The persistent in-frame chrome: a top-left pill naming the feature + package detail and a
+/// top-right wordmark. `dark` picks the wordmark colour for dark slides.
+pub fn label(mut sc: blood_motion.scene.Scene, feature: str, detail: str, dark: bool) {
+    let fw = effects.uikit.theme.text_w(feature, 16.0)
+    let dw = effects.uikit.theme.text_w(detail, 13.0)
+    let w = 38.0 + fw + 26.0 + dw + 24.0
+    let pill = blood_motion.layer.round_rect(w, 44.0, 22.0)
+    pill.move_to(30.0 + w * 0.5, 42.0)
+    pill.fill(col("#0d1022"))
+    pill.alpha(0.86)
+    pill.add_fx(blood_motion.layer.shadow(0.0, 8.0, 18.0, 0.22))
+    sc.add(pill)
+    let dot = blood_motion.layer.circle(5.5)
+    dot.move_to(30.0 + 22.0, 42.0)
+    dot.fill(col("#6d8cff"))
+    sc.add(dot)
+    let f = blood_motion.layer.text(feature, 16.0, "bold")
+    f.anchor(.TopLeft)
+    f.move_to(30.0 + 36.0, 35.0)
+    f.fill(col("#f7f8ff"))
+    sc.add(f)
+    let d = blood_motion.layer.text(detail, 13.0, "regular")
+    d.anchor(.TopLeft)
+    d.move_to(30.0 + 36.0 + fw + 26.0, 36.5)
+    d.fill(col("#b9c0e0"))
+    sc.add(d)
+    let wm = blood_motion.layer.text("BLOOD MOTION", 12.0, "bold")
+    wm.move_to(W - 40.0 - effects.uikit.theme.text_w("BLOOD MOTION", 12.0) * 0.5, 42.0)
+    wm.fill(if dark { col("#f7f8ff").with_alpha(0.72) } else { col("#15162b").with_alpha(0.62) })
+    sc.add(wm)
+}

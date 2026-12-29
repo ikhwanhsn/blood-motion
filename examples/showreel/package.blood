@@ -1,0 +1,20 @@
+Package {
+    name: "examples.showreel"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood_motion" },
+        Dep { name: "blood_motion_cli", caps: [.Fs, .Process, .Stdio, .Clock, .Env, .Scheduler, .Net] },
+        Dep { name: "effects.backgrounds" },
+        Dep { name: "effects.uikit" },
+        Dep { name: "effects.icons" },
+        Dep { name: "effects.typeanim" },
+        Dep { name: "effects.dataviz" },
+        Dep { name: "effects.transitions" },
+        Dep { name: "effects.pixel" },
+        Dep { name: "effects.motion" },
+        Dep { name: "effects.media", caps: [.Fs, .Process, .Stdio, .Env] },
+        Dep { name: "effects.templates" },
+        Dep { name: "effects.captions" }
+    ]
+    caps: [.Fs, .Process, .Stdio, .Clock, .Env, .Scheduler, .Net]
+}

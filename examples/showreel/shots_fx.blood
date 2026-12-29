@@ -1,0 +1,324 @@
+/// Effect shots: backgrounds, transition cards, pixel fx, particles, 2.5D camera, media
+/// layers and the template montage.
+namespace examples.showreel.shots_fx
+
+fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+/// 2 beats — one animated background generator with its name ghosted behind the labels.
+pub fn background_shot(name: str, palette: str, seed: u64, dark: bool) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(2.0)
+    let sc = effects.backgrounds.registry.scene(name, 1280.0, 720.0, palette, 1.0, 1.0, seed, 60u64, dur) ?? examples.showreel.common.base(dur, "#111327", "#1d2148")
+    let big = blood_motion.layer.text(name, 96.0, "black")
+    big.move_to(640.0, 420.0)
+    big.fill(if dark { col("#ffffff").with_alpha(0.16) } else { col("#15162b").with_alpha(0.12) })
+    sc.add(big)
+    examples.showreel.common.label(mut sc, "backgrounds", "${name} · ${palette}", dark)
+    sc
+}
+
+/// 2 beats — a large named card used to showcase the transition that links it to the next shot.
+pub fn transition_card(name: str, index: u64) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(2.0)
+    let tops: [str] = ["#2f6bfa", "#7c3aed", "#0ea5e9", "#ec4899", "#f97316", "#14b8a6"]
+    let bots: [str] = ["#1e3a8a", "#4c1d95", "#0369a1", "#9d174d", "#9a3412", "#115e59"]
+    let k = index % 6u64
+    let sc = examples.showreel.common.base(dur, tops[k], bots[k])
+
+    // a few orbiting rings so the transition is visible against texture
+    for i in 0..3u64 {
+        let r = 150.0 + i.to_f32() * 110.0
+        let ring = blood_motion.layer.circle(r)
+        ring.move_to(640.0, 380.0)
+        ring.stroke(col("#ffffff").with_alpha(0.12), 2.0)
+        sc.add(ring)
+    }
+    let dot = blood_motion.layer.circle(18.0)
+    dot.move_to(980.0, 200.0)
+    dot.fill(col("#ffffff").with_alpha(0.8))
+    dot.loop_float(16.0, 1.2)
+    sc.add(dot)
+
+    let big = blood_motion.layer.text(name, 92.0, "black")
+    big.move_to(640.0, 372.0)
+    big.fill(col("#ffffff"))
+    big.enter_pop(0.88, blood_motion.ease.SNAPPY)
+    big.enter_fade(0.15)
+    sc.add(big)
+
+    let sub = blood_motion.layer.text("effects.transitions · 39 named transitions", 21.0, "regular")
+    sub.move_to(640.0, 446.0)
+    sub.fill(col("#ffffff").with_alpha(0.72))
+    sub.enter_fade(0.3)
+    sc.add(sub)
+
+    examples.showreel.common.label(mut sc, "transitions", "${name} · 39 named presets", true)
+    sc
+}
+
+fn pixel_stage(dur: f32, word: str) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+
+    let panel = blood_motion.layer.round_rect(1230.0, 672.0, 36.0)
+    panel.move_to(0.0, 0.0)
+    panel.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#3f6bff"), col("#a24bff")).angle(135.0)))
+    kids.push(panel)
+
+    let orb = blood_motion.layer.circle(120.0)
+    orb.move_to(-330.0, -80.0)
+    orb.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#ffe27a"), col("#ff8a3d")).angle(90.0)))
+    orb.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -80.0),
+        blood_motion.track.ke(dur, -126.0, blood_motion.ease.IN_OUT_SINE),
+    ]))
+    kids.push(orb)
+
+    let star = blood_motion.layer.star(5u64, 108.0, 44.0)
+    star.move_to(330.0, -96.0)
+    star.fill(col("#ffffff"))
+    star.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -12.0),
+        blood_motion.track.k(dur, 18.0),
+    ]))
+    kids.push(star)
+
+    let big = blood_motion.layer.text(word, 150.0, "black")
+    big.move_to(0.0, 10.0)
+    big.fill(col("#ffffff"))
+    big.enter_pop(0.6, blood_motion.ease.BOUNCY)
+    big.enter_fade(0.15)
+    kids.push(big)
+
+    let tag = blood_motion.layer.text("effects.pixel · 45 effects", 20.0, "bold")
+    tag.move_to(0.0, 146.0)
+    tag.fill(col("#ffffff").with_alpha(0.82))
+    kids.push(tag)
+
+    let g = blood_motion.layer.group(kids)
+    g.move_to(640.0, 360.0)
+    g
+}
+
+fn pixel_shot(word: str, effect: blood_motion.fx.PixelOp, label_detail: str) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(2.0)
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#0c0a24"))
+    let stage = pixel_stage(dur, word)
+    stage.add_fx(effects.pixel.presets.layer_effect(effect))
+    sc.add(stage)
+    examples.showreel.common.label(mut sc, "pixel effects", label_detail, true)
+    sc
+}
+
+pub fn pixel_halftone() -> blood_motion.scene.Scene {
+    let op = effects.pixel.presets.halftone(5.0, 45.0)
+    pixel_shot("HALFTONE", op, "halftone · 45 post & layer effects")
+}
+
+pub fn pixel_glitch() -> blood_motion.scene.Scene {
+    let op = effects.pixel.presets.glitch(7.0, 10.0, 0.7, 3u64)
+    pixel_shot("GLITCH", op, "glitch · rgb split + row shift")
+}
+
+pub fn pixel_8bit() -> blood_motion.scene.Scene {
+    let op = effects.pixel.presets.pixelate(8.0)
+    pixel_shot("8-BIT", op, "pixelate · posterize · bloom")
+}
+
+/// 6 beats — particles: confetti burst, sparkles and drifting fireflies.
+pub fn particles() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#090a22", "#1c1440")
+
+    let head = blood_motion.layer.text("Particles", 132.0, "black")
+    head.move_to(640.0, 340.0)
+    head.fill(col("#ffffff"))
+    head.set_text_anim(blood_motion.api.anim_rise(0.035, 0.6, 48.0))
+    head.start_at(0.05)
+    sc.add(head)
+
+    let sub = blood_motion.layer.text("confetti  ·  sparkle  ·  fireflies  ·  click burst", 18.0, "bold")
+    sub.move_to(640.0, 444.0)
+    sub.fill(col("#a5b4fc"))
+    sub.enter_fade(0.4)
+    sub.start_at(0.5)
+    sc.add(sub)
+
+    let ff = effects.motion.preset.p(640.0, 360.0)
+    ff.count = 34u64
+    ff.size = 7.0
+    ff.spread = 520.0
+    ff.speed = 90.0
+    ff.duration = dur
+    ff.seed = 11u64
+    ff.color = col("#fde68a")
+    ff.color2 = col("#fbbf24")
+    for l in effects.motion.fireflies.fireflies(ff).view_of() { sc.add(l.clone()) }
+
+    let sp = effects.motion.preset.p(640.0, 330.0)
+    sp.count = 30u64
+    sp.size = 13.0
+    sp.spread = 400.0
+    sp.speed = 160.0
+    sp.duration = dur
+    sp.seed = 3u64
+    sp.color = col("#fde68a")
+    sp.color2 = col("#f0abfc")
+    for l in effects.motion.sparkle.sparkle(sp).view_of() { sc.add(l.clone()) }
+
+    let pr = effects.motion.preset.p(640.0, 330.0)
+    pr.count = 96u64
+    pr.size = 12.0
+    pr.spread = 470.0
+    pr.speed = 560.0
+    pr.gravity = 520.0
+    pr.duration = dur
+    pr.seed = 7u64
+    pr.color = col("#f472b6")
+    pr.color2 = col("#60a5fa")
+    for l in effects.motion.confetti.confetti(pr).view_of() { sc.add(l.clone()) }
+
+    examples.showreel.common.label(mut sc, "particles", "effects.motion · 23 particle systems", true)
+    sc
+}
+
+/// 6 beats — 2.5D camera: pan + dolly zoom over three parallax depth planes.
+pub fn camera() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#090d1f", "#1b1442")
+
+    let cam = effects.motion.camera.camera()
+    let cam = effects.motion.pan.pan(cam, -170.0, 0.0, dur, blood_motion.ease.IN_OUT_SINE)
+    let cam = effects.motion.dolly_zoom.dolly_zoom(cam, 1.0, 1.12, 0.0, dur, blood_motion.ease.OUT_CUBIC)
+
+    let far = blood_motion.layer.circle(300.0)
+    far.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#312e81"), col("#6d28d9")).angle(120.0)))
+
+    let mid = blood_motion.layer.round_rect(560.0, 340.0, 40.0)
+    mid.move_to(0.0, 0.0)
+    mid.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#3b5bfd"), col("#a24bff")).angle(135.0)))
+    let title = blood_motion.layer.text("2.5D camera", 78.0, "black")
+    title.move_to(0.0, -8.0)
+    title.fill(col("#ffffff"))
+    let sub = blood_motion.layer.text("pan  ·  dolly zoom  ·  parallax", 22.0, "bold")
+    sub.move_to(0.0, 62.0)
+    sub.fill(col("#e0e7ff"))
+
+    let near = blood_motion.layer.star(5u64, 54.0, 23.0)
+    near.move_to(380.0, -210.0)
+    near.fill(col("#fcd34d"))
+    let puck = blood_motion.layer.circle(30.0)
+    puck.move_to(-360.0, 200.0)
+    puck.fill(col("#67e8f9"))
+
+    sc.add(effects.motion.parallax.parallax(cam, [far], 0.35, 640.0, 360.0))
+    sc.add(effects.motion.parallax.parallax(cam, [mid, title, sub, puck], 1.0, 640.0, 360.0))
+    sc.add(effects.motion.parallax.parallax(cam, [near], 1.5, 640.0, 360.0))
+
+    examples.showreel.common.label(mut sc, "2.5D camera", "effects.motion · 15 camera ops", true)
+    sc
+}
+
+/// 6 beats — media layers: a graded still hero, a gradient scrim and a looping mp4 PiP.
+pub fn media(still: blood_motion.media.Raster, clip: blood_motion.media.Clip) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, dur)
+    sc.background(col("#0b1020"))
+
+    let bg = blood_motion.layer.image(still)
+    bg.move_to(640.0, 360.0)
+    bg.grade(blood_motion.media.Grade.cool())
+    bg.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.02),
+        blood_motion.track.ke(dur, 1.09, blood_motion.ease.IN_OUT_SINE),
+    ]))
+    sc.add(bg)
+
+    let scrim_raster = blood_motion.media.scrim(still, col("#0b1020cc"), col("#0b102000"), 0.0, 1.0)
+    let scrim = blood_motion.layer.image(scrim_raster)
+    scrim.move_to(640.0, 360.0)
+    sc.add(scrim)
+
+    let headline = blood_motion.layer.text("Real photos.\nReal footage.\nOne stack.", 68.0, "black")
+    headline.anchor(.TopLeft)
+    headline.move_to(84.0, 168.0)
+    headline.align("left")
+    headline.leading(1.04)
+    headline.fill(col("#ffffff"))
+    headline.set_text_anim(blood_motion.api.anim_words_rise(0.06, 0.5, 26.0))
+    headline.start_at(0.1)
+    sc.add(headline)
+
+    let sub = blood_motion.layer.text("JPEG stills and mp4 clips composite through\nthe same layer, mask, grade and fx pipeline.", 21.0, "regular")
+    sub.anchor(.TopLeft)
+    sub.move_to(88.0, 428.0)
+    sub.align("left")
+    sub.leading(1.25)
+    sub.fill(col("#ffffff").with_alpha(0.84))
+    sub.enter_fade(0.5)
+    sub.enter_rise(16.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    sub.start_at(0.5)
+    sc.add(sub)
+
+    let pip = blood_motion.layer.video(clip)
+    pip.move_to(948.0, 430.0)
+    pip.size(440.0, 248.0)
+    pip.corner(26.0)
+    pip.rotate_to(-3.0)
+    pip.add_fx(blood_motion.layer.shadow(0.0, 22.0, 42.0, 0.5))
+    pip.start_at(0.35)
+    pip.enter_pop(0.9, blood_motion.ease.SNAPPY)
+    pip.enter_slide_y(70.0, 0.75, blood_motion.ease.OUT_EXPO)
+    sc.add(pip)
+
+    let i: u64 = 0u64
+    while i < 3u64 {
+        let th = blood_motion.media.thumbnail(clip.frames[i * 4u64], 168u64, 106u64)
+        let layer = blood_motion.layer.image(th)
+        layer.move_to(760.0 + i.to_f32() * 116.0, 606.0)
+        layer.corner(12.0)
+        layer.add_fx(blood_motion.layer.shadow(0.0, 12.0, 22.0, 0.4))
+        layer.start_at(0.7 + i.to_f32() * 0.08)
+        layer.enter_fade(0.4)
+        layer.enter_slide_y(30.0, 0.5, blood_motion.ease.OUT_EXPO)
+        sc.add(layer)
+        i += 1u64
+    }
+
+    examples.showreel.common.label(mut sc, "media layers", "stills + mp4 clips · grade · scrim", true)
+    sc
+}
+
+/// Builds template props with comfortable copy for a 2-beat montage slot.
+pub fn template_props(name: str, duration: f32) -> effects.templates.common.Props {
+    match blood_motion.textutil.normalize(name) {
+        "productlaunch" => effects.templates.common.Props {
+            title: "Meet Aurora".clone(), subtitle: "The calmer way to run your week".clone(),
+            bullets: ["Instant sync", "Smart inbox", "Team views"], brand: col("#2f6bfa"), accent: col("#8b5cf6"),
+            palette: "lavender".clone(), duration: duration, fps: 60u64, cta: "Start free".clone(), logo: "Aurora".clone(), tagline: "Make it move".clone(),
+        }
+        "pricing" => effects.templates.common.Props {
+            title: "Simple pricing".clone(), subtitle: "Start free, upgrade when your team grows".clone(),
+            bullets: ["Starter", "Pro", "Studio"], brand: col("#2f6bfa"), accent: col("#8b5cf6"),
+            palette: "pastel".clone(), duration: duration, fps: 60u64, cta: "Choose plan".clone(), logo: "Aurora".clone(), tagline: "Make it move".clone(),
+        }
+        "event" => effects.templates.common.Props {
+            title: "Design Night".clone(), subtitle: "Riverside Hall · Jakarta".clone(),
+            bullets: ["Friday · 8:00 PM", "December 2026", "17"], brand: col("#f97316"), accent: col("#ec4899"),
+            palette: "sunset".clone(), duration: duration, fps: 60u64, cta: "Reserve a seat".clone(), logo: "Muse".clone(), tagline: "Make it move".clone(),
+        }
+        _ => effects.templates.common.Props {
+            title: "Numbers that move".clone(), subtitle: "A quarter of growth, at a glance".clone(),
+            bullets: ["Monthly active", "Retention", "Weekly activity"], brand: col("#0ea5e9"), accent: col("#22c55e"),
+            palette: "midnight".clone(), duration: duration, fps: 60u64, cta: "".clone(), logo: "Aurora".clone(), tagline: "Make it move".clone(),
+        }
+    }
+}
+
+/// 2 beats — one ready-made template from effects.templates with the showreel chrome on top.
+pub fn template_shot(name: str) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(2.0)
+    let p = template_props(name.clone(), dur)
+    let sc = effects.templates.registry.build(name.clone(), p) ?? examples.showreel.common.base(dur, "#111327", "#1d2148")
+    examples.showreel.common.label(mut sc, "templates", "${name} · effects.templates", true)
+    sc
+}

@@ -4,6 +4,15 @@ Everything is in the `blood_motion` package (namespace prefix `blood_motion.*`),
 app in `blood_motion_cli` (`blood_motion_cli.app`). The engine is pure: `caps: []`, no `std.sys`.
 File and process access live only in the CLI package.
 
+> **Package READMEs.** This file documents the core engine. Each package under `effects/` has its
+> own README with its full API — see the [package index](packages.md) for
+> [backgrounds](../effects/backgrounds/README.md), [captions](../effects/captions/README.md),
+> [dataviz](../effects/dataviz/README.md), [icons](../effects/icons/README.md),
+> [media](../effects/media/README.md), [motion](../effects/motion/README.md),
+> [pixel](../effects/pixel/README.md), [sound](../effects/sound/README.md),
+> [templates](../effects/templates/README.md), [transitions](../effects/transitions/README.md),
+> [typeanim](../effects/typeanim/README.md) and [uikit](../effects/uikit/README.md).
+
 A composition is:
 
 ```
@@ -181,6 +190,11 @@ let lines = blood_motion.layer.text_wrap(fonts, "Muse can break it down", 64.0, 
 font names measure as 0. `text_wrap` breaks at spaces to fit `max_width` and preserves existing
 newlines (one entry per line).
 
+More typography lives in [effects/typeanim/README.md](../effects/typeanim/README.md): 32 text
+animators and builders (elastic / drop-in / swing / ripple per-char animators, gradient and
+outline text, scramble, typewriter, split-flap, terminal, count-up, arc text, word colours,
+underline reveal, 3D extrude), registered in `effects.typeanim.registry`.
+
 ## 6. Shapes and trim paths
 
 ```blood
@@ -220,6 +234,11 @@ Layer effects (`blood_motion.layer.Fx`):
 
 Blend modes (`blood_motion.fx.Blend`): `.Normal`, `.Add`, `.Screen`, `.Multiply`.
 
+The 45 pixel effects (blur, glitch, halftone, duotone, dissolve, bloom, mattes, …) live in
+[effects/pixel/README.md](../effects/pixel/README.md); they attach through `sc.post`,
+`layer.add_fx` or `PostFx.PixelTrack`. UI components (cards, toasts, browser/phone frames,
+cursors, chat bubbles) live in [effects/uikit/README.md](../effects/uikit/README.md).
+
 ## 8. Timelines and transitions
 
 ```blood
@@ -247,6 +266,11 @@ maths. Transitions (`blood_motion.timeline`):
 | `flash(d, color)` | `.Flash` | cross-dissolve + flash peaking mid-transition |
 
 Every transition has `duration` and `ease` (`Transition.with_ease(t, e)`).
+
+39 named transitions and 19 reveal helpers are in
+[effects/transitions/README.md](../effects/transitions/README.md) (`effects.transitions.registry.by_name(name, duration)`).
+Complete pre-built ads (12 templates returning a `Scene` or `Timeline`) are in
+[effects/templates/README.md](../effects/templates/README.md).
 
 ## 9. Audio and audio-reactive drivers
 
@@ -290,6 +314,10 @@ ring.animate(.Scale, pulse)
 `reactive_waveform(an, gain, base)` and `reactive_onset(an, gain, base)` work the same way.
 Analysis frames are indexed from 0 of the analysed audio, so use them on layers that start at 0.
 
+The 40 procedural cues, drum loops, chord pads, arpeggios and beat-grid importer are in
+[effects/sound/README.md](../effects/sound/README.md). Caption parsing, burn-in styles, titles and
+social formats are in [effects/captions/README.md](../effects/captions/README.md).
+
 ## 10. Choreography
 
 The `Choreo` cursor sequences layers without your own timing bookkeeping:
@@ -320,6 +348,12 @@ blood_motion.registry.transition_by_name("wipe", 0.4, 0.0)
 blood_motion.registry.text_animator_by_name("pop", 0.03)
 blood_motion.registry.post_by_name("vignette", 0.3)
 ```
+
+Package registries resolve their own catalogs (all case/separator-insensitive):
+`effects.backgrounds.registry.build(name, params)`, `effects.transitions.registry.by_name(name, dur)`,
+`effects.icons.registry.build(name, size, color, weight)`, `effects.typeanim.registry.animator_by_name(name, stagger)`, `effects.pixel.registry.op_by_name(name, param)`,
+`effects.motion.registry.particle_by_name(name, preset)`, `effects.sound.registry.play(tr, name, at, gain)`,
+`effects.dataviz.registry.names()`, `effects.templates.registry.build(name, props)`.
 
 ## 12. CLI (`blood_motion_cli.app`)
 

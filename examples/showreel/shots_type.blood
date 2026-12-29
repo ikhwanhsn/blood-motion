@@ -1,0 +1,151 @@
+/// Typography shots: the title card, kinetic per-character type and the text-builder grid.
+namespace examples.showreel.shots_type
+
+fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+/// 4 beats — title over the dot-matrix background field.
+pub fn intro() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(4.0)
+    let sc = effects.backgrounds.registry.scene("dotMatrix", 1280.0, 720.0, "lavender", 1.0, 1.0, 3u64, 60u64, dur) ?? examples.showreel.common.base(dur, "#edecf3", "#d8ddef")
+
+    let kicker = blood_motion.layer.text("A MOTION-GRAPHICS ENGINE, WRITTEN IN BLOOD", 17.0, "bold")
+    kicker.move_to(640.0, 214.0)
+    kicker.fill(col("#2f6bfa"))
+    kicker.enter_fade(0.35)
+    kicker.start_at(0.08)
+    sc.add(kicker)
+
+    let title = blood_motion.layer.text("Blood Motion", 122.0, "black")
+    title.move_to(640.0, 336.0)
+    title.fill(col("#15162b"))
+    title.set_text_anim(blood_motion.api.anim_rise(0.03, 0.65, 58.0))
+    title.start_at(0.05)
+    sc.add(title)
+
+    let sub = blood_motion.layer.text("Motion graphics & video ads, as pure code.", 27.0, "regular")
+    sub.move_to(640.0, 444.0)
+    sub.fill(col("#3c3f57"))
+    sub.enter_fade(0.5)
+    sub.enter_rise(18.0, 0.55, blood_motion.ease.OUT_CUBIC)
+    sub.start_at(0.55)
+    sc.add(sub)
+
+    let rule = blood_motion.layer.line(160.0, 0.0)
+    rule.move_to(640.0, 492.0)
+    rule.stroke(col("#2f6bfa"), 4.0)
+    rule.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.7, 1.0, blood_motion.ease.OUT_EXPO),
+    ]))
+    rule.start_at(0.7)
+    sc.add(rule)
+
+    examples.showreel.common.label(mut sc, "Blood Motion", "showreel · 123 BPM", false)
+    sc
+}
+
+/// 6 beats — kinetic typography: drop-in, elastic word pop and a gradient fill.
+pub fn kinetic() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#0a0e1f", "#171d3f")
+
+    let glow = blood_motion.layer.circle(260.0)
+    glow.move_to(1020.0, 150.0)
+    glow.fill(col("#4f46e5"))
+    glow.alpha(0.22)
+    glow.loop_breathe(0.08, 2.6)
+    sc.add(glow)
+
+    let l1 = blood_motion.layer.text("make it", 132.0, "black")
+    l1.move_to(640.0, 268.0)
+    l1.fill(col("#f8fafc"))
+    l1.set_text_anim(effects.typeanim.anim_drop_in.anim_drop_in(0.045, 110.0, 0.85))
+    l1.start_at(0.05)
+    sc.add(l1)
+
+    let l2 = blood_motion.layer.text("move.", 162.0, "black")
+    l2.move_to(640.0, 432.0)
+    l2.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#8b5cf6"), col("#ec4899")).angle(20.0)))
+    l2.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.05, 0.2, blood_motion.ease.BOUNCY))
+    l2.start_at(0.55)
+    sc.add(l2)
+
+    let tags = blood_motion.layer.text("drop-in   ·   elastic   ·   per-char   ·   per-word   ·   per-line", 17.0, "bold")
+    tags.move_to(640.0, 560.0)
+    tags.fill(col("#8f9bd6"))
+    tags.enter_fade(0.5)
+    tags.start_at(0.95)
+    sc.add(tags)
+
+    examples.showreel.common.label(mut sc, "kinetic typography", "effects.typeanim · 32 animators", true)
+    sc
+}
+
+/// 6 beats — the text builders: gradient wipe, 3D extrude, underline reveal, scramble.
+pub fn builders(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#0a0e1f", "#141b36")
+
+    let grad_items = effects.typeanim.gradient_text.gradient_wipe(fonts.clone(), "GRADIENT", 60.0, "black", col("#64748b"), col("#6366f1"), col("#ec4899"), 20.0, 350.0, 236.0, 0.08, 0.85)
+    for l in grad_items.view_of() { sc.add(l.clone()) }
+
+    let e3 = blood_motion.layer.group(effects.typeanim.extrude3d.extrude3d("3D", 104.0, "black", 7u64, 1.4, 1.8, col("#f8fafc"), col("#4f46e5"), 0.05))
+    e3.move_to(950.0, 232.0)
+    sc.add(e3)
+
+    let ul = blood_motion.layer.group(effects.typeanim.underline_reveal.underline_reveal(fonts.clone(), "under each word", 40.0, "bold", col("#f8fafc"), col("#818cf8"), 0.12, 0.05))
+    ul.move_to(360.0, 512.0)
+    sc.add(ul)
+
+    let scr = blood_motion.layer.group(effects.typeanim.scramble_text.scramble_text(fonts.clone(), "SCRAMBLE", 56.0, "black", col("#67e8f9"), 0.25, 1.2, 14u64, 7u64))
+    scr.move_to(960.0, 520.0)
+    sc.add(scr)
+
+    examples.showreel.common.label(mut sc, "text builders", "gradient · 3D · underline · scramble", true)
+    sc
+}
+
+/// 6 beats — the logo end card.
+pub fn outro() -> blood_motion.scene.Scene {
+    let dur = examples.showreel.common.beats(6.0)
+    let sc = examples.showreel.common.base(dur, "#eef1ff", "#d6ddf2")
+
+    let logo = effects.icons.squiggle.logo_m_gradient(104.0, col("#0064fa"), col("#1876fd"), 16.0)
+    logo.move_to(640.0, 262.0)
+    logo.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    logo.enter_fade(0.2)
+    logo.loop_breathe(0.015, 2.6)
+    sc.add(logo)
+
+    let title = blood_motion.layer.text("Blood Motion", 86.0, "black")
+    title.move_to(640.0, 398.0)
+    title.fill(col("#15162b"))
+    title.set_text_anim(blood_motion.api.anim_rise(0.02, 0.55, 34.0))
+    title.start_at(0.18)
+    sc.add(title)
+
+    let tag = blood_motion.layer.text("Motion graphics, as pure code.", 26.0, "regular")
+    tag.move_to(640.0, 470.0)
+    tag.fill(col("#3c3f57"))
+    tag.enter_fade(0.45)
+    tag.enter_rise(14.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    tag.start_at(0.45)
+    sc.add(tag)
+
+    let foot = blood_motion.layer.text("MIT License  ·  github.com/ikhwanhsn/blood-motion", 17.0, "bold")
+    foot.move_to(640.0, 566.0)
+    foot.fill(col("#2f6bfa"))
+    foot.enter_fade(0.5)
+    foot.start_at(0.7)
+    sc.add(foot)
+
+    let built = blood_motion.layer.text("Built with Blood 0.0.26", 14.0, "regular")
+    built.move_to(640.0, 600.0)
+    built.fill(col("#7c8098"))
+    built.enter_fade(0.5)
+    built.start_at(0.85)
+    sc.add(built)
+
+    examples.showreel.common.label(mut sc, "logo end card", "icons.squiggle · MIT", false)
+    sc
+}

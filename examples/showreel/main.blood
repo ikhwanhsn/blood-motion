@@ -1,0 +1,122 @@
+/// Blood Motion showreel — a 47 s tour of the toolkit on the 123 BPM beat grid:
+/// kinetic type, text builders, backgrounds, UI kit, icons/orbit, data-viz, transitions,
+/// pixel fx, particles, 2.5D camera, media layers, templates, captions, logo end card.
+///
+///   blood run examples.showreel.main -- render --out demos/showreel.mp4
+///   blood run examples.showreel.main -- still --at 1.2 --out renders/showreel-frame.png
+namespace examples.showreel
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    fb
+}
+
+fn named(name: str, dur: f32) -> blood_motion.timeline.Transition {
+    effects.transitions.registry.by_name(name, dur) ?? blood_motion.timeline.fade(dur)
+}
+
+pub fn timeline(cache: str, fonts: blood_motion.layer.FontBook) -> blood_motion.timeline.Timeline needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 60u64)
+
+    // 1. Title: dot-matrix field + kinetic rise.
+    tl.add(examples.showreel.shots_type.intro())
+    tl.link(named("zoom-blur-out", 0.22))
+    // 2. Kinetic typography.
+    tl.add(examples.showreel.shots_type.kinetic())
+    tl.link(named("iris-wipe", 0.22))
+    // 3. Text builders.
+    tl.add(examples.showreel.shots_type.builders(fonts.clone()))
+    tl.link(named("white-bloom", 0.22))
+
+    // 4. Backgrounds — five generators, two beats each.
+    tl.add(examples.showreel.shots_fx.background_shot("aurora", "midnight", 7u64, true))
+    tl.link(named("blur-dissolve", 0.18))
+    tl.add(examples.showreel.shots_fx.background_shot("meshGradient", "pastel", 5u64, false))
+    tl.link(named("luma-wipe", 0.18))
+    tl.add(examples.showreel.shots_fx.background_shot("conicRays", "neon", 9u64, true))
+    tl.link(named("gradient-sweep", 0.18))
+    tl.add(examples.showreel.shots_fx.background_shot("bokeh", "sunset", 11u64, true))
+    tl.link(named("diagonal-wipe", 0.2))
+    tl.add(examples.showreel.shots_fx.background_shot("starfield", "midnight", 13u64, true))
+    tl.link(named("blur-white-dissolve", 0.22))
+
+    // 5. UI kit + icons/orbit + data-viz.
+    tl.add(examples.showreel.shots_ui.uikit_one())
+    tl.link(named("push-left", 0.24))
+    tl.add(examples.showreel.shots_ui.uikit_two())
+    tl.link(named("whip-pan", 0.22))
+    tl.add(examples.showreel.shots_ui.icons_orbit())
+    tl.link(named("diamond-wipe", 0.24))
+    tl.add(examples.showreel.shots_ui.dataviz_one())
+    tl.link(named("push-up", 0.22))
+    tl.add(examples.showreel.shots_ui.dataviz_two())
+    tl.link(named("checkerboard-wipe", 0.22))
+
+    // 6. Transitions — each card is linked in by the transition it names.
+    tl.add(examples.showreel.shots_fx.transition_card("iris-wipe", 0u64))
+    tl.link(named("zoom-blur-out", 0.24))
+    tl.add(examples.showreel.shots_fx.transition_card("zoom-blur-out", 1u64))
+    tl.link(named("glitch-dissolve", 0.24))
+    tl.add(examples.showreel.shots_fx.transition_card("glitch-dissolve", 2u64))
+    tl.link(named("pixel-dissolve", 0.24))
+    tl.add(examples.showreel.shots_fx.transition_card("pixel-dissolve", 3u64))
+    tl.link(named("whip-pan", 0.2))
+    tl.add(examples.showreel.shots_fx.transition_card("whip-pan", 4u64))
+    tl.link(named("slide-rotate", 0.2))
+    tl.add(examples.showreel.shots_fx.transition_card("slide-rotate", 5u64))
+    tl.link(named("spiral", 0.22))
+
+    // 7. Pixel effects.
+    tl.add(examples.showreel.shots_fx.pixel_halftone())
+    tl.link(named("pixel-dissolve", 0.2))
+    tl.add(examples.showreel.shots_fx.pixel_glitch())
+    tl.link(named("glitch-dissolve", 0.2))
+    tl.add(examples.showreel.shots_fx.pixel_8bit())
+    tl.link(named("zoom-through", 0.22))
+
+    // 8. Particles + 2.5D camera.
+    tl.add(examples.showreel.shots_fx.particles())
+    tl.link(named("white-bloom", 0.22))
+    tl.add(examples.showreel.shots_fx.camera())
+    tl.link(named("push-right", 0.22))
+
+    // 9. Media layers.
+    let still = effects.media.image.load("assets/media/still.jpg")
+    let clip = effects.media.video.decode("assets/media/clip.mp4", cache, effects.media.video.VideoOptions { w: 640u64, h: 360u64, fps: 30u64, looping: true })
+    tl.add(examples.showreel.shots_fx.media(still, clip))
+    tl.link(named("blur-dissolve", 0.24))
+
+    // 10. Templates montage — four ready-made ads, two beats each.
+    tl.add(examples.showreel.shots_fx.template_shot("product-launch".clone()))
+    tl.link(named("push-left", 0.2))
+    tl.add(examples.showreel.shots_fx.template_shot("pricing".clone()))
+    tl.link(named("whip-pan", 0.2))
+    tl.add(examples.showreel.shots_fx.template_shot("event".clone()))
+    tl.link(named("iris-wipe", 0.2))
+    tl.add(examples.showreel.shots_fx.template_shot("stats".clone()))
+    tl.link(named("white-bloom", 0.22))
+
+    // 11. Captions + logo end card.
+    tl.add(examples.showreel.shots_ui.captions_shot(fonts))
+    tl.link(named("blur-white-dissolve", 0.24))
+    tl.add(examples.showreel.shots_type.outro())
+
+    let total = blood_motion.timeline.Timeline.duration(tl)
+    let p0 = examples.showreel.shots_fx.template_props("product-launch".clone(), total)
+    tl.set_audio(effects.templates.common.soundtrack(p0, 123.0))
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    let cache = blood_motion_cli.app.media_cache_dir(args)
+    let tl = timeline(cache, fonts.clone())
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, tl, fonts)? }
+}
