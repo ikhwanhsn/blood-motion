@@ -1,5 +1,0 @@
-namespace blood_motion.smoke
-
-pub fn hello() -> str {
-    "hi"
-}
