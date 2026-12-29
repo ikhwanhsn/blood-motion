@@ -1,0 +1,34 @@
+/// Like heart pop: a heart scales in with a bounce, then floats up and fades away.
+namespace effects.extras.heart_pop
+
+fn heart_d(s: f32) -> str {
+    let k = s * 0.5
+    let ax = 0.0 - k * 1.1
+    let ay = 0.0 - k * 0.3
+    let bx = 0.0 - k
+    let by = 0.0 - k * 1.15
+    let cy = 0.0 - k * 0.45
+    let dx = k * 1.1
+    "M 0 $k C $ax $ay $bx $by 0 $cy C $k $by $dx $ay 0 $k Z"
+}
+
+pub fn heart_pop(size: f32, color: blood_motion.color.Rgba, at: f32, hold: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1u64)
+    let l = blood_motion.layer.path(heart_d(size))
+    l.fill(color)
+    l.add_fx(blood_motion.layer.shadow(0.0, size * 0.12, size * 0.2, 0.22))
+    l.start_at(at)
+    l.animate(.Scale, blood_motion.track.spring_track(0.0, 0.05, 1.0, blood_motion.ease.BOUNCY))
+    l.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(hold, 0.0),
+        blood_motion.track.ke(hold + 0.7, -size * 1.3, blood_motion.ease.OUT_CUBIC),
+    ]))
+    l.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(hold + 0.25, 1.0),
+        blood_motion.track.k(hold + 0.7, 0.0),
+    ]))
+    out.push(l)
+    out
+}

@@ -1,0 +1,27 @@
+/// Dotted path draw: dots appear sequentially along a cubic Bézier path.
+namespace effects.extras.dotted_path
+
+pub fn dotted_path(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), count: u64, size: f32, color: blood_motion.color.Rgba, at: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = if count < 2u64 { 2u64 } else { count }
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let u = i.to_f32() / (n - 1u64).to_f32()
+        let (x, y) = effects.extras.common.bezier_point(p0, p1, p2, p3, u)
+        let dot = blood_motion.layer.circle(size)
+        dot.move_to(x, y)
+        dot.fill(color)
+        dot.start_at(at + i.to_f32() * stagger)
+        dot.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.001, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(0.25, 1.0),
+        ]))
+        dot.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.1, 1.0),
+        ]))
+        out.push(dot)
+        i += 1u64
+    }
+    out
+}

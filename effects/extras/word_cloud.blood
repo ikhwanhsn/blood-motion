@@ -1,0 +1,26 @@
+/// Word cloud: words pop in at varied sizes and rotations around the origin.
+namespace effects.extras.word_cloud
+
+pub fn word_cloud(fonts: blood_motion.layer.FontBook, words: Vec<str>, px: f32, font: str, ink: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, at: f32, stagger: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(words.len())
+    let mut_i: u64 = 0u64
+    for w in words.view_of() {
+        let ang = mut_i.to_f32() * 2.399963 + effects.extras.common.hash01(seed, mut_i, 1u64) * 0.4
+        let rad = px * (1.8 + 3.4 * std.f32.sqrt((mut_i.to_f32() + 0.5) / words.len().to_f32()))
+        let size = px * (0.72 + 0.85 * effects.extras.common.hash01(seed, mut_i, 2u64))
+        let l = blood_motion.layer.text(w.clone(), size, font.clone())
+        l.move_to(std.f32.cos(ang) * rad * 1.5, std.f32.sin(ang) * rad * 0.72)
+        l.rotate_to(effects.extras.common.signed(seed, mut_i, 3u64) * 12.0)
+        l.fill(if mut_i % 3u64 == 0u64 { accent } else { ink })
+        l.start_at(at + mut_i.to_f32() * stagger)
+        l.animate(.Scale, blood_motion.track.spring_track(0.0, 0.05, 1.0, blood_motion.ease.BOUNCY))
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.12, 1.0),
+        ]))
+        out.push(l)
+        mut_i += 1u64
+    }
+    let _ = fonts
+    out
+}

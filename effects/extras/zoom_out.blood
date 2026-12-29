@@ -1,0 +1,6 @@
+/// Zoom-out transition preset: outgoing shot shrinks away as the incoming shot settles in.
+namespace effects.extras.zoom_out
+
+pub fn zoom_out(duration: f32, amount: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.Transition.with_ease(blood_motion.timeline.zoom(duration, amount), blood_motion.ease.OUT_CUBIC)
+}

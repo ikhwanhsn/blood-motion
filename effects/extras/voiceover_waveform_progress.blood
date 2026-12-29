@@ -1,0 +1,44 @@
+/// Voiceover waveform progress: a waveform strip whose played portion fills with accent colour.
+namespace effects.extras.voiceover_waveform_progress
+
+pub fn voiceover_waveform_progress(an: blood_motion.audio.Analysis, count: u64, w: f32, h: f32, base: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, x: f32, y: f32, progress: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n * 2u64 + 1u64)
+    let bw = w / n.to_f32() * 0.58
+    let i: u64 = 0u64
+    while i < n {
+        let bx = x - w * 0.5 + w * (i.to_f32() + 0.5) / n.to_f32()
+        let bar = blood_motion.layer.round_rect(bw, h, bw * 0.5)
+        bar.move_to(bx, y)
+        bar.fill(base)
+        bar.alpha(0.35)
+        bar.animate(.Scale, effects.extras.audio_common.bar_scale_track(an.clone(), i, n))
+        bar.animate(.Y, effects.extras.audio_common.bar_y_track(an.clone(), i, n, y, h))
+        out.push(bar)
+        i += 1u64
+    }
+    let played = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let mut_j: u64 = 0u64
+    while mut_j < n {
+        let bx = x - w * 0.5 + w * (mut_j.to_f32() + 0.5) / n.to_f32()
+        let bar = blood_motion.layer.round_rect(bw, h, bw * 0.5)
+        bar.move_to(bx, y)
+        bar.fill(accent)
+        bar.animate(.Scale, effects.extras.audio_common.bar_scale_track(an.clone(), mut_j, n))
+        bar.animate(.Y, effects.extras.audio_common.bar_y_track(an.clone(), mut_j, n, y, h))
+        played.push(bar)
+        mut_j += 1u64
+    }
+    let g = blood_motion.layer.group(played)
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(w, h * 1.4, 0.0))
+    m.x = x - w * 0.5
+    m.y = y
+    let cut = std.num.max(0.0, std.num.min(w, w * progress))
+    m.anims = [blood_motion.layer.anim(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, x - w * 0.5),
+        blood_motion.track.k(effects.extras.audio_common.dur_of(an), x - w * 0.5 + cut),
+    ]))]
+    g.set_mask(m)
+    out.push(g)
+    out
+}

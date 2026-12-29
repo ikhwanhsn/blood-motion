@@ -1,0 +1,54 @@
+/// Candlestick chart: wicks and bodies build left to right from OHLC arrays.
+namespace effects.extras.candlestick
+
+pub fn candlestick(opens: Vec<f32>, closes: Vec<f32>, highs: Vec<f32>, lows: Vec<f32>, w: f32, h: f32, up: blood_motion.color.Rgba, down: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.min(std.num.min(opens.len(), closes.len()), std.num.min(highs.len(), lows.len()))
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n * 2u64)
+    if n == 0u64 { return out }
+    let mut_lo: f32 = lows[0u64]
+    let mut_hi: f32 = highs[0u64]
+    let i0: u64 = 0u64
+    while i0 < n {
+        if lows[i0] < mut_lo { mut_lo = lows[i0] }
+        if highs[i0] > mut_hi { mut_hi = highs[i0] }
+        i0 += 1u64
+    }
+    let span = if mut_hi - mut_lo > 0.0001 { mut_hi - mut_lo } else { 1.0 }
+    let slot = w / n.to_f32()
+    let body_w = std.num.max(3.0, slot * 0.58)
+    let i: u64 = 0u64
+    while i < n {
+        let cx = -w * 0.5 + slot * (i.to_f32() + 0.5)
+        let y_of = h * 0.5 - (highs[i] - mut_lo) / span * h
+        let y_lo = h * 0.5 - (lows[i] - mut_lo) / span * h
+        let y_o = h * 0.5 - (opens[i] - mut_lo) / span * h
+        let y_c = h * 0.5 - (closes[i] - mut_lo) / span * h
+        let rising = closes[i] >= opens[i]
+        let c = if rising { up } else { down }
+        let wick = blood_motion.layer.line(0.0, y_lo - y_of)
+        wick.move_to(cx, y_of)
+        wick.stroke(c, std.num.max(1.2, body_w * 0.16))
+        wick.start_at(at + i.to_f32() * dur / n.to_f32())
+        wick.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.12, 1.0),
+        ]))
+        out.push(wick)
+        let bh = std.num.max(2.0, std.f32.abs(y_c - y_o))
+        let body = blood_motion.layer.round_rect(body_w, bh, std.num.min(body_w * 0.2, bh * 0.3))
+        body.move_to(cx, (y_o + y_c) * 0.5)
+        body.fill(c)
+        body.start_at(at + i.to_f32() * dur / n.to_f32())
+        body.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.02, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(dur / n.to_f32() + 0.18, 1.0),
+        ]))
+        body.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.1, 1.0),
+        ]))
+        out.push(body)
+        i += 1u64
+    }
+    out
+}

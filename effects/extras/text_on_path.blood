@@ -1,0 +1,32 @@
+/// Text on path: glyphs flow along an arbitrary cubic Bézier curve, rotated to its tangent.
+namespace effects.extras.text_on_path
+
+pub fn text_on_path(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), at: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(content.len())
+    let total = effects.extras.common.text_width(fonts.clone(), font.clone(), content.clone(), px, 0.0)
+    let n = effects.extras.common.char_count(content)
+    let mut_cum: f32 = 0.0
+    let i: u64 = 0u64
+    while i < n {
+        let cs = effects.extras.common.pick(content, i)
+        let adv = effects.extras.common.text_width(fonts.clone(), font.clone(), cs.clone(), px, 0.0)
+        let u = if total > 0.001 { (mut_cum + adv * 0.5) / total } else { 0.0 }
+        if cs != " " {
+            let (gx, gy) = effects.extras.common.bezier_point(p0, p1, p2, p3, u)
+            let ang = effects.extras.common.bezier_tangent_deg(p0, p1, p2, p3, u)
+            let l = blood_motion.layer.text(cs.clone(), px, font.clone())
+            l.move_to(gx, gy)
+            l.rotate_to(ang)
+            l.fill(fill)
+            l.start_at(at + i.to_f32() * stagger)
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(0.25, 1.0),
+            ]))
+            out.push(l)
+        }
+        mut_cum += adv
+        i += 1u64
+    }
+    out
+}

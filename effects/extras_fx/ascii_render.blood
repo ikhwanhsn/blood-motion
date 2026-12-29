@@ -1,0 +1,63 @@
+/// ASCII render: samples the frame on a `cell` grid and prints density blocks in ink over
+/// paper, so bright areas leave sparse glyph blocks and dark areas fill in.
+namespace effects.extras_fx.ascii_render
+
+pub fn ascii_render(src: Vec<u8>, w: u64, h: u64, cell: f32, ink: blood_motion.color.Rgba, paper: blood_motion.color.Rgba) -> Vec<u8> {
+    let out = Vec.filled(src.len(), 0u8)
+    let sv = src.view_of()
+    let c = std.num.max(2.0, cell)
+    let cols = (w.to_f32() / c).ceil().to_u64()
+    let rows = (h.to_f32() / c).ceil().to_u64()
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let o = (y * w + x) * 4u64
+            out[o] = effects.extras_fx.common.to_byte(paper.r)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(paper.g)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(paper.b)
+            out[o + 3u64] = effects.extras_fx.common.to_byte(paper.a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let row: u64 = 0u64
+    while row < rows {
+        let col: u64 = 0u64
+        while col < cols {
+            let cx = (col.to_f32() + 0.5) * c
+            let cy = (row.to_f32() + 0.5) * c
+            let (r, g, b, a) = effects.extras_fx.common.sample(sv, w, h, cx, cy)
+            let lum = effects.extras_fx.common.luma(r, g, b) * a + (1.0 - a)
+            let fill = effects.extras_fx.common.clamp01(1.0 - lum)
+            let bx0 = (col.to_f32() * c + c * 0.18).to_u64()
+            let bx1 = ((col.to_f32() + 1.0) * c - c * 0.18).to_u64()
+            let by0 = (row.to_f32() * c + c * 0.18).to_u64()
+            let by1 = ((row.to_f32() + 1.0) * c - c * 0.18).to_u64()
+            let glyph_h = ((by1.to_f32() - by0.to_f32()) * fill).to_u64()
+            let mut_py = by0
+            while mut_py <= by1 && mut_py < h {
+                let mut_px = bx0
+                let top = by0
+                while mut_px <= bx1 && mut_px < w {
+                    let o = (mut_py * w + mut_px) * 4u64
+                    if fill > 0.08 && mut_py <= by0 + glyph_h {
+                        let stem = (mut_px.to_i64() - bx0.to_i64()) < 2i64
+                        let bar = mut_py < top + 2u64 || mut_py + 1u64 >= by0 + glyph_h
+                        if stem || bar || fill > 0.75 {
+                            out[o] = effects.extras_fx.common.to_byte(ink.r)
+                            out[o + 1u64] = effects.extras_fx.common.to_byte(ink.g)
+                            out[o + 2u64] = effects.extras_fx.common.to_byte(ink.b)
+                            out[o + 3u64] = 255u8
+                        }
+                    }
+                    mut_px += 1u64
+                }
+                mut_py += 1u64
+            }
+            col += 1u64
+        }
+        row += 1u64
+    }
+    out
+}

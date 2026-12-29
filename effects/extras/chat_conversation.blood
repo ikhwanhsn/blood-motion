@@ -1,0 +1,34 @@
+/// Chat conversation: a thread of message bubbles arrives sequentially, alternating sides.
+namespace effects.extras.chat_conversation
+
+pub fn chat_conversation(fonts: blood_motion.layer.FontBook, messages: Vec<str>, px: f32, font: str, bg: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, at: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(messages.len() * 2u64)
+    let mut_y: f32 = 0.0
+    let mut_i: u64 = 0u64
+    for msg in messages.view_of() {
+        let mine = mut_i % 2u64 == 1u64
+        let tw = effects.extras.common.text_width(fonts.clone(), font.clone(), msg.clone(), px, 0.0)
+        let bw = tw + px * 2.0
+        let bh = px * 2.5
+        let x = if mine { px * 4.0 } else { -px * 4.0 }
+        let y = mut_y + bh * 0.5
+        let b = blood_motion.layer.round_rect(bw, bh, bh * 0.46)
+        b.move_to(x, y)
+        b.fill(if mine { accent } else { bg })
+        b.add_fx(blood_motion.layer.shadow(0.0, px * 0.24, px * 0.55, 0.14))
+        b.start_at(at + mut_i.to_f32() * stagger)
+        b.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+        b.enter_fade(0.18)
+        out.push(b)
+        let t = blood_motion.layer.text(msg.clone(), px, font.clone())
+        t.move_to(x, y)
+        t.fill(if mine { blood_motion.color.WHITE } else { accent })
+        t.start_at(at + mut_i.to_f32() * stagger)
+        t.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+        t.enter_fade(0.18)
+        out.push(t)
+        mut_y += bh + px * 0.45
+        mut_i += 1u64
+    }
+    out
+}

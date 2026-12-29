@@ -1,0 +1,27 @@
+/// Magic swirl: curved sparkle spiral coils around an object while twinkling.
+namespace effects.extras.magic_swirl
+
+pub fn magic_swirl(count: u64, radius: f32, height: f32, size: f32, color: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let phase = 6.2831853 * i.to_f32() / n.to_f32()
+        let s = blood_motion.layer.star(4u64, size, size * 0.35)
+        s.fill(color)
+        s.add_fx(blood_motion.layer.glow(size * 1.6, 0.8))
+        s.start_at(at + (i % 4u64).to_f32() * 0.05)
+        let freq = 0.55
+        s.animate(.X, effects.extras.common.wave(0.0, radius, freq, phase, dur))
+        s.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, height * 0.5),
+            blood_motion.track.ke(dur, -height * 0.5, blood_motion.ease.IN_OUT_SINE),
+        ]))
+        s.animate(.Scale, effects.extras.common.pulse(0.65, 0.55, 2.2, phase * 2.0, dur))
+        s.animate(.Opacity, effects.extras.common.pulse(0.55, 0.45, 2.0, phase, dur))
+        s.animate(.Rotate, effects.extras.common.wave(0.0, 120.0, 0.5, phase, dur))
+        out.push(s)
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,6 @@
+/// Directional blur transition preset: blur-dissolve between shots.
+namespace effects.extras.directional_blur
+
+pub fn directional_blur(duration: f32, amount: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.Transition.with_ease(blood_motion.timeline.blur(duration, amount), blood_motion.ease.IN_OUT_CUBIC)
+}

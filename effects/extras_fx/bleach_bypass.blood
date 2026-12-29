@@ -1,0 +1,25 @@
+/// Bleach bypass: desaturates, boosts contrast and lightens highlights for a cinematic
+/// skip-bleach look blended by `amount`.
+namespace effects.extras_fx.bleach_bypass
+
+pub fn bleach_bypass(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let k = effects.extras_fx.common.clamp01(amount)
+    let out = src.clone()
+    let sv = src.view_of()
+    let n = out.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let r = effects.extras_fx.common.cf(sv[i])
+        let g = effects.extras_fx.common.cf(sv[i + 1u64])
+        let b = effects.extras_fx.common.cf(sv[i + 2u64])
+        let l = effects.extras_fx.common.luma(r, g, b)
+        let rr = (l + (r - l) * 0.35 - 0.5) * 1.35 + 0.5 + l * 0.12
+        let gg = (l + (g - l) * 0.35 - 0.5) * 1.35 + 0.5 + l * 0.12
+        let bb = (l + (b - l) * 0.35 - 0.5) * 1.35 + 0.5 + l * 0.12
+        out[i] = effects.extras_fx.common.to_byte(r + (rr - r) * k)
+        out[i + 1u64] = effects.extras_fx.common.to_byte(g + (gg - g) * k)
+        out[i + 2u64] = effects.extras_fx.common.to_byte(b + (bb - b) * k)
+        i += 4u64
+    }
+    out
+}

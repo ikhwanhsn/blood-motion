@@ -1,0 +1,145 @@
+/// Shared deterministic helpers for the extras pack: hashes, text measurement, track builders
+/// and small colour/maths utilities. Pure, no host access, no clock.
+namespace effects.extras.common
+
+pub fn clamp01(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+pub fn hash01(seed: u64, i: u64, lane: u64) -> f32 {
+    let h = i.wrapping_mul(0x9E3779B97F4A7C15u64).wrapping_add(lane.wrapping_mul(0xC2B2AE3D27D4EB4Fu64)).wrapping_add(seed.wrapping_mul(0x165667B19E3779F9u64))
+    let k = h ^ (h >> 29u64)
+    let m = k.wrapping_mul(0xBF58476D1CE4E5B9u64)
+    ((m >> 40u64) & 0xFFFFFFu64).to_f32() / 16777216.0
+}
+
+pub fn signed(seed: u64, i: u64, lane: u64) -> f32 { hash01(seed, i, lane) * 2.0 - 1.0 }
+
+pub fn pick(s: str, idx: u64) -> str {
+    let out = ""
+    if idx < s.len() { out = s[idx..idx + 1u64].clone() }
+    out
+}
+
+pub fn char_count(s: str) -> u64 {
+    let n: u64 = 0u64
+    for _ch in s.chars() { n += 1u64 }
+    n
+}
+
+pub fn split_words(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(8)
+    let cur = ""
+    let i: u64 = 0u64
+    while i < s.len() {
+        let c = pick(s, i)
+        if c == " " {
+            if cur.len() > 0u64 { out.push(cur.clone()); cur = "" }
+        } else { cur.push(c.clone()) }
+        i += 1u64
+    }
+    if cur.len() > 0u64 { out.push(cur.clone()) }
+    out
+}
+
+fn fallback_width(content: str, px: f32, tracking: f32) -> f32 {
+    let n = char_count(content).to_f32()
+    if n <= 0.0 { 0.0 } else { n * (px * 0.56 + tracking) - tracking }
+}
+
+/// Font-aware single-line width with a deterministic fallback when the face is absent.
+pub fn text_width(fonts: blood_motion.layer.FontBook, font: str, content: str, px: f32, tracking: f32) -> f32 {
+    let out = fallback_width(content, px, tracking)
+    let done = false
+    for e in fonts.entries.view_of() {
+        if !done && e.name == font {
+            let lay = blood_motion.text.layout_line(e.bytes.view_of(), content, px, tracking) ?? blood_motion.text.Layout { glyphs: [], width: out, height: px, px }
+            out = lay.width
+            done = true
+        }
+    }
+    out
+}
+
+pub fn steps(dur: f32) -> u64 {
+    let n = (dur * 30.0).to_u64()
+    if n < 2u64 { 2u64 } else { n }
+}
+
+pub fn ramp(from: f32, to: f32, dur: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(0.0, from), blood_motion.track.k(dur, to)])
+}
+
+pub fn eased(from: f32, to: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.ke(0.0, from, e), blood_motion.track.k(dur, to)])
+}
+
+pub fn wave(base: f32, amp: f32, freq: f32, phase: f32, dur: f32) -> blood_motion.track.Track {
+    let n = steps(dur)
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + amp * std.f32.sin(6.2831853 * freq * t + phase)))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+pub fn pulse(base: f32, amp: f32, freq: f32, phase: f32, dur: f32) -> blood_motion.track.Track {
+    let n = steps(dur)
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + amp * (0.5 + 0.5 * std.f32.sin(6.2831853 * freq * t + phase))))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+pub fn curve(base: f32, v: f32, accel: f32, dur: f32) -> blood_motion.track.Track {
+    let n = steps(dur)
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + v * t + 0.5 * accel * t * t))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Bezier point helper (same maths as `effects.motion.bezier`, kept local so extras stays
+/// dependency-free).
+pub fn bezier_point(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
+    let (x0, y0) = p0
+    let (x1, y1) = p1
+    let (x2, y2) = p2
+    let (x3, y3) = p3
+    let u = clamp01(t)
+    let a = (1.0 - u) * (1.0 - u) * (1.0 - u)
+    let b = 3.0 * (1.0 - u) * (1.0 - u) * u
+    let c = 3.0 * (1.0 - u) * u * u
+    let d = u * u * u
+    (a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3)
+}
+
+pub fn bezier_tangent_deg(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> f32 {
+    let (x0, y0) = p0
+    let (x1, y1) = p1
+    let (x2, y2) = p2
+    let (x3, y3) = p3
+    let u = clamp01(t)
+    let dx = 3.0 * (1.0 - u) * (1.0 - u) * (x1 - x0) + 6.0 * (1.0 - u) * u * (x2 - x1) + 3.0 * u * u * (x3 - x2)
+    let dy = 3.0 * (1.0 - u) * (1.0 - u) * (y1 - y0) + 6.0 * (1.0 - u) * u * (y2 - y1) + 3.0 * u * u * (y3 - y2)
+    std.f32.atan2(dy, dx) * 57.2957795
+}
+
+/// Rough circle path (used by shape modules to avoid pulling in the core shape helpers).
+pub fn circle_d(r: f32) -> str {
+    let k = r * 0.5522847
+    let nr = 0.0 - r
+    let nk = 0.0 - k
+    "M $r 0 C $r $k $k $r 0 $r C $nk $r $nr $k $nr 0 C $nr $nk $nk $nr 0 $nr C $k $nr $r $nk $r 0 Z"
+}

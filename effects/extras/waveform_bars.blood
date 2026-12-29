@@ -1,0 +1,20 @@
+/// Waveform bars: a row of bars dances to the audio amplitude.
+namespace effects.extras.waveform_bars
+
+pub fn waveform_bars(an: blood_motion.audio.Analysis, count: u64, w: f32, h: f32, color: blood_motion.color.Rgba, x: f32, y: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let bw = w / n.to_f32() * 0.62
+    let i: u64 = 0u64
+    while i < n {
+        let bx = x - w * 0.5 + w * (i.to_f32() + 0.5) / n.to_f32()
+        let bar = blood_motion.layer.round_rect(bw, h, bw * 0.5)
+        bar.move_to(bx, y)
+        bar.fill(color)
+        bar.animate(.Scale, effects.extras.audio_common.bar_scale_track(an.clone(), i, n))
+        bar.animate(.Y, effects.extras.audio_common.bar_y_track(an.clone(), i, n, y, h))
+        out.push(bar)
+        i += 1u64
+    }
+    out
+}

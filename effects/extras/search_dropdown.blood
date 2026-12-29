@@ -1,0 +1,60 @@
+/// Search typing with dropdown: text types into a search field and matching suggestions
+/// reveal in a rounded panel beneath.
+namespace effects.extras.search_dropdown
+
+pub fn search_dropdown(fonts: blood_motion.layer.FontBook, query: str, suggestions: Vec<str>, px: f32, font: str, fill: blood_motion.color.Rgba, ink: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, at: f32, cps: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4u64 + suggestions.len())
+    let w = px * 22.0
+    let h = px * 2.3
+    let pill = blood_motion.layer.round_rect(w, h, h * 0.5)
+    pill.move_to(0.0, 0.0)
+    pill.fill(fill)
+    pill.add_fx(blood_motion.layer.shadow(0.0, px * 0.5, px * 1.1, 0.16))
+    pill.start_at(at)
+    out.push(pill)
+    let qw = effects.extras.common.text_width(fonts.clone(), font.clone(), query.clone(), px, 0.0)
+    let typed = blood_motion.layer.text(query.clone(), px, font.clone())
+    typed.align("left")
+    typed.anchor(.TopLeft)
+    typed.move_to(-w * 0.5 + px * 1.1, -px * 0.62)
+    typed.fill(ink)
+    typed.start_at(at) // per-char stagger handles the reveal
+    typed.set_text_anim(blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger: 1.0 / std.num.max(1.0, cps),
+        x: .None,
+        y: .None,
+        scale: .None,
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.02, 1.0),
+        ])),
+    })
+    out.push(typed)
+    let dropdown = blood_motion.layer.round_rect(w, px * (suggestions.len().to_f32() * 1.9 + 0.8), px * 0.8)
+    dropdown.move_to(0.0, h * 0.5 + px * (suggestions.len().to_f32() * 1.9 + 0.8) * 0.5 + px * 0.3)
+    dropdown.fill(fill)
+    dropdown.add_fx(blood_motion.layer.shadow(0.0, px * 0.8, px * 1.6, 0.18))
+    let reveal = at + query.len().to_f32() / std.num.max(1.0, cps) + 0.1
+    dropdown.start_at(reveal)
+    dropdown.enter_slide_y(-px * 0.4, 0.35, blood_motion.ease.OUT_EXPO)
+    dropdown.enter_fade(0.25)
+    let drop_y = dropdown.y
+    out.push(dropdown)
+    let mut_i: u64 = 0u64
+    for s in suggestions.view_of() {
+        let y = drop_y - px * (suggestions.len().to_f32() * 1.9 + 0.6) * 0.5 + px * (mut_i.to_f32() + 0.9)
+        let row = blood_motion.layer.text(s.clone(), px * 0.86, font.clone())
+        row.align("left")
+        row.anchor(.TopLeft)
+        row.move_to(-w * 0.5 + px * 1.1, y - px * 0.45)
+        row.fill(if mut_i == 0u64 { accent } else { ink })
+        row.start_at(reveal + 0.08 * mut_i.to_f32())
+        row.enter_fade(0.22)
+        out.push(row)
+        mut_i += 1u64
+    }
+    let _ = qw
+    out
+}

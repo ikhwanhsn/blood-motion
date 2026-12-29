@@ -1,0 +1,39 @@
+/// Liquid fill: a wave-topped fill level rises inside a rounded container.
+namespace effects.extras.liquid_fill
+
+pub fn liquid_fill(w: f32, h: f32, radius: f32, fill: blood_motion.color.Rgba, color: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2u64)
+    let kids = Vec.with_capacity<blood_motion.layer.Layer>(12u64)
+    let body = blood_motion.layer.rect(w + 24.0, h * 1.4)
+    body.move_to(0.0, h * 0.55)
+    body.fill(fill)
+    kids.push(body)
+    let dots: u64 = 9u64
+    let i: u64 = 0u64
+    while i < dots {
+        let x = -w * 0.55 + w * 1.1 * i.to_f32() / (dots - 1u64).to_f32()
+        let wave = blood_motion.layer.circle(w * 0.075)
+        wave.move_to(x, 0.0)
+        wave.fill(fill)
+        wave.animate(.Y, effects.extras.common.wave(0.0, h * 0.035, 1.6, 6.2831853 * i.to_f32() / dots.to_f32(), 4.0))
+        kids.push(wave)
+        i += 1u64
+    }
+    let liquid = blood_motion.layer.group(kids)
+    liquid.start_at(at)
+    liquid.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, h * 0.6, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(dur, -h * 0.28),
+    ]))
+    let clip = blood_motion.layer.mask(blood_motion.shapes.rect(w, h, 0.0))
+    clip.x = 0.0
+    clip.y = 0.0
+    liquid.set_mask(clip)
+    out.push(liquid)
+    let frame = blood_motion.layer.round_rect(w, h, radius)
+    frame.move_to(0.0, 0.0)
+    frame.fill_paint(blood_motion.color.Paint.None)
+    frame.stroke(color, std.num.max(2.0, w * 0.018))
+    out.push(frame)
+    out
+}

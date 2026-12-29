@@ -1,0 +1,32 @@
+/// Liquify bulge / pinch: positive `amount` magnifies around the centre, negative squeezes.
+namespace effects.extras_fx.bulge_pinch
+
+pub fn bulge_pinch(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let cx = (w.to_f32() - 1.0) * 0.5
+    let cy = (h.to_f32() - 1.0) * 0.5
+    let rad = std.num.min(cx, cy)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let dx = x.to_f32() - cx
+            let dy = y.to_f32() - cy
+            let r = std.f32.sqrt(dx * dx + dy * dy)
+            let f = 1.0 - effects.extras_fx.common.clamp01(r / rad)
+            let k = 1.0 - amount * f * f
+            let sx = cx + dx * k
+            let sy = cy + dy * k
+            let (rr, gg, bb, aa) = effects.extras_fx.common.sample(sv, w, h, sx, sy)
+            let o = (y * w + x) * 4u64
+            out[o] = effects.extras_fx.common.to_byte(rr)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(gg)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(bb)
+            out[o + 3u64] = effects.extras_fx.common.to_byte(aa)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

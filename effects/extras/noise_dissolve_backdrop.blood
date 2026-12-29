@@ -1,0 +1,30 @@
+/// Noise dissolve backdrop: a grain field of cells flickers in and out over a dark wash.
+namespace effects.extras.noise_dissolve_backdrop
+
+pub fn noise_dissolve_backdrop(cols: u64, rows: u64, size: f32, color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let c = std.num.max(1u64, cols)
+    let r = std.num.max(1u64, rows)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(c * r)
+    let y: u64 = 0u64
+    while y < r {
+        let x: u64 = 0u64
+        while x < c {
+            let cell = blood_motion.layer.rect(size, size)
+            cell.move_to((x.to_f32() - (c - 1u64).to_f32() * 0.5) * size * 1.3, (y.to_f32() - (r - 1u64).to_f32() * 0.5) * size * 1.3)
+            cell.fill(color)
+            cell.start_at(at)
+            let phase = effects.extras.common.hash01(seed, y * c + x, 1u64) * dur
+            cell.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(phase, 0.0),
+                blood_motion.track.k(phase + dur * 0.12, 0.75),
+                blood_motion.track.k(phase + dur * 0.32, 0.0),
+                blood_motion.track.k(dur, 0.0),
+            ]))
+            out.push(cell)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

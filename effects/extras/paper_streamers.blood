@@ -1,0 +1,28 @@
+/// Paper streamers: confetti ribbons curl, tumble and fall through the frame.
+namespace effects.extras.paper_streamers
+
+pub fn paper_streamers(count: u64, spread: f32, size: f32, color: blood_motion.color.Rgba, color2: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let ox = effects.extras.common.signed(seed, i, 1u64) * spread
+        let delay = effects.extras.common.hash01(seed, i, 2u64) * dur * 0.3
+        let span = dur - delay
+        let c = if i % 2u64 == 0u64 { color } else { color2 }
+        let rib = blood_motion.layer.round_rect(size * 0.28, size * 1.5, size * 0.14)
+        rib.fill(c)
+        rib.start_at(at + delay)
+        rib.move_to(ox, -spread * 0.6)
+        rib.animate(.Y, effects.extras.common.curve(-spread * 0.6, size * 2.0, 80.0, span))
+        rib.animate(.X, effects.extras.common.wave(ox, size * 1.2, 0.45, i.to_f32(), span))
+        rib.animate(.Rotate, effects.extras.common.wave(effects.extras.common.signed(seed, i, 3u64) * 40.0, 140.0, 0.55, i.to_f32() * 1.3, span))
+        rib.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(span, 0.0),
+        ]))
+        out.push(rib)
+        i += 1u64
+    }
+    out
+}

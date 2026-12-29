@@ -1,0 +1,31 @@
+/// Circular waveform: a ring of beads pulses radially with the audio amplitude.
+namespace effects.extras.circular_waveform
+
+pub fn circular_waveform(an: blood_motion.audio.Analysis, count: u64, radius: f32, size: f32, color: blood_motion.color.Rgba, cx: f32, cy: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(4u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let ang = 6.2831853 * i.to_f32() / n.to_f32()
+        let dot = blood_motion.layer.circle(size)
+        dot.move_to(cx + std.f32.cos(ang) * radius, cy + std.f32.sin(ang) * radius)
+        dot.fill(color)
+        dot.add_fx(blood_motion.layer.glow(size * 1.8, 0.55))
+        let ks_x = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+        let ks_y = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+        let mut_f: u64 = 0u64
+        while mut_f < an.frames {
+            let v = effects.extras.audio_common.wave_at(an.clone(), (mut_f + i * 2u64) % std.num.max(1u64, an.frames))
+            let rr = radius + v * radius * 0.35
+            let t = mut_f.to_f32() / an.fps.to_f32()
+            ks_x.push(blood_motion.track.k(t, cx + std.f32.cos(ang) * rr))
+            ks_y.push(blood_motion.track.k(t, cy + std.f32.sin(ang) * rr))
+            mut_f += 1u64
+        }
+        dot.animate(.X, blood_motion.track.Track.of(ks_x.view_of()))
+        dot.animate(.Y, blood_motion.track.Track.of(ks_y.view_of()))
+        out.push(dot)
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,27 @@
+/// Radial repeater: clones a prototype shape around a circle with incremental rotation and a
+/// staggered pop-in.
+namespace effects.extras.radial_repeater
+
+pub fn radial_repeater(proto: blood_motion.layer.Layer, count: u64, radius: f32, step_rot: f32, stagger: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(count)
+    let n = if count < 1u64 { 1u64 } else { count }
+    let i: u64 = 0u64
+    while i < n {
+        let a = 6.2831853 * i.to_f32() / n.to_f32()
+        let l = proto.clone()
+        l.move_to(std.f32.cos(a - 1.5707963) * radius, std.f32.sin(a - 1.5707963) * radius)
+        l.rotate_to(proto.rotate + step_rot * i.to_f32())
+        l.start_at(i.to_f32() * stagger)
+        l.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.001, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(dur, 1.0),
+        ]))
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(dur * 0.4, 1.0),
+        ]))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

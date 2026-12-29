@@ -1,0 +1,26 @@
+/// Selective colour: keeps pixels near `keep` in colour and desaturates everything else by
+/// `amount`, with `tolerance` controlling how wide the kept hue/colour radius is.
+namespace effects.extras_fx.selective_color
+
+pub fn selective_color(src: Vec<u8>, w: u64, h: u64, keep: blood_motion.color.Rgba, tolerance: f32, amount: f32) -> Vec<u8> {
+    let k = effects.extras_fx.common.clamp01(amount)
+    let tol = std.num.max(0.02, tolerance)
+    let out = src.clone()
+    let sv = src.view_of()
+    let n = out.len()
+    let i: u64 = 0u64
+    while i + 3u64 < n {
+        let r = effects.extras_fx.common.cf(sv[i])
+        let g = effects.extras_fx.common.cf(sv[i + 1u64])
+        let b = effects.extras_fx.common.cf(sv[i + 2u64])
+        let d = std.f32.sqrt((r - keep.r) * (r - keep.r) + (g - keep.g) * (g - keep.g) + (b - keep.b) * (b - keep.b))
+        let keep_w = effects.extras_fx.common.clamp01(1.0 - d / tol)
+        let l = effects.extras_fx.common.luma(r, g, b)
+        let desat = 1.0 - (1.0 - keep_w) * k
+        out[i] = effects.extras_fx.common.to_byte(l + (r - l) * desat)
+        out[i + 1u64] = effects.extras_fx.common.to_byte(l + (g - l) * desat)
+        out[i + 2u64] = effects.extras_fx.common.to_byte(l + (b - l) * desat)
+        i += 4u64
+    }
+    out
+}

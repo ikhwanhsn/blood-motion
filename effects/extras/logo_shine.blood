@@ -1,0 +1,25 @@
+/// Logo shine: a specular sweep passes across the wordmark face masked to the glyphs.
+namespace effects.extras.logo_shine
+
+pub fn logo_shine(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, base: blood_motion.color.Rgba, shine: blood_motion.color.Rgba, at: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2u64)
+    let tw = effects.extras.common.text_width(fonts, font.clone(), content.clone(), px, 0.0)
+    let logo = blood_motion.layer.text(content.clone(), px, font.clone())
+    logo.fill(base)
+    logo.start_at(at)
+    out.push(logo)
+    let glint = blood_motion.layer.text(content, px, font)
+    glint.fill(shine)
+    glint.start_at(at)
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(px * 0.9, px * 1.5, 0.0))
+    m.x = -tw * 0.8 - px * 0.45
+    m.y = 0.0
+    m.anims = [blood_motion.layer.anim(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -tw * 0.8),
+        blood_motion.track.k(period, tw * 0.8),
+        blood_motion.track.k(period * 3.0, tw * 0.8 + 0.1),
+    ]))]
+    glint.set_mask(m)
+    out.push(glint)
+    out
+}

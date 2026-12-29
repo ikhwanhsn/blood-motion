@@ -1,0 +1,53 @@
+/// Shared sampling helpers for the audio-reactive extras: frame-safe waveform/band lookups
+/// and dense track construction from per-frame analysis values.
+namespace effects.extras.audio_common
+
+pub fn frame_of(an: blood_motion.audio.Analysis, i: u64) -> u64 {
+    if an.frames == 0u64 { return 0u64 }
+    let f = i
+    if f >= an.frames { an.frames - 1u64 } else { f }
+}
+
+pub fn wave_at(an: blood_motion.audio.Analysis, i: u64) -> f32 {
+    if an.frames == 0u64 || an.waveform.len() == 0u64 { return 0.0 }
+    let v = an.waveform[frame_of(an, i)]
+    effects.extras.common.clamp01(v)
+}
+
+pub fn band_at(an: blood_motion.audio.Analysis, i: u64, band: u64) -> f32 {
+    if an.frames == 0u64 || an.bands.len() == 0u64 { return 0.0 }
+    let f = frame_of(an, i)
+    let idx = f * blood_motion.audio.BANDS + (band % blood_motion.audio.BANDS)
+    if idx >= an.bands.len() { return 0.0 }
+    effects.extras.common.clamp01(an.bands[idx] * 3.0)
+}
+
+pub fn dur_of(an: blood_motion.audio.Analysis) -> f32 {
+    if an.fps == 0u64 { 1.0 } else { an.frames.to_f32() / an.fps.to_f32() }
+}
+
+/// Dense scale track of a bar whose base height `h` sits with its bottom at `y`: scale = value
+/// and Y = y - h*value/2 so the bar grows upward from its baseline.
+pub fn bar_y_track(an: blood_motion.audio.Analysis, bin: u64, count: u64, y: f32, h: f32) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+    let mut_f: u64 = 0u64
+    while mut_f < an.frames {
+        let b = frame_of(an, std.num.min(count - 1u64, mut_f * count / std.num.max(1u64, an.frames)))
+        let v = wave_at(an, b)
+        ks.push(blood_motion.track.k(mut_f.to_f32() / an.fps.to_f32(), y - h * v * 0.5))
+        mut_f += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+pub fn bar_scale_track(an: blood_motion.audio.Analysis, bin: u64, count: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+    let mut_f: u64 = 0u64
+    while mut_f < an.frames {
+        let b = frame_of(an, std.num.min(count - 1u64, mut_f * count / std.num.max(1u64, an.frames)))
+        let v = wave_at(an, b)
+        ks.push(blood_motion.track.k(mut_f.to_f32() / an.fps.to_f32(), std.num.max(0.02, v)))
+        mut_f += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}

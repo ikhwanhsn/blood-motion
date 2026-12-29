@@ -1,0 +1,49 @@
+/// Shared pixel helpers for the extras fx pack: pure RGBA8 math, bilinear sampling and
+/// deterministic integer hashing. No host access, no clock, no unseeded randomness.
+namespace effects.extras_fx.common
+
+pub fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+pub fn cf(b: u8) -> f32 { b.to_f32() / 255.0 }
+
+pub fn to_byte(x: f32) -> u8 { (clamp01(x) * 255.0 + 0.5).to_u64().to_u8() }
+
+pub fn luma(r: f32, g: f32, b: f32) -> f32 { r * 0.2126 + g * 0.7152 + b * 0.0722 }
+
+pub fn hash01(a: u64, b: u64, c: u64) -> f32 {
+    let h = a.wrapping_mul(0x9E3779B97F4A7C15u64).wrapping_add(b.wrapping_mul(0xC2B2AE3D27D4EB4Fu64)).wrapping_add(c.wrapping_mul(0x165667B19E3779F9u64))
+    let k = h ^ (h >> 29u64)
+    let m = k.wrapping_mul(0xBF58476D1CE4E5B9u64)
+    ((m >> 40u64) & 0xFFFFFFu64).to_f32() / 16777216.0
+}
+
+fn bilerp(c00: u8, c10: u8, c01: u8, c11: u8, fx: f32, fy: f32) -> f32 {
+    let top = cf(c00) * (1.0 - fx) + cf(c10) * fx
+    let bot = cf(c01) * (1.0 - fx) + cf(c11) * fx
+    top * (1.0 - fy) + bot * fy
+}
+
+/// Bilinear sample in straight-alpha RGBA; returns (0,0,0,0) outside the buffer.
+pub fn sample(src: [u8], w: u64, h: u64, sx: f32, sy: f32) -> (f32, f32, f32, f32) {
+    if sx < 0.0 || sy < 0.0 || sx > w.to_f32() - 1.0 || sy > h.to_f32() - 1.0 {
+        return (0.0, 0.0, 0.0, 0.0)
+    }
+    let x0 = sx.floor().to_u64()
+    let y0 = sy.floor().to_u64()
+    let x1 = if x0 + 1u64 < w { x0 + 1u64 } else { x0 }
+    let y1 = if y0 + 1u64 < h { y0 + 1u64 } else { y0 }
+    let fx = sx - x0.to_f32()
+    let fy = sy - y0.to_f32()
+    let p00 = (y0 * w + x0) * 4u64
+    let p10 = (y0 * w + x1) * 4u64
+    let p01 = (y1 * w + x0) * 4u64
+    let p11 = (y1 * w + x1) * 4u64
+    (
+        bilerp(src[p00], src[p10], src[p01], src[p11], fx, fy),
+        bilerp(src[p00 + 1u64], src[p10 + 1u64], src[p01 + 1u64], src[p11 + 1u64], fx, fy),
+        bilerp(src[p00 + 2u64], src[p10 + 2u64], src[p01 + 2u64], src[p11 + 2u64], fx, fy),
+        bilerp(src[p00 + 3u64], src[p10 + 3u64], src[p01 + 3u64], src[p11 + 3u64], fx, fy),
+    )
+}

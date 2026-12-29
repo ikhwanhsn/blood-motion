@@ -1,0 +1,21 @@
+/// Sine wave line: a travelling sine wave is traced by a row of beads that bob out of phase.
+namespace effects.extras.sine_wave_line
+
+pub fn sine_wave_line(width: f32, amp: f32, wavelength: f32, amp_y: f32, color: blood_motion.color.Rgba, dot_r: f32, freq: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let spacing = std.num.max(4.0, wavelength / 12.0)
+    let count = std.num.max(2u64, (width / spacing).to_u64() + 1u64)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(count)
+    let i: u64 = 0u64
+    while i < count {
+        let x = -width * 0.5 + spacing * i.to_f32()
+        let phase = 6.2831853 * (x / std.num.max(1.0, wavelength)) * amp / 1.0
+        let dot = blood_motion.layer.circle(dot_r)
+        dot.move_to(x, 0.0)
+        dot.fill(color)
+        dot.animate(.Y, effects.extras.common.wave(0.0, amp_y, freq, phase, dur))
+        dot.animate(.Scale, effects.extras.common.pulse(0.8, 0.35, freq, phase, dur))
+        out.push(dot)
+        i += 1u64
+    }
+    out
+}

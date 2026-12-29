@@ -1,0 +1,27 @@
+/// Wave mesh: a dot lattice undulates like a wireframe terrain or cloth.
+namespace effects.extras.wave_mesh
+
+pub fn wave_mesh(cols: u64, rows: u64, spacing: f32, dot_r: f32, color: blood_motion.color.Rgba, amp: f32, freq: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let c = std.num.max(2u64, cols)
+    let r = std.num.max(2u64, rows)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(c * r)
+    let y: u64 = 0u64
+    while y < r {
+        let x: u64 = 0u64
+        while x < c {
+            let ox = (x.to_f32() - (c - 1u64).to_f32() * 0.5) * spacing
+            let oy = (y.to_f32() - (r - 1u64).to_f32() * 0.5) * spacing
+            let dot = blood_motion.layer.circle(dot_r * (0.6 + 0.5 * (y.to_f32() / r.to_f32())))
+            dot.move_to(ox, oy)
+            dot.fill(color)
+            let phase = x.to_f32() * 0.45 + y.to_f32() * 0.28
+            dot.animate(.Y, effects.extras.common.wave(oy, amp, freq, phase, dur))
+            dot.animate(.Scale, effects.extras.common.pulse(0.8, 0.5, freq, phase, dur))
+            dot.animate(.Opacity, effects.extras.common.pulse(0.55, 0.4, freq, phase, dur))
+            out.push(dot)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

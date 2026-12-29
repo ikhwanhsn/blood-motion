@@ -1,0 +1,41 @@
+/// Echo feedback: stacks shrinking, fading copies of the frame over itself for a trail of
+/// repeated echoes. `scale` < 1 shrinks each copy toward the centre.
+namespace effects.extras_fx.echo_feedback
+
+pub fn echo_feedback(src: Vec<u8>, w: u64, h: u64, scale: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let cx = (w.to_f32() - 1.0) * 0.5
+    let cy = (h.to_f32() - 1.0) * 0.5
+    let s = if scale <= 0.05 { 0.8 } else { scale }
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let mut_r: f32 = effects.extras_fx.common.cf(sv[(y * w + x) * 4u64])
+            let mut_g: f32 = effects.extras_fx.common.cf(sv[(y * w + x) * 4u64 + 1u64])
+            let mut_b: f32 = effects.extras_fx.common.cf(sv[(y * w + x) * 4u64 + 2u64])
+            let mut_f: f32 = 1.0
+            let mut_s: f32 = 1.0
+            let step: u64 = 0u64
+            while step < 3u64 {
+                mut_s *= s
+                mut_f *= 0.45
+                let sx = cx + (x.to_f32() - cx) / mut_s
+                let sy = cy + (y.to_f32() - cy) / mut_s
+                let (rr, gg, bb, _) = effects.extras_fx.common.sample(sv, w, h, sx, sy)
+                mut_r += rr * mut_f
+                mut_g += gg * mut_f
+                mut_b += bb * mut_f
+                step += 1u64
+            }
+            let o = (y * w + x) * 4u64
+            out[o] = effects.extras_fx.common.to_byte(mut_r)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(mut_g)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(mut_b)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

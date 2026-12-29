@@ -1,0 +1,6 @@
+/// Speed-ramp cut preset: horizontal motion-blur whip with an accelerating ease.
+namespace effects.extras.speed_ramp
+
+pub fn speed_ramp(duration: f32, blur: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.Transition.with_ease(blood_motion.timeline.whip_pan(duration, 0.0, blur), blood_motion.ease.IN_EXPO)
+}

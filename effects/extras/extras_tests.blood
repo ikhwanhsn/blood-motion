@@ -1,0 +1,241 @@
+/// Behavioural and render tests for the Wave 5 extras pack (text, shape, UI, motion, bg,
+/// audio-reactive, data-viz and transition presets).
+namespace effects.extras.extras_tests
+
+fn anim_sample(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop, t: f32, fallback: f32) -> f32 {
+    for a in l.anims.view_of() {
+        if a.prop == p { return a.track.sample(t) }
+    }
+    fallback
+}
+
+fn dummy_particle_audio() -> blood_motion.audio.Analysis {
+    let plan = blood_motion.audio.AudioPlan.new()
+    plan.bed(110.0, -18.0)
+    plan.impact(0.4, 1.0, -6.0)
+    plan.impact(1.0, 1.0, -6.0)
+    plan.tick(0.7, 880.0, 0.0, -12.0)
+    let wav = blood_motion.audio.plan_wav(plan, 1.5) ?? Vec.with_capacity<u8>(0u64)
+    blood_motion.audio.analyze(wav.view_of(), 30u64)
+}
+
+test "extras registry lists all 70 new effects and resolves names loosely" {
+    assert effects.extras.registry.names().len() == 70u64
+    assert effects.extras.registry.count() == 70u64
+    assert effects.extras.registry.text_names().len() == 9u64
+    assert effects.extras.registry.shape_names().len() == 14u64
+    assert effects.extras.registry.ui_names().len() == 14u64
+    assert effects.extras.registry.motion_names().len() == 12u64
+    assert effects.extras.registry.bg_names().len() == 7u64
+    assert effects.extras.registry.audio_names().len() == 7u64
+    assert effects.extras.registry.dataviz_names().len() == 3u64
+    assert effects.extras.registry.transitions_names().len() == 4u64
+    assert effects.extras.registry.has("crash-zoom") && effects.extras.registry.has("waveformBars")
+    assert !effects.extras.registry.has("definitely-not-an-effect")
+}
+
+test "title stack, marker highlight, strikethrough and neon flicker build animated layers" {
+    let fb = blood_motion.layer.FontBook.new()
+    let stack = effects.extras.title_stack.title_stack("NEW", "Big Headline", "Supporting copy", 72.0, "bold", blood_motion.color.WHITE, blood_motion.color.hex("#ffcf5c"), 640.0, 360.0, 0.12)
+    assert stack.len() == 3u64
+    assert anim_sample(stack[1u64], .Y, 0.0, 0.0) > 370.0
+    assert anim_sample(stack[1u64], .Y, 1.0, 0.0) < 370.0
+
+    let marker = effects.extras.marker_highlight.marker_highlight(fb.clone(), "highlight", 48.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#ffe066"), 0.0, 0.5)
+    assert marker.len() == 2u64
+    assert anim_sample(marker[0u64], .Scale, 0.0, 1.0) < 0.2
+    assert anim_sample(marker[0u64], .Scale, 0.6, 0.0) > 0.95
+
+    let strike = effects.extras.strikethrough.strikethrough(fb.clone(), "old price", 48.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#ff3b6b"), 0.0, 0.5)
+    assert strike.len() == 2u64
+    assert anim_sample(strike[1u64], .TrimEnd, 0.0, 1.0) < 0.1
+    assert anim_sample(strike[1u64], .TrimEnd, 0.8, 0.0) > 0.95
+
+    let neon = effects.extras.neon_flicker.neon_flicker("OPEN", 64.0, "bold", blood_motion.color.WHITE, blood_motion.color.hex("#ff4fd8"), 0.0, 1.2)
+    assert neon.len() == 2u64
+    assert anim_sample(neon[1u64], .Opacity, 0.0, 1.0) < 0.5
+    assert anim_sample(neon[1u64], .Opacity, 0.8, 0.0) > 0.95
+}
+
+test "word carousel, text explode, sticker pop and text on path produce per-word/per-char layers" {
+    let fb = blood_motion.layer.FontBook.new()
+    let car = effects.extras.word_carousel.word_carousel(fb.clone(), "We build", ["sites", "apps", "brands"], 44.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#2f6bfa"), 0.0, 0.5)
+    assert car.len() == 4u64
+
+    let ex = effects.extras.text_explode.text_explode(fb.clone(), "BOOM", 64.0, "bold", blood_motion.color.WHITE, 0.0, 0.8, 120.0, 3u64)
+    assert ex.len() == 4u64
+    let x0 = anim_sample(ex[0u64], .X, 0.0, 0.0)
+    let x1 = anim_sample(ex[0u64], .X, 0.9, 0.0)
+    assert std.f32.abs(x0 - x1) > 5.0
+
+    let sticker = effects.extras.sticker_pop.sticker_pop("WOW", 72.0, "bold", blood_motion.color.WHITE, blood_motion.color.BLACK, 0.0)
+    assert sticker.len() == 2u64
+    assert anim_sample(sticker[0u64], .Scale, 0.0, 1.0) < 0.5
+
+    let path = effects.extras.text_on_path.text_on_path(fb.clone(), "around the bend", 36.0, "bold", blood_motion.color.WHITE, (-200.0, 120.0), (-60.0, -120.0), (60.0, -120.0), (200.0, 120.0), 0.0, 0.02)
+    assert path.len() >= 10u64
+}
+
+test "shape builders produce the requested geometry and animated tracks" {
+    let proto = blood_motion.layer.circle(6.0)
+    proto.fill(blood_motion.color.WHITE)
+    let rad = effects.extras.radial_repeater.radial_repeater(proto.clone(), 8u64, 80.0, 20.0, 0.04, 0.4)
+    assert rad.len() == 8u64
+    let grid = effects.extras.grid_repeater.grid_repeater(proto.clone(), 4u64, 3u64, 24.0, 24.0, 0.03, 0.35)
+    assert grid.len() == 12u64
+
+    let star = effects.extras.star_pop.star_pop(5u64, 40.0, 18.0, blood_motion.color.hex("#ffd34d"), 0.0, 0.5, 90.0)
+    assert anim_sample(star, .Scale, 0.0, 1.0) < 0.6
+
+    let dots = effects.extras.dotted_path.dotted_path((0.0, 0.0), (60.0, -80.0), (140.0, 80.0), (200.0, 0.0), 10u64, 4.0, blood_motion.color.WHITE, 0.0, 0.05)
+    assert dots.len() == 10u64
+
+    let sector = effects.extras.conic_sector.conic_sector(80.0, 220.0, 8u64, blood_motion.color.hex("#2f6bfa"), 0.0, 0.8)
+    assert sector.len() == 9u64
+    let spiro = effects.extras.spirograph.spirograph(70.0, 24.0, 40.0, 3.0, blood_motion.color.hex("#ff6bcb"), 3.0, 0.0, 1.0)
+    assert anim_sample(spiro, .TrimEnd, 0.0, 1.0) < 0.1
+    let scr = effects.extras.scribble.scribble(180.0, 24.0, 12u64, blood_motion.color.WHITE, 4.0, 0.0, 0.6, 9u64)
+    assert anim_sample(scr, .TrimEnd, 1.0, 0.0) > 0.95
+
+    let pulse = effects.extras.dot_grid_pulse.dot_grid_pulse(4u64, 3u64, 26.0, 5.0, blood_motion.color.WHITE, 0.8, 2.0)
+    assert pulse.len() == 12u64
+    let liq = effects.extras.liquid_fill.liquid_fill(120.0, 160.0, 28.0, blood_motion.color.hex("#2f6bfa"), blood_motion.color.BLACK, 0.0, 1.2)
+    assert liq.len() == 2u64
+    assert anim_sample(liq[0u64], .Y, 0.0, 0.0) > 50.0
+    assert anim_sample(liq[0u64], .Y, 1.4, 0.0) < -20.0
+
+    let stack = effects.extras.isometric_stack.isometric_stack(4u64, 90.0, 70.0, 18.0, blood_motion.color.hex("#ffb347"), blood_motion.color.hex("#ff7a59"), 0.0, 0.06)
+    assert stack.len() == 4u64
+    let cr = effects.extras.corner_radius_morph.corner_radius_morph(160.0, 100.0, 0.0, 50.0, blood_motion.color.WHITE, 0.0, 0.5, 6u64)
+    assert cr.len() == 6u64
+    let pill = effects.extras.rect_to_pill.rect_to_pill(40.0, 40.0, 240.0, 60.0, blood_motion.color.WHITE, 0.0, 0.5, 6u64)
+    assert pill.len() == 6u64
+    let dash = effects.extras.dashed_marquee.dashed_marquee(60.0, 12u64, 12.0, 4.0, blood_motion.color.WHITE, 0.0, 1.0, 2.0)
+    assert dash.len() == 1u64
+}
+
+test "UI components build their expected layer sets" {
+    let rec = effects.extras.recording_frame.recording_frame(400.0, 240.0, blood_motion.color.WHITE, 0.0, 2.0, "00:12", "bold")
+    assert rec.len() == 7u64
+    let dots = effects.extras.onboarding_dots.onboarding_dots(4u64, 4u64, 20.0, 5.0, blood_motion.color.hex("#2f6bfa"), blood_motion.color.hex("#cbd5e1"), 0.0, 0.6)
+    assert dots.len() == 4u64
+    let sheet = effects.extras.bottom_sheet.bottom_sheet(400.0, 600.0, blood_motion.color.WHITE, blood_motion.color.BLACK, "Share", "bold", 0.0, 0.5)
+    assert sheet.len() == 4u64
+    let cta = effects.extras.cta_pulse.cta_pulse("Get started", 24.0, "bold", blood_motion.color.hex("#2f6bfa"), blood_motion.color.WHITE, 0.0, 0.8)
+    assert cta.len() == 3u64
+    let heart = effects.extras.heart_pop.heart_pop(40.0, blood_motion.color.hex("#ff3b6b"), 0.0, 0.4)
+    assert heart.len() == 1u64
+    let burst = effects.extras.reaction_burst.reaction_burst(30.0, 10u64, blood_motion.color.hex("#ff3b6b"), 0.0, 0.6)
+    assert burst.len() == 10u64
+    let fb = blood_motion.layer.FontBook.new()
+    let check = effects.extras.checklist_tick.checklist_tick(fb.clone(), ["Plan", "Build", "Ship"], 22.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#2f6bfa"), 0.0, 0.15)
+    assert check.len() == 9u64
+    let keys = effects.extras.keyboard_overlay.keyboard_overlay(["Ctrl", "K"], 1u64, 20.0, "bold", blood_motion.color.WHITE, blood_motion.color.BLACK, blood_motion.color.hex("#2f6bfa"), 0.0)
+    assert keys.len() == 4u64
+    let search = effects.extras.search_dropdown.search_dropdown(fb.clone(), "blo", ["blood motion", "blood bank"], 22.0, "bold", blood_motion.color.WHITE, blood_motion.color.BLACK, blood_motion.color.hex("#2f6bfa"), 0.0, 20.0)
+    assert search.len() == 5u64
+    let qr = effects.extras.qr_reveal.qr_reveal(100.0, 9u64, blood_motion.color.BLACK, blood_motion.color.WHITE, 0.0, 0.8, 5u64)
+    assert qr.len() > 10u64
+    let btn = effects.extras.button_press.button_press("Buy", 22.0, "bold", blood_motion.color.hex("#2f6bfa"), blood_motion.color.WHITE, 0.0)
+    assert btn.len() == 3u64
+    let badge = effects.extras.badge_pop.badge_pop("NEW", 22.0, "bold", blood_motion.color.hex("#ff3b6b"), blood_motion.color.WHITE, 0.0)
+    assert badge.len() == 3u64
+    let shine = effects.extras.logo_shine.logo_shine(fb.clone(), "ACME", 48.0, "bold", blood_motion.color.WHITE, blood_motion.color.WHITE, 0.0, 0.8)
+    assert shine.len() == 2u64
+    let chat = effects.extras.chat_conversation.chat_conversation(fb.clone(), ["Hi", "Hello", "How are you?"], 20.0, "bold", blood_motion.color.WHITE, blood_motion.color.hex("#2f6bfa"), 0.0, 0.25)
+    assert chat.len() == 6u64
+}
+
+test "motion, background and data-viz builders respect counts and animate" {
+    let warp = effects.extras.starfield_warp.starfield_warp(20u64, 320.0, 180.0, blood_motion.color.WHITE, 0.0, 1.0, 4u64)
+    assert warp.len() == 20u64
+    let smoke = effects.extras.smoke.smoke(6u64, 0.0, 40.0, 40.0, 20.0, blood_motion.color.WHITE, 0.0, 1.5, 3u64)
+    assert smoke.len() == 6u64
+    assert anim_sample(smoke[0u64], .Y, 0.0, 0.0) > anim_sample(smoke[0u64], .Y, 1.2, 0.0)
+    let embers = effects.extras.embers.embers(8u64, 0.0, 40.0, 30.0, 4.0, blood_motion.color.hex("#ffb347"), 0.0, 1.5, 5u64)
+    assert embers.len() == 8u64
+    let vortex = effects.extras.vortex_spiral.vortex_spiral(10u64, 80.0, 1.5, 4.0, blood_motion.color.WHITE, 0.0, 1.2, 7u64)
+    assert vortex.len() == 10u64
+    let swirl = effects.extras.magic_swirl.magic_swirl(6u64, 40.0, 80.0, 5.0, blood_motion.color.WHITE, 0.0, 1.2)
+    assert swirl.len() == 6u64
+    let ribbons = effects.extras.paper_streamers.paper_streamers(6u64, 80.0, 12.0, blood_motion.color.WHITE, blood_motion.color.hex("#ff6bcb"), 0.0, 1.4, 2u64)
+    assert ribbons.len() == 6u64
+    let plexus = effects.extras.plexus_network.plexus_network(8u64, 200.0, 120.0, 3.0, blood_motion.color.WHITE, blood_motion.color.WHITE, 0.0, 2.0, 8u64)
+    assert plexus.len() >= 8u64
+    let rays = effects.extras.god_rays.god_rays(0.0, 0.0, 5u64, 160.0, 70.0, blood_motion.color.hex("#ffe9a8"), 0.0, 1.5)
+    assert rays.len() == 5u64
+
+    let grid = effects.extras.retro_grid.retro_grid(320.0, 180.0, 0.0, blood_motion.color.hex("#ff4fd8"), blood_motion.color.hex("#ffb347"), 1.0, 1.2)
+    assert grid.len() == 22u64
+    let irid = effects.extras.iridescent_gradient.iridescent_gradient(320.0, 180.0, 2.0)
+    assert irid.len() == 6u64
+    let burst = effects.extras.comic_halftone_burst.comic_halftone_burst(0.0, 0.0, 12u64, 120.0, blood_motion.color.hex("#ffd34d"), 0.6)
+    assert burst.len() == 24u64
+    let noise = effects.extras.noise_dissolve_backdrop.noise_dissolve_backdrop(4u64, 3u64, 6.0, blood_motion.color.WHITE, 0.0, 1.0, 2u64)
+    assert noise.len() == 12u64
+    let tiles = effects.extras.geometric_tiles.geometric_tiles(4u64, 3u64, 30.0, blood_motion.color.WHITE, blood_motion.color.hex("#ff6bcb"), 1.5, 2u64)
+    assert tiles.len() == 24u64
+    let mesh = effects.extras.wave_mesh.wave_mesh(5u64, 4u64, 24.0, 3.0, blood_motion.color.WHITE, 8.0, 0.7, 1.5)
+    assert mesh.len() == 20u64
+    let fb = blood_motion.layer.FontBook.new()
+    let rain = effects.extras.matrix_rain.matrix_rain(fb.clone(), "01", 6u64, 320.0, 180.0, 14.0, "bold", blood_motion.color.hex("#35ff8a"), 0.0, 1.6, 5u64)
+    assert rain.len() == 6u64
+
+    let cloud = effects.extras.word_cloud.word_cloud(fb.clone(), ["motion", "type", "color", "motion"], 24.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#2f6bfa"), 0.0, 0.08, 4u64)
+    assert cloud.len() == 4u64
+    let net = effects.extras.network_graph.network_graph(5u64, 0.0, 0.0, 80.0, 6.0, blood_motion.color.WHITE, blood_motion.color.WHITE, 0.0, 1.0, 6u64)
+    assert net.len() == 11u64
+    let candles = effects.extras.candlestick.candlestick([10.0, 12.0, 11.0], [12.0, 11.0, 14.0], [13.0, 12.5, 14.5], [9.5, 10.5, 10.8], 160.0, 80.0, blood_motion.color.hex("#22c55e"), blood_motion.color.hex("#ff3b6b"), 0.0, 0.8)
+    assert candles.len() == 6u64
+}
+
+test "audio-reactive builders sample the analysis and react to loudness" {
+    let an = dummy_particle_audio()
+    assert an.frames > 4u64
+    let bars = effects.extras.waveform_bars.waveform_bars(an.clone(), 12u64, 240.0, 60.0, blood_motion.color.WHITE, 0.0, 0.0)
+    assert bars.len() == 12u64
+    let sp = effects.extras.spectrum_bars.spectrum_bars(an.clone(), 200.0, 50.0, blood_motion.color.WHITE, blood_motion.color.hex("#ffb347"), 0.0, 0.0)
+    assert sp.len() == 8u64
+    let osc = effects.extras.oscilloscope.oscilloscope(an.clone(), 200.0, 40.0, blood_motion.color.WHITE, 0.0, 0.0, 16u64)
+    assert osc.len() == 17u64
+    let meter = effects.extras.volume_meter.volume_meter(an.clone(), 8u64, 24.0, 80.0, blood_motion.color.WHITE, blood_motion.color.hex("#ff6bcb"), 0.0, 0.0)
+    assert meter.len() == 8u64
+    let circ = effects.extras.circular_waveform.circular_waveform(an.clone(), 16u64, 60.0, 4.0, blood_motion.color.WHITE, 0.0, 0.0)
+    assert circ.len() == 16u64
+    let prog = effects.extras.voiceover_waveform_progress.voiceover_waveform_progress(an.clone(), 8u64, 200.0, 40.0, blood_motion.color.WHITE, blood_motion.color.hex("#2f6bfa"), 0.0, 0.0, 0.5)
+    assert prog.len() == 9u64
+    let beats = effects.extras.beat_particle_burst.beat_particle_burst(an, 0.3, 0.0, 0.0, 60.0, 4.0, blood_motion.color.WHITE, 4u64)
+    assert beats.len() >= 8u64
+}
+
+test "transition presets keep the requested duration" {
+    let z = effects.extras.zoom_out.zoom_out(0.5, 0.4)
+    assert std.f32.abs(z.duration - 0.5) < 0.001
+    let b = effects.extras.directional_blur.directional_blur(0.4, 12.0)
+    assert std.f32.abs(b.duration - 0.4) < 0.001
+    let s = effects.extras.swipe_up.swipe_up(0.45)
+    assert std.f32.abs(s.duration - 0.45) < 0.001
+    let sr = effects.extras.speed_ramp.speed_ramp(0.3, 16.0)
+    assert std.f32.abs(sr.duration - 0.3) < 0.001
+}
+
+test "extras pipeline renders deterministically at 160x90" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#111322"))
+    for l in effects.extras.dot_grid_pulse.dot_grid_pulse(6u64, 4u64, 22.0, 4.0, blood_motion.color.hex("#5b8cff"), 0.7, 1.0).view_of() { sc.add(l.clone()) }
+    sc.add(effects.extras.star_pop.star_pop(5u64, 26.0, 11.0, blood_motion.color.hex("#ffd34d"), 0.0, 0.5, 60.0))
+    for l in effects.extras.radial_repeater.radial_repeater(blood_motion.layer.circle(3.0), 6u64, 28.0, 30.0, 0.03, 0.4).view_of() { sc.add(l.clone()) }
+    let a = blood_motion.scene.render_frame(sc.clone(), fonts.clone(), 9u64)
+    let b = blood_motion.scene.render_frame(sc, fonts, 9u64)
+    assert a.len() == b.len()
+    assert a == b
+    let mut_nonbg: u64 = 0u64
+    let mut_i: u64 = 0u64
+    while mut_i + 3u64 < a.len() {
+        if a[mut_i] > 40u8 || a[mut_i + 1u64] > 40u8 || a[mut_i + 2u64] > 40u8 { mut_nonbg += 1u64 }
+        mut_i += 4u64
+    }
+    assert mut_nonbg > 20u64
+}
+

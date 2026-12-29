@@ -1,0 +1,29 @@
+/// CTA pulse: a call-to-action pill pulses with an expanding glow ring on a loop.
+namespace effects.extras.cta_pulse
+
+pub fn cta_pulse(label: str, px: f32, font: str, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba, at: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3u64)
+    let w = px * 0.6 * label.len().to_f32() + px * 2.2
+    let h = px * 2.6
+    let ring = blood_motion.layer.round_rect(w, h, h * 0.5)
+    ring.move_to(0.0, 0.0)
+    ring.fill_paint(blood_motion.color.Paint.None)
+    ring.stroke(bg, std.num.max(2.0, px * 0.12))
+    ring.start_at(at)
+    ring.animate(.Scale, effects.extras.common.wave(1.0, 0.09, 1.0 / period, 0.0, period * 3.0))
+    ring.animate(.Opacity, effects.extras.common.pulse(0.35, 0.35, 1.0 / period, 3.14159, period * 3.0))
+    out.push(ring)
+    let btn = blood_motion.layer.round_rect(w, h, h * 0.5)
+    btn.move_to(0.0, 0.0)
+    btn.fill(bg)
+    btn.add_fx(blood_motion.layer.shadow(0.0, px * 0.4, px * 0.9, 0.28))
+    btn.start_at(at)
+    btn.animate(.Scale, effects.extras.common.pulse(0.99, 0.03, 1.0 / period, 0.0, period * 3.0))
+    out.push(btn)
+    let txt = blood_motion.layer.text(label, px, font)
+    txt.move_to(0.0, 0.0)
+    txt.fill(fg)
+    txt.start_at(at)
+    out.push(txt)
+    out
+}

@@ -1,0 +1,31 @@
+/// Embers: glowing sparks rise, flicker and fade.
+namespace effects.extras.embers
+
+pub fn embers(count: u64, x: f32, y: f32, spread: f32, size: f32, color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let ox = x + effects.extras.common.signed(seed, i, 1u64) * spread
+        let delay = effects.extras.common.hash01(seed, i, 2u64) * dur * 0.35
+        let span = dur - delay
+        let dot = blood_motion.layer.circle(size * (0.4 + 0.8 * effects.extras.common.hash01(seed, i, 3u64)))
+        dot.fill(color)
+        dot.add_fx(blood_motion.layer.glow(size * 1.6, 0.75))
+        dot.start_at(at + delay)
+        dot.move_to(ox, y)
+        dot.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, y + effects.extras.common.hash01(seed, i, 4u64) * spread),
+            blood_motion.track.ke(span, y - spread * 2.4, blood_motion.ease.OUT_CUBIC),
+        ]))
+        dot.animate(.X, effects.extras.common.wave(ox, spread * 0.35, 0.8, i.to_f32(), span))
+        dot.animate(.Opacity, effects.extras.common.pulse(0.55, 0.45, 4.0, i.to_f32(), span))
+        dot.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(span, 0.2),
+        ]))
+        out.push(dot)
+        i += 1u64
+    }
+    out
+}

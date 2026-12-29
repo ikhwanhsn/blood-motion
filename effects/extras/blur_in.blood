@@ -1,0 +1,29 @@
+/// Blur-in focus pull: text starts blurred and resolves into sharp focus through stacked
+/// crossfading copies at decreasing blur radii.
+namespace effects.extras.blur_in
+
+pub fn blur_in(content: str, px: f32, font: str, fill: blood_motion.color.Rgba, at: f32, dur: f32, max_blur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4u64)
+    let copies: u64 = 4u64
+    let i: u64 = 0u64
+    while i < copies {
+        let f = i.to_f32() / (copies - 1u64).to_f32()
+        let blur = std.num.max(0.01, max_blur * (1.0 - f))
+        let l = blood_motion.layer.text(content.clone(), px, font.clone())
+        l.fill(fill)
+        l.add_fx(blood_motion.layer.blur_fx(blur))
+        l.start_at(at)
+        let t0 = dur * f * 0.8
+        let t1 = if i == copies - 1u64 { dur } else { dur * ((i.to_f32() + 1.0) / (copies - 1u64).to_f32()) * 0.8 }
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, if i == 0u64 { 1.0 } else { 0.0 }),
+            blood_motion.track.k(t0, if i == 0u64 { 1.0 } else { 0.0 }),
+            blood_motion.track.k(t0 + 0.001, if i == 0u64 { 0.0 } else { 1.0 }),
+            blood_motion.track.k(t1, 1.0),
+            blood_motion.track.k(t1 + 0.001, if i == copies - 1u64 { 1.0 } else { 0.0 }),
+        ]))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}
