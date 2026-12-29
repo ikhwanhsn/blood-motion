@@ -110,7 +110,7 @@ pub fn timeline_for(name: str) -> blood_motion.timeline.Timeline {
     tl
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let fonts = load_fonts()?
     let args = std.os.args()
     let name = arg_value(args, "--transition", "zoom-blur-out")

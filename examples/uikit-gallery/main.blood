@@ -260,7 +260,7 @@ pub fn anim_timeline() -> blood_motion.timeline.Timeline {
     tl
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let fonts = load_fonts()?
     let all = std.os.args()
     let which = if all.len() > 0u64 { all[0u64].clone() } else { "anim".clone() }

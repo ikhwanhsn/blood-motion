@@ -41,7 +41,7 @@ pub fn scene() -> blood_motion.scene.Scene {
     sc
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let fonts = load_fonts()?
     let args = std.os.args()
     provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, scene(), fonts)? }

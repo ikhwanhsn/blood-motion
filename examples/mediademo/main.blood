@@ -230,7 +230,7 @@ pub fn timeline(cache: str) -> blood_motion.timeline.Timeline needs { std.sys.Fs
     tl
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let fonts = load_fonts()?
     let args = std.os.args()
     let cache = blood_motion_cli.app.media_cache_dir(args)

@@ -397,7 +397,7 @@ fn showcase_timeline() -> blood_motion.timeline.Timeline {
     tl
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
     let fonts = load_fonts()?
     let args = std.os.args()
     if args.len() > 0u64 && args[0u64] == "sheet" {
