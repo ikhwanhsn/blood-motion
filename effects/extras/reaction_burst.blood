@@ -1,0 +1,34 @@
+/// Reaction burst: emoji-coloured pips and small hearts radiate out of a button and fade.
+namespace effects.extras.reaction_burst
+
+pub fn reaction_burst(size: f32, count: u64, color: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let ang = 6.2831853 * i.to_f32() / n.to_f32() + effects.extras.common.signed(7u64, i, 1u64) * 0.25
+        let dist = size * (1.6 + 1.4 * effects.extras.common.hash01(5u64, i, 2u64))
+        let pip = blood_motion.layer.circle(size * (0.16 + 0.12 * effects.extras.common.hash01(11u64, i, 3u64)))
+        pip.fill(color)
+        pip.start_at(at + i.to_f32() * 0.012)
+        pip.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.0, blood_motion.ease.OUT_EXPO),
+            blood_motion.track.k(dur, std.f32.cos(ang) * dist),
+        ]))
+        pip.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.0, blood_motion.ease.OUT_EXPO),
+            blood_motion.track.k(dur, std.f32.sin(ang) * dist - size * 0.4),
+        ]))
+        pip.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.08, 1.0),
+            blood_motion.track.k(dur, 0.0),
+        ]))
+        pip.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.2, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(0.3, 1.0),
+        ]))
+        out.push(pip)
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,29 @@
+/// Grid repeater: clones a prototype shape across rows and columns with a staggered reveal.
+namespace effects.extras.grid_repeater
+
+pub fn grid_repeater(proto: blood_motion.layer.Layer, cols: u64, rows: u64, gap_x: f32, gap_y: f32, stagger: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = cols * rows
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let c: u64 = 0u64
+    while c < cols {
+        let r: u64 = 0u64
+        while r < rows {
+            let l = proto.clone()
+            l.move_to((c.to_f32() - (cols - 1u64).to_f32() * 0.5) * gap_x, (r.to_f32() - (rows - 1u64).to_f32() * 0.5) * gap_y)
+            let idx = r + c
+            l.start_at(idx.to_f32() * stagger)
+            l.animate(.Scale, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.001, blood_motion.ease.OUT_BACK),
+                blood_motion.track.k(dur, 1.0),
+            ]))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(dur * 0.35, 1.0),
+            ]))
+            out.push(l)
+            r += 1u64
+        }
+        c += 1u64
+    }
+    out
+}

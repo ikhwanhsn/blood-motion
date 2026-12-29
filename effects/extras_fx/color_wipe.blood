@@ -1,0 +1,39 @@
+/// Colour wipe: sweeps from mono to full colour (or back) along a directional edge that
+/// advances with `progress` 0..1.
+namespace effects.extras_fx.color_wipe
+
+pub fn color_wipe(src: Vec<u8>, w: u64, h: u64, progress: f32, angle: f32, saturation: f32) -> Vec<u8> {
+    let p = effects.extras_fx.common.clamp01(progress)
+    let sat = std.num.max(0.0, saturation)
+    let rad = angle * 0.017453292
+    let ax = std.f32.cos(rad)
+    let ay = std.f32.sin(rad)
+    let out = src.clone()
+    let sv = src.view_of()
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    let span = std.f32.abs(ax) * wf + std.f32.abs(ay) * hf
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let u = ((x.to_f32() * ax + y.to_f32() * ay) + (std.f32.abs(ax) * wf + std.f32.abs(ay) * hf - span) * 0.0 + wf * 0.5 * std.f32.abs(ax) + hf * 0.5 * std.f32.abs(ay)) / span
+            let edge = p * 1.2 - 0.1
+            let wgt = effects.extras_fx.common.clamp01((edge - u) * 8.0 + 0.5)
+            let o = (y * w + x) * 4u64
+            let r = effects.extras_fx.common.cf(sv[o])
+            let g = effects.extras_fx.common.cf(sv[o + 1u64])
+            let b = effects.extras_fx.common.cf(sv[o + 2u64])
+            let l = effects.extras_fx.common.luma(r, g, b)
+            let lr = l + (r - l) * sat
+            let lg = l + (g - l) * sat
+            let lb = l + (b - l) * sat
+            out[o] = effects.extras_fx.common.to_byte(l + (lr - l) * wgt)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(l + (lg - l) * wgt)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(l + (lb - l) * wgt)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

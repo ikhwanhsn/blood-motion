@@ -1,0 +1,26 @@
+/// Marker highlight: a coloured swipe grows behind the active words, then the text sits over it.
+namespace effects.extras.marker_highlight
+
+pub fn marker_highlight(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, ink: blood_motion.color.Rgba, marker: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2u64)
+    let tw = effects.extras.common.text_width(fonts, font.clone(), content, px, 0.0)
+    let bar = blood_motion.layer.round_rect(tw + px * 0.4, px * 0.72, px * 0.16)
+    bar.move_to(px * 0.2, px * 0.32)
+    bar.fill(marker)
+    bar.alpha(0.72)
+    bar.start_at(at)
+    bar.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.02),
+        blood_motion.track.ke(dur, 1.0, blood_motion.ease.OUT_EXPO),
+    ]))
+    out.push(bar)
+    let txt = blood_motion.layer.text(content, px, font)
+    txt.align("left")
+    txt.anchor(.TopLeft)
+    txt.move_to(-tw * 0.5, -px * 0.62)
+    txt.fill(ink)
+    txt.start_at(at + dur * 0.35)
+    txt.enter_fade(dur * 0.5)
+    out.push(txt)
+    out
+}

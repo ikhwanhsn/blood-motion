@@ -1,0 +1,47 @@
+/// Retro grid: a wireframe perspective grid racing toward a neon horizon.
+namespace effects.extras.retro_grid
+
+pub fn retro_grid(w: f32, h: f32, horizon_y: f32, line_color: blood_motion.color.Rgba, glow_color: blood_motion.color.Rgba, speed: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(32u64)
+    let horizon = blood_motion.layer.rect(w, 1.6)
+    horizon.move_to(0.0, horizon_y)
+    horizon.fill(glow_color)
+    horizon.add_fx(blood_motion.layer.glow(18.0, 0.8))
+    out.push(horizon)
+    let floor_h = h * 0.5 - horizon_y
+    let rows: u64 = 10u64
+    let r: u64 = 0u64
+    while r < rows {
+        let base = (r + 1u64).to_f32() / rows.to_f32()
+        let y0 = horizon_y + floor_h * (0.08 + 0.92 * base * base)
+        let line = blood_motion.layer.line(w * 1.1, 0.0)
+        line.move_to(-w * 0.55, y0)
+        line.stroke(line_color.with_alpha(0.55), 1.4)
+        line.start_at(0.0)
+        let mut_ks = Vec.with_capacity<blood_motion.track.Key>(9u64)
+        let k: u64 = 0u64
+        while k <= 8u64 {
+            let t = dur * k.to_f32() / 8.0
+            let u = (k.to_f32() * speed / 8.0) % 1.0
+            let yy = horizon_y + floor_h * (0.08 + 0.92 * u)
+            mut_ks.push(blood_motion.track.k(t, yy))
+            k += 1u64
+        }
+        line.animate(.Y, blood_motion.track.Track.of(mut_ks.view_of()))
+        out.push(line)
+        r += 1u64
+    }
+    let cols: u64 = 11u64
+    let c: u64 = 0u64
+    while c < cols {
+        let xf = (c.to_f32() / (cols - 1u64).to_f32() - 0.5) * 2.0
+        let x_top = xf * w * 0.06
+        let x_bot = xf * w * 0.85
+        let l = blood_motion.layer.line(x_bot - x_top, floor_h)
+        l.move_to(x_top, horizon_y)
+        l.stroke(line_color.with_alpha(0.45), 1.3)
+        out.push(l)
+        c += 1u64
+    }
+    out
+}

@@ -1,0 +1,23 @@
+/// Dashed marquee: short dashes ride a circle, rotating continuously for a marching-stroke loop.
+namespace effects.extras.dashed_marquee
+
+pub fn dashed_marquee(radius: f32, dashes: u64, dash_w: f32, dash_h: f32, color: blood_motion.color.Rgba, start_deg: f32, turns: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1u64)
+    let n = if dashes < 3u64 { 3u64 } else { dashes }
+    let kids = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let a = 6.2831853 * i.to_f32() / n.to_f32()
+        let d = blood_motion.layer.round_rect(dash_w, dash_h, dash_h * 0.5)
+        d.move_to(std.f32.cos(a) * radius, std.f32.sin(a) * radius)
+        d.rotate_to(a * 57.29578 + 90.0)
+        d.fill(color)
+        kids.push(d)
+        i += 1u64
+    }
+    let g = blood_motion.layer.group(kids)
+    g.rotate_to(start_deg)
+    g.animate(.Rotate, effects.extras.common.ramp(start_deg, start_deg + 360.0 * turns, period))
+    out.push(g)
+    out
+}

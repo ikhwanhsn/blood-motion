@@ -1,0 +1,23 @@
+/// Strikethrough wipe: a line draws across the text to negate it.
+namespace effects.extras.strikethrough
+
+pub fn strikethrough(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, ink: blood_motion.color.Rgba, line: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2u64)
+    let tw = effects.extras.common.text_width(fonts, font.clone(), content, px, 0.0)
+    let txt = blood_motion.layer.text(content, px, font)
+    txt.move_to(0.0, 0.0)
+    txt.fill(ink)
+    txt.start_at(at)
+    txt.enter_fade(0.3)
+    out.push(txt)
+    let bar = blood_motion.layer.line(tw, 0.0)
+    bar.move_to(-tw * 0.5, px * 0.02)
+    bar.stroke(line, std.num.max(2.0, px * 0.075))
+    bar.start_at(at + dur * 0.30)
+    bar.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(dur, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    out.push(bar)
+    out
+}

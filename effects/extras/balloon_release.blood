@@ -1,0 +1,38 @@
+/// Balloon release: balloons rise with a sway and drift out of frame.
+namespace effects.extras.balloon_release
+
+pub fn balloon_release(count: u64, spread: f32, size: f32, color: blood_motion.color.Rgba, color2: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n * 3u64)
+    let i: u64 = 0u64
+    while i < n {
+        let x = effects.extras.common.signed(seed, i, 1u64) * spread
+        let c = if i % 2u64 == 0u64 { color } else { color2 }
+        let y0 = size * 0.6 + effects.extras.common.hash01(seed, i, 2u64) * size * 1.2
+        let body = blood_motion.layer.ellipse(size * 0.72, size)
+        body.fill(c)
+        body.move_to(x, y0)
+        body.add_fx(blood_motion.layer.shadow(0.0, size * 0.2, size * 0.5, 0.18))
+        body.animate(.Y, effects.extras.common.curve(y0, -size * 2.6, 0.0, dur))
+        body.animate(.X, effects.extras.common.wave(x, size * 0.6, 0.55, i.to_f32(), dur))
+        body.animate(.Rotate, effects.extras.common.wave(0.0, 6.0, 0.4, i.to_f32() * 1.7, dur))
+        body.start_at(at)
+        out.push(body)
+        let knot = blood_motion.layer.circle(size * 0.14)
+        knot.fill(c.with_alpha(0.8))
+        knot.move_to(x, y0 + size * 1.08)
+        knot.animate(.Y, effects.extras.common.curve(y0 + size * 1.08, -size * 2.6, 0.0, dur))
+        knot.animate(.X, effects.extras.common.wave(x, size * 0.6, 0.55, i.to_f32(), dur))
+        knot.start_at(at)
+        out.push(knot)
+        let string = blood_motion.layer.line(0.0, size * 1.4)
+        string.move_to(x, y0 + size * 1.7)
+        string.stroke(color.with_alpha(0.5), std.num.max(1.0, size * 0.045))
+        string.animate(.Y, effects.extras.common.curve(y0 + size * 1.7, -size * 2.6, 0.0, dur))
+        string.animate(.X, effects.extras.common.wave(x, size * 0.6, 0.55, i.to_f32(), dur))
+        string.start_at(at)
+        out.push(string)
+        i += 1u64
+    }
+    out
+}

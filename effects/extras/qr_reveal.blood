@@ -1,0 +1,66 @@
+/// QR reveal: a deterministic QR-style module grid blooms in with a scanning line passing over.
+namespace effects.extras.qr_reveal
+
+pub fn qr_reveal(size: f32, modules: u64, ink: blood_motion.color.Rgba, paper: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = if modules < 7u64 { 7u64 } else { modules }
+    let cell = size / n.to_f32()
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n * n + 2u64)
+    let card = blood_motion.layer.round_rect(size + cell * 2.0, size + cell * 2.0, cell * 1.1)
+    card.move_to(0.0, 0.0)
+    card.fill(paper)
+    card.add_fx(blood_motion.layer.shadow(0.0, cell * 0.8, cell * 1.6, 0.16))
+    out.push(card)
+    let finder = blood_motion.layer.round_rect(cell * 3.2, cell * 3.2, cell * 0.5)
+    finder.move_to(-size * 0.5 + cell * 1.9, -size * 0.5 + cell * 1.9)
+    finder.fill_paint(blood_motion.color.Paint.None)
+    finder.stroke(ink, cell * 0.6)
+    out.push(finder)
+    let finder2 = blood_motion.layer.round_rect(cell * 1.2, cell * 1.2, cell * 0.2)
+    finder2.move_to(-size * 0.5 + cell * 1.9, -size * 0.5 + cell * 1.9)
+    finder2.fill(ink)
+    out.push(finder2)
+    let r: u64 = 0u64
+    while r < n {
+        let c: u64 = 0u64
+        while c < n {
+            let fsz: u64 = if n >= 12u64 { n / 4u64 } else { 3u64 }
+            let in_finder = (c < fsz && r < fsz) || (c < fsz && r >= n - fsz) || (c >= n - fsz && r < fsz)
+            let on = !in_finder && effects.extras.common.hash01(seed, r * n + c, 5u64) > 0.47
+            if on {
+                let m = blood_motion.layer.round_rect(cell * 0.86, cell * 0.86, cell * 0.18)
+                m.move_to(-size * 0.5 + cell * (c.to_f32() + 0.5), -size * 0.5 + cell * (r.to_f32() + 0.5))
+                m.fill(ink)
+                let order = (r + c).to_f32() / (2.0 * n.to_f32())
+                m.start_at(at + dur * order * 0.75)
+                m.animate(.Scale, blood_motion.track.Track.of([
+                    blood_motion.track.ke(0.0, 0.001, blood_motion.ease.OUT_BACK),
+                    blood_motion.track.k(0.18, 1.0),
+                ]))
+                m.animate(.Opacity, blood_motion.track.Track.of([
+                    blood_motion.track.k(0.0, 0.0),
+                    blood_motion.track.k(0.06, 1.0),
+                ]))
+                out.push(m)
+            }
+            c += 1u64
+        }
+        r += 1u64
+    }
+    let scan = blood_motion.layer.round_rect(size + cell * 1.4, cell * 0.5, cell * 0.25)
+    scan.move_to(0.0, -size * 0.55)
+    scan.fill(blood_motion.color.hex("#3f8cff"))
+    scan.add_fx(blood_motion.layer.glow(cell * 1.2, 0.8))
+    scan.start_at(at + dur * 0.2)
+    scan.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, -size * 0.55, blood_motion.ease.IN_OUT_CUBIC),
+        blood_motion.track.k(0.75, size * 0.55),
+    ]))
+    scan.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.15, 0.85),
+        blood_motion.track.k(0.75, 0.85),
+        blood_motion.track.k(0.9, 0.0),
+    ]))
+    out.push(scan)
+    out
+}

@@ -1,0 +1,35 @@
+/// Matrix code rain: columns of falling glyphs cascade down a dark field.
+namespace effects.extras.matrix_rain
+
+pub fn matrix_rain(fonts: blood_motion.layer.FontBook, glyphs: str, columns: u64, w: f32, h: f32, px: f32, font: str, color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let cols = std.num.max(1u64, columns)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(cols)
+    let i: u64 = 0u64
+    while i < cols {
+        let col_x = -w * 0.5 + w * (i.to_f32() + 0.5) / cols.to_f32()
+        let mut_str = ""
+        let gcount = 7u64
+        let k: u64 = 0u64
+        while k < gcount {
+            let gi = (effects.extras.common.hash01(seed, i * 13u64 + k, 2u64) * glyphs.len().to_f32()).to_u64() % std.num.max(1u64, glyphs.len())
+            mut_str.push(glyphs[gi..gi + 1u64].clone())
+            if k + 1u64 < gcount { mut_str.push("\n") }
+            k += 1u64
+        }
+        let col = blood_motion.layer.text(mut_str, px, font.clone())
+        col.leading(1.0)
+        col.move_to(col_x, 0.0)
+        col.fill(color)
+        col.start_at(at + effects.extras.common.hash01(seed, i, 3u64) * dur * 0.4)
+        let span = dur
+        col.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, -h * 0.7),
+            blood_motion.track.k(span, h * 0.7),
+        ]))
+        col.animate(.Opacity, effects.extras.common.pulse(0.55, 0.45, 1.1, i.to_f32(), span))
+        out.push(col)
+        i += 1u64
+    }
+    let _ = fonts
+    out
+}

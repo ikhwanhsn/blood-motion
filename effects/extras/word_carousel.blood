@@ -1,0 +1,38 @@
+/// Word carousel: a fixed lead word stays while alternatives roll through beside it on a hold.
+namespace effects.extras.word_carousel
+
+pub fn word_carousel(fonts: blood_motion.layer.FontBook, lead: str, words: Vec<str>, px: f32, font: str, ink: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, at: f32, hold: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(words.len() + 1u64)
+    let lead_w = effects.extras.common.text_width(fonts.clone(), font.clone(), lead.clone(), px, 0.0)
+    let base = blood_motion.layer.text(lead, px, font.clone())
+    base.move_to(-lead_w * 0.5, 0.0)
+    base.fill(ink)
+    base.start_at(at)
+    base.enter_fade(0.3)
+    out.push(base)
+    let i: u64 = 0u64
+    for w in words.view_of() {
+        let ww = effects.extras.common.text_width(fonts.clone(), font.clone(), w.clone(), px, 0.0)
+        let l = blood_motion.layer.text(w.clone(), px, font.clone())
+        l.move_to(lead_w * 0.5 + px * 0.3 + ww * 0.5, 0.0)
+        l.fill(accent)
+        let t0 = at + i.to_f32() * hold
+        let t1 = t0 + hold
+        l.start_at(t0)
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.08, 1.0),
+            blood_motion.track.k(hold - 0.06, 1.0),
+            blood_motion.track.k(hold, 0.0),
+            blood_motion.track.k(10000.0, if i + 1u64 == words.len() { 1.0 } else { 0.0 }),
+        ]))
+        l.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, px * 0.55, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(0.32, 0.0),
+        ]))
+        let _ = t1
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

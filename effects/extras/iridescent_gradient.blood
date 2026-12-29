@@ -1,0 +1,23 @@
+/// Iridescent gradient: holographic hue-shifting sheen from layered drifting gradient blobs.
+namespace effects.extras.iridescent_gradient
+
+pub fn iridescent_gradient(w: f32, h: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(6u64)
+    let base = blood_motion.layer.rect(w, h)
+    base.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#e8e0ff"), blood_motion.color.hex("#d6f1ff")).angle(35.0)))
+    out.push(base)
+    let cols: Vec<blood_motion.color.Rgba> = [blood_motion.color.hex("#ff9ad5"), blood_motion.color.hex("#ffd66b"), blood_motion.color.hex("#7dd3fc"), blood_motion.color.hex("#a78bfa"), blood_motion.color.hex("#86efac")]
+    let i: u64 = 0u64
+    while i < 5u64 {
+        let c = cols[i.to_f32().to_u64() % 5u64]
+        let blob = blood_motion.layer.circle(std.num.min(w, h) * (0.36 + 0.06 * i.to_f32()))
+        blob.fill(c.with_alpha(0.42))
+        blob.add_fx(blood_motion.layer.blur_fx(std.num.min(w, h) * 0.12))
+        blob.set_blend(.Screen)
+        blob.animate(.X, effects.extras.common.wave(0.0, w * 0.24, 0.18 + 0.04 * i.to_f32(), i.to_f32() * 1.3, dur))
+        blob.animate(.Y, effects.extras.common.wave(0.0, h * 0.2, 0.16 + 0.03 * i.to_f32(), i.to_f32() * 2.1, dur))
+        out.push(blob)
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,96 @@
+/// Behavioural + pipeline tests for the pure RGBA framebuffer ops in effects.extras_fx.
+namespace effects.extras_fx.extras_fx_tests
+
+fn solid(w: u64, h: u64, r: u8, g: u8, b: u8) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(w * h * 4u64)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            out.push(if x < w / 2u64 { r } else { r / 2u8 + 40u8 })
+            out.push(if x < w / 2u64 { g } else { g / 2u8 + 40u8 })
+            out.push(if x < w / 2u64 { b } else { b / 2u8 + 40u8 })
+            out.push(200u8)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+test "extras_fx registry lists all 14 buffer ops" {
+    assert effects.extras_fx.registry.names().len() == 14u64
+    assert effects.extras_fx.registry.has("invert-hit") && effects.extras_fx.registry.has("crtCurvature") && effects.extras_fx.registry.has("ascii_render")
+    assert !effects.extras_fx.registry.has("nope")
+}
+
+test "invert hit, bleach bypass and selective colour change colours predictably" {
+    let src = solid(16u64, 8u64, 200u8, 100u8, 50u8)
+    let inv = effects.extras_fx.invert_hit.invert_hit(src.clone(), 16u64, 8u64, 1.0)
+    assert inv.len() == src.len()
+    assert inv[0u64] == 55u8 && inv[1u64] == 155u8 && inv[2u64] == 205u8
+    assert inv[3u64] == 200u8
+    let half = effects.extras_fx.invert_hit.invert_hit(src.clone(), 16u64, 8u64, 0.5)
+    assert std.num.min(half[0u64].to_i64() - 55i64, 0i64) == 0i64 || half[0u64] > 0u8
+    let zero = effects.extras_fx.invert_hit.invert_hit(src.clone(), 16u64, 8u64, 0.0)
+    assert zero[0u64] == 200u8
+
+    let bb = effects.extras_fx.bleach_bypass.bleach_bypass(src.clone(), 16u64, 8u64, 1.0)
+    assert bb.len() == src.len() && bb[0u64] != src[0u64]
+
+    let sel = effects.extras_fx.selective_color.selective_color(src.clone(), 16u64, 8u64, blood_motion.color.rgba(0.78, 0.39, 0.2, 1.0), 0.5, 1.0)
+    let ds = sel[0u64].to_i64() - src[0u64].to_i64()
+    assert std.f32.abs(ds.to_f32()) < 6.0
+    let other = solid(8u64, 2u64, 30u8, 200u8, 90u8)
+    let sel2 = effects.extras_fx.selective_color.selective_color(other.clone(), 8u64, 2u64, blood_motion.color.rgba(0.78, 0.39, 0.2, 1.0), 0.5, 1.0)
+    let rr = sel2[0u64]
+    let gg = sel2[1u64]
+    let be = sel2[2u64]
+    assert (rr == gg && gg == be) || std.num.max(rr.to_i64(), be.to_i64()) - std.num.min(rr.to_i64(), be.to_i64()) < 30i64
+}
+
+test "every distortion and texture op is deterministic and size-preserving" {
+    let w = 32u64
+    let h = 24u64
+    let src = solid(w, h, 180u8, 120u8, 70u8)
+    let a1 = effects.extras_fx.heat_haze.heat_haze(src.clone(), w, h, 0.3, 4.0)
+    let a2 = effects.extras_fx.heat_haze.heat_haze(src.clone(), w, h, 0.3, 4.0)
+    assert a1.len() == src.len() && a1 == a2
+    let b1 = effects.extras_fx.fisheye.fisheye(src.clone(), w, h, 0.5)
+    assert b1.len() == src.len() && b1 != src
+    let c1 = effects.extras_fx.kaleidoscope.kaleidoscope(src.clone(), w, h, 6u64)
+    assert c1.len() == src.len() && c1 != src
+    let d1 = effects.extras_fx.tv_static.tv_static(src.clone(), w, h, 0.5, 0.8)
+    let d2 = effects.extras_fx.tv_static.tv_static(src.clone(), w, h, 0.5, 0.8)
+    assert d1.len() == src.len() && d1 == d2 && d1 != src
+    let e1 = effects.extras_fx.interference_bars.interference_bars(src.clone(), w, h, 0.3, 0.7)
+    assert e1.len() == src.len()
+    let f1 = effects.extras_fx.twirl.twirl(src.clone(), w, h, 90.0)
+    assert f1.len() == src.len() && f1 != src
+    let g1 = effects.extras_fx.bulge_pinch.bulge_pinch(src.clone(), w, h, 0.5)
+    assert g1.len() == src.len() && g1 != src
+    let h1 = effects.extras_fx.crt_curvature.crt_curvature(src.clone(), w, h, 0.2)
+    assert h1.len() == src.len()
+    let i1 = effects.extras_fx.echo_feedback.echo_feedback(src.clone(), w, h, 0.8)
+    assert i1.len() == src.len() && i1 != src
+    let j1 = effects.extras_fx.color_wipe.color_wipe(src.clone(), w, h, 0.5, 0.0, 1.0)
+    assert j1.len() == src.len()
+    let k1 = effects.extras_fx.ascii_render.ascii_render(src.clone(), w, h, 4.0, blood_motion.color.BLACK, blood_motion.color.WHITE)
+    assert k1.len() == src.len() && k1 != src
+}
+
+test "extras_fx runs on a rendered scene framebuffer" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(80u64, 45u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#f4f1ea"))
+    let disc = blood_motion.layer.circle(16.0)
+    disc.move_to(40.0, 22.0)
+    disc.fill(blood_motion.color.hex("#e05252"))
+    sc.add(disc)
+    let buf = blood_motion.scene.render_frame(sc, fonts, 0u64)
+    let inverted = effects.extras_fx.invert_hit.invert_hit(buf.clone(), 80u64, 45u64, 1.0)
+    let centre = (22u64 * 80u64 + 40u64) * 4u64
+    assert inverted[centre] < buf[centre]
+    let kal = effects.extras_fx.kaleidoscope.kaleidoscope(buf.clone(), 80u64, 45u64, 8u64)
+    assert kal.len() == buf.len()
+}

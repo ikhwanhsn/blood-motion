@@ -1,0 +1,35 @@
+/// Smoke: soft wispy plumes rise, swell and dissipate.
+namespace effects.extras.smoke
+
+pub fn smoke(count: u64, x: f32, y: f32, spread: f32, size: f32, color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let ox = x + effects.extras.common.signed(seed, i, 1u64) * spread * 0.3
+        let delay = effects.extras.common.hash01(seed, i, 2u64) * dur * 0.4
+        let span = dur - delay
+        let blob = blood_motion.layer.circle(size * (0.6 + 0.5 * effects.extras.common.hash01(seed, i, 3u64)))
+        blob.fill(color)
+        blob.add_fx(blood_motion.layer.blur_fx(size * 0.55))
+        blob.start_at(at + delay)
+        blob.move_to(ox, y)
+        blob.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, y, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(span, y - size * 3.2),
+        ]))
+        blob.animate(.X, effects.extras.common.wave(ox, size * 0.8, 0.5, i.to_f32(), span))
+        blob.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.4),
+            blood_motion.track.k(span, 2.2),
+        ]))
+        blob.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(span * 0.25, 0.42),
+            blood_motion.track.k(span, 0.0),
+        ]))
+        out.push(blob)
+        i += 1u64
+    }
+    out
+}

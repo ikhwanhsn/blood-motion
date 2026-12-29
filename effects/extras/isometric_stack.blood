@@ -1,0 +1,42 @@
+/// Isometric stack: flat parallelogram layers lift off into a stepped isometric stack.
+namespace effects.extras.isometric_stack
+
+fn iso_d(w: f32, h: f32) -> str {
+    let bw = w * 0.5
+    let bh = h * 0.5
+    let dx = w * 0.28
+    let dy = h * 0.16
+    let x0 = 0.0 - bw + dx
+    let y0 = 0.0 - bh - dy
+    let y1 = 0.0 - bh
+    let x2 = bw - dx
+    let y3 = bh - dy
+    let x3 = 0.0 - bw
+    "M $x0 $y0 L $bw $y1 L $x2 $bh L $x3 $y3 Z"
+}
+
+pub fn isometric_stack(count: u64, w: f32, h: f32, lift: f32, color: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, at: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = if count < 1u64 { 1u64 } else { count }
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let l = blood_motion.layer.path(iso_d(w, h))
+        let c = if i % 2u64 == 0u64 { color } else { accent }
+        l.fill(c.with_alpha(0.95))
+        l.stroke(c, 2.0)
+        l.add_fx(blood_motion.layer.shadow(0.0, 12.0, 18.0, 0.16))
+        l.move_to(0.0, 0.0)
+        l.start_at(at + i.to_f32() * stagger)
+        l.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, i.to_f32() * lift + h * 1.2, blood_motion.ease.OUT_EXPO),
+            blood_motion.track.k(stagger * 4.0 + 0.4, -i.to_f32() * lift),
+        ]))
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.16, 1.0),
+        ]))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

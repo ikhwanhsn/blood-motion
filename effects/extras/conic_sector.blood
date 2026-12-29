@@ -1,0 +1,43 @@
+/// Conic sector reveal: triangular wedges fill a circle clockwise, revealing a coloured sector.
+namespace effects.extras.conic_sector
+
+fn wedge_d(radius: f32, a0: f32, a1: f32) -> str {
+    let steps = std.num.max(1u64, ((a1 - a0) / 0.12).to_u64() + 1u64)
+    let mut_d = "M 0 0 L $radius 0"
+    let mut_d2 = ""
+    let i: u64 = 0u64
+    while i <= steps {
+        let a = a0 + (a1 - a0) * i.to_f32() / steps.to_f32()
+        let x = std.f32.cos(a - 1.5707963) * radius
+        let y = std.f32.sin(a - 1.5707963) * radius
+        mut_d2 = "$mut_d2 L $x $y"
+        i += 1u64
+    }
+    "$mut_d$mut_d2 Z"
+}
+
+pub fn conic_sector(radius: f32, angle_deg: f32, wedges: u64, fill: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = if wedges < 2u64 { 2u64 } else { wedges }
+    let total = angle_deg * 0.0174532925
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n + 1u64)
+    let track = blood_motion.layer.circle(radius)
+    track.move_to(0.0, 0.0)
+    track.fill_paint(blood_motion.color.Paint.None)
+    track.stroke(fill.with_alpha(0.22), std.num.max(2.0, radius * 0.04))
+    out.push(track)
+    let i: u64 = 0u64
+    while i < n {
+        let a0 = total * i.to_f32() / n.to_f32()
+        let a1 = total * (i.to_f32() + 1.0) / n.to_f32()
+        let w = blood_motion.layer.path(wedge_d(radius, a0, a1))
+        w.fill(fill)
+        w.start_at(at + dur * i.to_f32() / n.to_f32())
+        w.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.08, 1.0),
+        ]))
+        out.push(w)
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,6 @@
+/// Swipe-up scroll transition preset: social-feed vertical push.
+namespace effects.extras.swipe_up
+
+pub fn swipe_up(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.Transition.with_ease(blood_motion.timeline.slide(duration, 90.0, true), blood_motion.ease.IN_OUT_CUBIC)
+}

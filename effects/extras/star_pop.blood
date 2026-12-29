@@ -1,0 +1,14 @@
+/// Star pop: a star or polygon scales in with overshoot and a quick spin.
+namespace effects.extras.star_pop
+
+pub fn star_pop(points: u64, outer: f32, inner: f32, fill: blood_motion.color.Rgba, at: f32, dur: f32, spin: f32) -> blood_motion.layer.Layer {
+    let s = blood_motion.layer.star(points, outer, inner)
+    s.fill(fill)
+    s.start_at(at)
+    s.animate(.Scale, blood_motion.track.spring_track(0.0, 0.05, 1.0, blood_motion.ease.BOUNCY))
+    s.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, spin, blood_motion.ease.OUT_EXPO),
+        blood_motion.track.k(dur, 0.0),
+    ]))
+    s
+}

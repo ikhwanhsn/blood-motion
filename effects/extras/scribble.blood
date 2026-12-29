@@ -1,0 +1,25 @@
+/// Scribble draw: a chaotic hand-drawn squiggle draws on along its path.
+namespace effects.extras.scribble
+
+pub fn scribble(w: f32, amp: f32, points: u64, color: blood_motion.color.Rgba, width: f32, at: f32, dur: f32, seed: u64) -> blood_motion.layer.Layer {
+    let n = std.num.max(4u64, points)
+    let mut_d = "M $(-w * 0.5) 0"
+    let i: u64 = 1u64
+    while i <= n {
+        let x = -w * 0.5 + w * i.to_f32() / n.to_f32()
+        let y = effects.extras.common.signed(seed, i, 1u64) * amp + std.f32.sin(i.to_f32() * 0.7) * amp * 0.3
+        let pxx = x
+        let pxy = y
+        mut_d = "$mut_d L $pxx $pxy"
+        i += 1u64
+    }
+    let path = blood_motion.layer.path(mut_d)
+    path.fill_paint(blood_motion.color.Paint.None)
+    path.stroke(color, width)
+    path.start_at(at)
+    path.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(dur, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    path
+}

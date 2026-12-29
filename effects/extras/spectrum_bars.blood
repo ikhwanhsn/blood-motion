@@ -1,0 +1,30 @@
+/// Spectrum bars: the eight FFT bands animate as a bar chart.
+namespace effects.extras.spectrum_bars
+
+pub fn spectrum_bars(an: blood_motion.audio.Analysis, w: f32, h: f32, color: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, x: f32, y: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = blood_motion.audio.BANDS
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let bw = w / n.to_f32() * 0.68
+    let i: u64 = 0u64
+    while i < n {
+        let bx = x - w * 0.5 + w * (i.to_f32() + 0.5) / n.to_f32()
+        let bar = blood_motion.layer.round_rect(bw, h, bw * 0.4)
+        bar.move_to(bx, y)
+        bar.fill(if i % 2u64 == 0u64 { color } else { accent })
+        let ks_s = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+        let ks_y = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+        let mut_f: u64 = 0u64
+        while mut_f < an.frames {
+            let v = std.num.max(0.03, effects.extras.audio_common.band_at(an.clone(), mut_f, i))
+            let t = mut_f.to_f32() / an.fps.to_f32()
+            ks_s.push(blood_motion.track.k(t, v))
+            ks_y.push(blood_motion.track.k(t, y - h * v * 0.5))
+            mut_f += 1u64
+        }
+        bar.animate(.Scale, blood_motion.track.Track.of(ks_s.view_of()))
+        bar.animate(.Y, blood_motion.track.Track.of(ks_y.view_of()))
+        out.push(bar)
+        i += 1u64
+    }
+    out
+}

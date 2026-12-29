@@ -1,0 +1,32 @@
+/// Oscilloscope: a scrolling waveform trace built from a row of beads that follow the signal.
+namespace effects.extras.oscilloscope
+
+pub fn oscilloscope(an: blood_motion.audio.Analysis, w: f32, h: f32, color: blood_motion.color.Rgba, x: f32, y: f32, points: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(4u64, points)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let r = std.num.max(1.6, h * 0.035)
+    let i: u64 = 0u64
+    while i < n {
+        let px = x - w * 0.5 + w * i.to_f32() / (n - 1u64).to_f32()
+        let dot = blood_motion.layer.circle(r)
+        dot.move_to(px, y)
+        dot.fill(color)
+        dot.add_fx(blood_motion.layer.glow(r * 1.8, 0.6))
+        let ks = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+        let mut_f: u64 = 0u64
+        while mut_f < an.frames {
+            let idx = (mut_f + i * 3u64) % std.num.max(1u64, an.frames)
+            let v = effects.extras.audio_common.wave_at(an.clone(), idx)
+            ks.push(blood_motion.track.k(mut_f.to_f32() / an.fps.to_f32(), y - (v * 2.0 - 1.0) * h * 0.5))
+            mut_f += 1u64
+        }
+        dot.animate(.Y, blood_motion.track.Track.of(ks.view_of()))
+        out.push(dot)
+        i += 1u64
+    }
+    let baseline = blood_motion.layer.line(w, 0.0)
+    baseline.move_to(x - w * 0.5, y)
+    baseline.stroke(color.with_alpha(0.25), std.num.max(1.0, r * 0.4))
+    out.push(baseline)
+    out
+}

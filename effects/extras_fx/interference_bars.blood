@@ -1,0 +1,27 @@
+/// Interference bars: soft vertical signal bars rolling across the frame over time.
+namespace effects.extras_fx.interference_bars
+
+pub fn interference_bars(src: Vec<u8>, w: u64, h: u64, t: f32, amount: f32) -> Vec<u8> {
+    let k = effects.extras_fx.common.clamp01(amount)
+    let out = src.clone()
+    let sv = src.view_of()
+    let x: u64 = 0u64
+    while x < w {
+        let xf = x.to_f32() / w.to_f32()
+        let bar = 0.5 + 0.5 * std.f32.sin(xf * 26.0 + t * 7.0)
+        let band = if bar > 0.72 { (bar - 0.72) * 2.6 } else { 0.0 }
+        let shift = bar * 6.0 * k
+        let y: u64 = 0u64
+        while y < h {
+            let (r, g, b, a) = effects.extras_fx.common.sample(sv, w, h, x.to_f32(), y.to_f32() + shift)
+            let o = (y * w + x) * 4u64
+            out[o] = effects.extras_fx.common.to_byte(r + band * k * 0.7)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(g + band * k * 0.55)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(b + band * k)
+            out[o + 3u64] = effects.extras_fx.common.to_byte(a)
+            y += 1u64
+        }
+        x += 1u64
+    }
+    out
+}

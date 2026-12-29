@@ -1,0 +1,38 @@
+/// Button hover / press: a button lifts on hover and depresses with a spring on click.
+namespace effects.extras.button_press
+
+pub fn button_press(label: str, px: f32, font: str, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3u64)
+    let w = px * 0.6 * label.len().to_f32() + px * 2.4
+    let h = px * 2.5
+    let sh = blood_motion.layer.round_rect(w, h, h * 0.32)
+    sh.move_to(0.0, px * 0.34)
+    sh.fill(bg.with_alpha(0.28))
+    sh.add_fx(blood_motion.layer.blur_fx(px * 0.4))
+    out.push(sh)
+    let btn = blood_motion.layer.round_rect(w, h, h * 0.32)
+    btn.move_to(0.0, 0.0)
+    btn.fill(bg)
+    btn.start_at(at)
+    btn.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.5, 1.0),
+        blood_motion.track.k(0.7, 1.045),
+        blood_motion.track.k(0.95, 0.93),
+        blood_motion.track.ke(1.2, 1.0, blood_motion.ease.OUT_BACK),
+    ]))
+    btn.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.5, 0.0),
+        blood_motion.track.k(0.7, -px * 0.16),
+        blood_motion.track.k(0.95, px * 0.14),
+        blood_motion.track.ke(1.2, 0.0, blood_motion.ease.OUT_BACK),
+    ]))
+    out.push(btn)
+    let txt = blood_motion.layer.text(label, px, font)
+    txt.move_to(0.0, 0.0)
+    txt.fill(fg)
+    txt.start_at(at)
+    out.push(txt)
+    out
+}

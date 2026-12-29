@@ -1,0 +1,35 @@
+/// CRT curvature: barrel-distorts the frame into a rounded tube with a phosphor glow and
+/// darkened corners; `amount` 0..0.4 controls the bend.
+namespace effects.extras_fx.crt_curvature
+
+pub fn crt_curvature(src: Vec<u8>, w: u64, h: u64, amount: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let k = effects.extras_fx.common.clamp01(amount)
+    let cx = (w.to_f32() - 1.0) * 0.5
+    let cy = (h.to_f32() - 1.0) * 0.5
+    let mut_y: u64 = 0u64
+    while mut_y < h {
+        let mut_x: u64 = 0u64
+        while mut_x < w {
+            let nx = (mut_x.to_f32() - cx) / cx
+            let ny = (mut_y.to_f32() - cy) / cy
+            let r2 = nx * nx + ny * ny
+            let d = 1.0 + k * r2
+            let sx = cx + nx * d * cx
+            let sy = cy + ny * d * cy
+            let (rr, gg, bb, aa) = effects.extras_fx.common.sample(sv, w, h, sx, sy)
+            let vig = effects.extras_fx.common.clamp01(1.0 - 0.42 * r2 * (0.4 + k * 2.2))
+            let scan = if mut_y % 3u64 == 0u64 { 0.9 } else { 1.0 }
+            let o = (mut_y * w + mut_x) * 4u64
+            let boost = 1.08
+            out[o] = effects.extras_fx.common.to_byte(rr * vig * scan * boost)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(gg * vig * scan * boost)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(bb * vig * scan * boost)
+            out[o + 3u64] = effects.extras_fx.common.to_byte(aa)
+            mut_x += 1u64
+        }
+        mut_y += 1u64
+    }
+    out
+}

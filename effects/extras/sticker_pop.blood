@@ -1,0 +1,27 @@
+/// Sticker text pop: chunky outlined text pops in with rotation and a spring bounce.
+namespace effects.extras.sticker_pop
+
+pub fn sticker_pop(content: str, px: f32, font: str, fill: blood_motion.color.Rgba, outline: blood_motion.color.Rgba, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2u64)
+    let back = blood_motion.layer.text(content.clone(), px, font.clone())
+    back.fill(outline)
+    back.stroke(outline, px * 0.16)
+    back.add_fx(blood_motion.layer.shadow(0.0, px * 0.1, px * 0.16, 0.3))
+    back.start_at(at)
+    back.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+    back.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, -12.0, blood_motion.ease.OUT_BACK),
+        blood_motion.track.k(0.55, 0.0),
+    ]))
+    out.push(back)
+    let face = blood_motion.layer.text(content, px, font)
+    face.fill(fill)
+    face.start_at(at)
+    face.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+    face.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, -12.0, blood_motion.ease.OUT_BACK),
+        blood_motion.track.k(0.55, 0.0),
+    ]))
+    out.push(face)
+    out
+}

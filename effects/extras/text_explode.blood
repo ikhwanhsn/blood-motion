@@ -1,0 +1,46 @@
+/// Text explode: characters scatter apart, then fly back together into a legible line.
+namespace effects.extras.text_explode
+
+pub fn text_explode(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, at: f32, dur: f32, spread: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(content.len())
+    let total = effects.extras.common.text_width(fonts.clone(), font.clone(), content.clone(), px, 0.0)
+    let n = effects.extras.common.char_count(content)
+    let mut_cum: f32 = 0.0
+    let i: u64 = 0u64
+    while i < n {
+        let cs = effects.extras.common.pick(content, i)
+        let adv = effects.extras.common.text_width(fonts.clone(), font.clone(), cs.clone(), px, 0.0)
+        let bx = mut_cum + adv * 0.5 - total * 0.5
+        if cs != " " {
+            let l = blood_motion.layer.text(cs.clone(), px, font.clone())
+            let ang = effects.extras.common.hash01(seed, i, 1u64) * 6.2831853
+            let dist = spread * (0.45 + 0.55 * effects.extras.common.hash01(seed, i, 2u64))
+            let ex = bx + std.f32.cos(ang) * dist
+            let ey = std.f32.sin(ang) * dist * 0.7
+            let rot = effects.extras.common.signed(seed, i, 3u64) * 75.0
+            l.fill(fill)
+            l.start_at(at)
+            l.animate(.X, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, ex, blood_motion.ease.OUT_EXPO),
+                blood_motion.track.k(dur, bx),
+            ]))
+            l.animate(.Y, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, ey, blood_motion.ease.OUT_EXPO),
+                blood_motion.track.k(dur, 0.0),
+            ]))
+            l.animate(.Rotate, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, rot, blood_motion.ease.OUT_CUBIC),
+                blood_motion.track.k(dur, 0.0),
+            ]))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.15),
+                blood_motion.track.k(dur * 0.45, 0.85),
+                blood_motion.track.k(dur, 1.0),
+            ]))
+            out.push(l)
+        }
+        mut_cum += adv
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,42 @@
+/// Vortex spiral: particles spiral inward from a ring to the centre, accelerating as they go.
+namespace effects.extras.vortex_spiral
+
+pub fn vortex_spiral(count: u64, radius: f32, turns: f32, size: f32, color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let phase = 6.2831853 * i.to_f32() / n.to_f32()
+        let r0 = radius * (0.65 + 0.45 * effects.extras.common.hash01(seed, i, 1u64))
+        let spin = 6.2831853 * turns * (0.7 + 0.6 * effects.extras.common.hash01(seed, i, 2u64))
+        let dot = blood_motion.layer.circle(size)
+        dot.fill(color)
+        dot.start_at(at + dur * 0.3 * effects.extras.common.hash01(seed, i, 3u64))
+        let span = dur
+        let mut_kx = Vec.with_capacity<blood_motion.track.Key>(25u64)
+        let mut_ky = Vec.with_capacity<blood_motion.track.Key>(25u64)
+        let s: u64 = 0u64
+        while s <= 24u64 {
+            let t = span * s.to_f32() / 24.0
+            let u = s.to_f32() / 24.0
+            let r = r0 * (1.0 - u * u)
+            let a = phase + spin * u
+            mut_kx.push(blood_motion.track.k(t, std.f32.cos(a) * r))
+            mut_ky.push(blood_motion.track.k(t, std.f32.sin(a) * r))
+            s += 1u64
+        }
+        dot.animate(.X, blood_motion.track.Track.of(mut_kx.view_of()))
+        dot.animate(.Y, blood_motion.track.Track.of(mut_ky.view_of()))
+        dot.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(span, 0.15),
+        ]))
+        dot.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.9),
+            blood_motion.track.k(span, 0.0),
+        ]))
+        out.push(dot)
+        i += 1u64
+    }
+    out
+}

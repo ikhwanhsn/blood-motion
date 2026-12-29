@@ -1,0 +1,42 @@
+/// Name registry for the extras pack: every layer-level effect added in Wave 5, grouped into
+/// families so tooling and galleries can enumerate them.
+namespace effects.extras.registry
+
+pub fn text_names() -> Vec<str> { ["title_stack", "marker_highlight", "strikethrough", "blur_in", "neon_flicker", "word_carousel", "text_explode", "sticker_pop", "text_on_path"] }
+
+pub fn shape_names() -> Vec<str> { ["radial_repeater", "grid_repeater", "dashed_marquee", "sine_wave_line", "star_pop", "dotted_path", "conic_sector", "spirograph", "scribble", "dot_grid_pulse", "liquid_fill", "isometric_stack", "corner_radius_morph", "rect_to_pill"] }
+
+pub fn ui_names() -> Vec<str> { ["recording_frame", "onboarding_dots", "bottom_sheet", "cta_pulse", "heart_pop", "reaction_burst", "checklist_tick", "keyboard_overlay", "search_dropdown", "qr_reveal", "button_press", "badge_pop", "logo_shine", "chat_conversation"] }
+
+pub fn motion_names() -> Vec<str> { ["crash_zoom", "balloon_release", "cursor_spark_trail", "starfield_warp", "particle_trail", "smoke", "embers", "vortex_spiral", "magic_swirl", "paper_streamers", "god_rays", "plexus_network"] }
+
+pub fn bg_names() -> Vec<str> { ["retro_grid", "iridescent_gradient", "comic_halftone_burst", "noise_dissolve_backdrop", "geometric_tiles", "wave_mesh", "matrix_rain"] }
+
+pub fn audio_names() -> Vec<str> { ["waveform_bars", "spectrum_bars", "oscilloscope", "volume_meter", "circular_waveform", "voiceover_waveform_progress", "beat_particle_burst"] }
+
+pub fn dataviz_names() -> Vec<str> { ["word_cloud", "network_graph", "candlestick"] }
+
+pub fn transitions_names() -> Vec<str> { ["zoom_out", "directional_blur", "swipe_up", "speed_ramp"] }
+
+pub fn names() -> Vec<str> {
+    let out = Vec.with_capacity<str>(70u64)
+    for n in text_names().view_of() { out.push(n.clone()) }
+    for n in shape_names().view_of() { out.push(n.clone()) }
+    for n in ui_names().view_of() { out.push(n.clone()) }
+    for n in motion_names().view_of() { out.push(n.clone()) }
+    for n in bg_names().view_of() { out.push(n.clone()) }
+    for n in audio_names().view_of() { out.push(n.clone()) }
+    for n in dataviz_names().view_of() { out.push(n.clone()) }
+    for n in transitions_names().view_of() { out.push(n.clone()) }
+    out
+}
+
+pub fn count() -> u64 { names().len() }
+
+pub fn has(name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in names().view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}

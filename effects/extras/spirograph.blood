@@ -1,0 +1,29 @@
+/// Spirograph draw: a hypotrochoid curve traces itself procedurally with a trimmed stroke.
+namespace effects.extras.spirograph
+
+fn spiro_d(r1: f32, r2: f32, d: f32, turns: f32, samples: u64) -> str {
+    let n = std.num.max(8u64, samples)
+    let mut_d = ""
+    let i: u64 = 0u64
+    while i <= n {
+        let a = 6.2831853 * turns * i.to_f32() / n.to_f32()
+        let k = (r1 - r2) / r2
+        let x = (r1 - r2) * std.f32.cos(a) + d * std.f32.cos(k * a)
+        let y = (r1 - r2) * std.f32.sin(a) - d * std.f32.sin(k * a)
+        if i == 0u64 { mut_d = "M $x $y" } else { mut_d = "$mut_d L $x $y" }
+        i += 1u64
+    }
+    mut_d
+}
+
+pub fn spirograph(r1: f32, r2: f32, d: f32, turns: f32, color: blood_motion.color.Rgba, width: f32, at: f32, dur: f32) -> blood_motion.layer.Layer {
+    let path = blood_motion.layer.path(spiro_d(r1, r2, d, turns, 240u64))
+    path.fill_paint(blood_motion.color.Paint.None)
+    path.stroke(color, width)
+    path.start_at(at)
+    path.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(dur, 1.0, blood_motion.ease.IN_OUT_CUBIC),
+    ]))
+    path
+}

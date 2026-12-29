@@ -1,0 +1,29 @@
+/// Volume meter: a VU-style stack of segments that light up with loudness.
+namespace effects.extras.volume_meter
+
+pub fn volume_meter(an: blood_motion.audio.Analysis, segments: u64, w: f32, h: f32, color: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, x: f32, y: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(2u64, segments)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let seg_h = h / n.to_f32() * 0.72
+    let gap = h / n.to_f32()
+    let i: u64 = 0u64
+    while i < n {
+        let sy = y + h * 0.5 - gap * (i.to_f32() + 0.92)
+        let seg = blood_motion.layer.round_rect(w, seg_h, seg_h * 0.35)
+        seg.move_to(x, sy)
+        seg.fill(if i.to_f32() / n.to_f32() > 0.78 { accent } else { color })
+        seg.alpha(0.18)
+        let thresh = (i.to_f32() + 1.0) / n.to_f32() * 0.85
+        let ks = Vec.with_capacity<blood_motion.track.Key>(an.frames)
+        let mut_f: u64 = 0u64
+        while mut_f < an.frames {
+            let v = effects.extras.audio_common.wave_at(an.clone(), mut_f)
+            ks.push(blood_motion.track.k(mut_f.to_f32() / an.fps.to_f32(), if v > thresh { 1.0 } else { 0.18 }))
+            mut_f += 1u64
+        }
+        seg.animate(.Opacity, blood_motion.track.Track.of(ks.view_of()))
+        out.push(seg)
+        i += 1u64
+    }
+    out
+}

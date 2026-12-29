@@ -1,0 +1,39 @@
+/// Starfield warp: stars streak radially outward past the camera.
+namespace effects.extras.starfield_warp
+
+pub fn starfield_warp(count: u64, w: f32, h: f32, color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let ang = effects.extras.common.hash01(seed, i, 1u64) * 6.2831853
+        let r0 = 10.0 + effects.extras.common.hash01(seed, i, 2u64) * w * 0.06
+        let r1 = std.f32.sqrt(w * w + h * h) * 0.62
+        let delay = effects.extras.common.hash01(seed, i, 3u64) * dur * 0.45
+        let span = dur - delay
+        let l = blood_motion.layer.line(0.0, 1.0)
+        l.stroke(color, 1.2 + effects.extras.common.hash01(seed, i, 4u64) * 0.8)
+        l.rotate_to(ang * 57.29578)
+        l.start_at(at + delay)
+        l.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, std.f32.cos(ang) * r0, blood_motion.ease.IN_QUAD),
+            blood_motion.track.k(span, std.f32.cos(ang) * r1),
+        ]))
+        l.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, std.f32.sin(ang) * r0, blood_motion.ease.IN_QUAD),
+            blood_motion.track.k(span, std.f32.sin(ang) * r1),
+        ]))
+        l.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(span, 6.0),
+        ]))
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(span * 0.25, 0.9),
+            blood_motion.track.k(span, 1.0),
+        ]))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

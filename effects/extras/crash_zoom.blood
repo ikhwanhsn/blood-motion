@@ -1,0 +1,20 @@
+/// Crash zoom: rapid zoom punch into a centre group with an overshoot settle.
+namespace effects.extras.crash_zoom
+
+pub fn crash_zoom(layers: Vec<blood_motion.layer.Layer>, cx: f32, cy: f32, from_scale: f32, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(1u64)
+    let g = blood_motion.layer.group(layers)
+    g.move_to(cx, cy)
+    g.start_at(at)
+    g.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, from_scale, blood_motion.ease.OUT_EXPO),
+        blood_motion.track.k(dur * 0.7, 0.94),
+        blood_motion.track.ke(dur, 1.0, blood_motion.ease.OUT_BACK),
+    ]))
+    g.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -3.0),
+        blood_motion.track.ke(dur, 0.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    out.push(g)
+    out
+}

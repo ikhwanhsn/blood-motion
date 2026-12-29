@@ -1,0 +1,28 @@
+/// God rays: soft light wedges fan out from a source point and rotate slowly.
+namespace effects.extras.god_rays
+
+fn ray_d(length: f32, half_w: f32) -> str {
+    let nw = 0.0 - half_w
+    "M 0 0 L $nw $length L $half_w $length Z"
+}
+
+pub fn god_rays(cx: f32, cy: f32, count: u64, length: f32, spread_deg: f32, color: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let a = -spread_deg * 0.5 + spread_deg * i.to_f32() / (n - 1u64).to_f32()
+        let len = length * (0.65 + 0.35 * effects.extras.common.hash01(9u64, i, 1u64))
+        let ray = blood_motion.layer.path(ray_d(len, length * 0.07))
+        ray.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(color.with_alpha(0.55), color.with_alpha(0.0)).angle(90.0)))
+        ray.move_to(cx, cy)
+        ray.rotate_to(a)
+        ray.set_blend(.Add)
+        ray.start_at(at)
+        ray.animate(.Rotate, effects.extras.common.wave(a, 5.0, 0.3, i.to_f32() * 0.6, dur))
+        ray.animate(.Opacity, effects.extras.common.pulse(0.55, 0.3, 0.5, i.to_f32() * 0.8, dur))
+        out.push(ray)
+        i += 1u64
+    }
+    out
+}

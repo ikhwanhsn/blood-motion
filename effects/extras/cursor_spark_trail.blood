@@ -1,0 +1,31 @@
+/// Cursor spark trail: sparks drop off a cursor travelling along a line and fade behind it.
+namespace effects.extras.cursor_spark_trail
+
+pub fn cursor_spark_trail(x0: f32, y0: f32, x1: f32, y1: f32, count: u64, size: f32, color: blood_motion.color.Rgba, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(1u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let f = i.to_f32() / (n - 1u64).to_f32()
+        let sx = x0 + (x1 - x0) * f
+        let sy = y0 + (y1 - y0) * f
+        let l = blood_motion.layer.circle(size * (0.5 + 0.5 * effects.extras.common.hash01(3u64, i, 1u64)))
+        l.fill(color)
+        l.add_fx(blood_motion.layer.glow(size * 1.4, 0.6))
+        l.start_at(at + dur * f * 0.82)
+        l.move_to(sx, sy)
+        l.animate(.Y, effects.extras.common.curve(sy, size * 0.8, 90.0, 0.55))
+        l.animate(.X, effects.extras.common.curve(sx, effects.extras.common.signed(4u64, i, 2u64) * size * 1.5, 0.0, 0.55))
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.95),
+            blood_motion.track.k(0.55, 0.0),
+        ]))
+        l.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1.0),
+            blood_motion.track.k(0.55, 0.2),
+        ]))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

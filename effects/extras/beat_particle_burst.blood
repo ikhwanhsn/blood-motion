@@ -1,0 +1,37 @@
+/// Beat particle burst: a ring of dots explodes outward on each detected beat.
+namespace effects.extras.beat_particle_burst
+
+pub fn beat_particle_burst(an: blood_motion.audio.Analysis, threshold: f32, cx: f32, cy: f32, spread: f32, size: f32, color: blood_motion.color.Rgba, max_beats: u64) -> Vec<blood_motion.layer.Layer> {
+    let beats = blood_motion.audio.beats(an.clone(), threshold)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(beats.len() * 8u64)
+    let fps = if an.fps == 0u64 { 30.0 } else { an.fps.to_f32() }
+    let mut_b: u64 = 0u64
+    for b in beats.view_of() {
+        if mut_b >= max_beats { break }
+        let at = b.to_f32() / fps
+        let k: u64 = 0u64
+        while k < 8u64 {
+            let a = 6.2831853 * k.to_f32() / 8.0
+            let d = spread * (0.7 + 0.3 * effects.extras.common.hash01(mut_b, k, 1u64))
+            let dot = blood_motion.layer.circle(size * (0.7 + 0.4 * effects.extras.common.hash01(mut_b, k, 2u64)))
+            dot.fill(color)
+            dot.start_at(at)
+            dot.animate(.X, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, cx, blood_motion.ease.OUT_EXPO),
+                blood_motion.track.k(0.5, cx + std.f32.cos(a) * d),
+            ]))
+            dot.animate(.Y, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, cy, blood_motion.ease.OUT_EXPO),
+                blood_motion.track.k(0.5, cy + std.f32.sin(a) * d),
+            ]))
+            dot.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 1.0),
+                blood_motion.track.k(0.5, 0.0),
+            ]))
+            out.push(dot)
+            k += 1u64
+        }
+        mut_b += 1u64
+    }
+    out
+}

@@ -1,0 +1,33 @@
+/// Title card stack: eyebrow, headline and subhead enter in sequence with offset timing.
+namespace effects.extras.title_stack
+
+pub fn title_stack(eyebrow: str, headline: str, subhead: str, head_px: f32, font: str, fill: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, cx: f32, cy: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3u64)
+    let small = head_px * 0.22
+    let sub = head_px * 0.3
+    let eb = blood_motion.layer.text(eyebrow, small, font.clone())
+    eb.move_to(cx, cy - head_px * 0.72)
+    eb.fill(accent)
+    eb.tracking(small * 0.14)
+    eb.start_at(0.0)
+    eb.enter_rise(head_px * 0.18, 0.5, blood_motion.ease.OUT_EXPO)
+    eb.enter_fade(0.35)
+    out.push(eb)
+
+    let head = blood_motion.layer.text(headline, head_px, font.clone())
+    head.move_to(cx, cy)
+    head.fill(fill)
+    head.start_at(stagger)
+    head.enter_rise(head_px * 0.26, 0.62, blood_motion.ease.OUT_EXPO)
+    head.enter_fade(0.42)
+    out.push(head)
+
+    let sh = blood_motion.layer.text(subhead, sub, font)
+    sh.move_to(cx, cy + head_px * 0.76)
+    sh.fill(fill.with_alpha(0.68))
+    sh.start_at(stagger * 2.0)
+    sh.enter_rise(head_px * 0.18, 0.55, blood_motion.ease.OUT_CUBIC)
+    sh.enter_fade(0.4)
+    out.push(sh)
+    out
+}

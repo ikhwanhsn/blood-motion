@@ -1,0 +1,32 @@
+/// Fisheye lens distortion: bends the image outward (positive) or inward (negative) by
+/// `strength`, sampled bilinearly.
+namespace effects.extras_fx.fisheye
+
+pub fn fisheye(src: Vec<u8>, w: u64, h: u64, strength: f32) -> Vec<u8> {
+    let out = src.clone()
+    let sv = src.view_of()
+    let cx = (w.to_f32() - 1.0) * 0.5
+    let cy = (h.to_f32() - 1.0) * 0.5
+    let rad = std.f32.sqrt(cx * cx + cy * cy)
+    let y: u64 = 0u64
+    while y < h {
+        let x: u64 = 0u64
+        while x < w {
+            let dx = (x.to_f32() - cx) / rad
+            let dy = (y.to_f32() - cy) / rad
+            let r2 = dx * dx + dy * dy
+            let k = 1.0 + strength * r2
+            let sx = cx + dx * rad * k
+            let sy = cy + dy * rad * k
+            let (r, g, b, a) = effects.extras_fx.common.sample(sv, w, h, sx, sy)
+            let o = (y * w + x) * 4u64
+            out[o] = effects.extras_fx.common.to_byte(r)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(g)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(b)
+            out[o + 3u64] = effects.extras_fx.common.to_byte(a)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

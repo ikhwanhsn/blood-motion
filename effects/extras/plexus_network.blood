@@ -1,0 +1,46 @@
+/// Plexus network: drifting nodes connected by thin lines when they are close.
+namespace effects.extras.plexus_network
+
+pub fn plexus_network(count: u64, w: f32, h: f32, size: f32, line_color: blood_motion.color.Rgba, node_color: blood_motion.color.Rgba, at: f32, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let n = std.num.max(2u64, count)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n * 3u64)
+    let mut_px = Vec.with_capacity<f32>(n)
+    let mut_py = Vec.with_capacity<f32>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let x = -w * 0.5 + w * effects.extras.common.hash01(seed, i, 1u64)
+        let y = -h * 0.5 + h * effects.extras.common.hash01(seed, i, 2u64)
+        mut_px.push(x)
+        mut_py.push(y)
+        let node = blood_motion.layer.circle(size * (0.7 + 0.6 * effects.extras.common.hash01(seed, i, 3u64)))
+        node.fill(node_color)
+        node.move_to(x, y)
+        node.start_at(at)
+        node.animate(.X, effects.extras.common.wave(x, size * 3.0, 0.35, i.to_f32(), dur))
+        node.animate(.Y, effects.extras.common.wave(y, size * 3.0, 0.45, i.to_f32() * 1.7, dur))
+        node.animate(.Opacity, effects.extras.common.pulse(0.7, 0.3, 0.8, i.to_f32(), dur))
+        out.push(node)
+        i += 1u64
+    }
+    let cut = std.num.min(w, h) * 0.3
+    let a: u64 = 0u64
+    while a < n {
+        let b: u64 = a + 1u64
+        while b < n {
+            let dx = mut_px[b] - mut_px[a]
+            let dy = mut_py[b] - mut_py[a]
+            let d = std.f32.sqrt(dx * dx + dy * dy)
+            if d < cut {
+                let l = blood_motion.layer.line(dx, dy)
+                l.move_to(mut_px[a], mut_py[a])
+                l.stroke(line_color.with_alpha(0.6 * (1.0 - d / cut) + 0.15), std.num.max(1.0, size * 0.14))
+                l.start_at(at)
+                l.animate(.Opacity, effects.extras.common.pulse(0.55, 0.4, 0.5, a.to_f32() + b.to_f32(), dur))
+                out.push(l)
+            }
+            b += 1u64
+        }
+        a += 1u64
+    }
+    out
+}

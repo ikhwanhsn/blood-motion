@@ -1,0 +1,32 @@
+/// TV static: animated black-and-white noise with occasional horizontal tear lines mixed in
+/// by `amount`.
+namespace effects.extras_fx.tv_static
+
+pub fn tv_static(src: Vec<u8>, w: u64, h: u64, t: f32, amount: f32) -> Vec<u8> {
+    let k = effects.extras_fx.common.clamp01(amount)
+    let frame = (t * 30.0).floor().to_u64()
+    let out = src.clone()
+    let sv = src.view_of()
+    let y: u64 = 0u64
+    while y < h {
+        let tear = effects.extras_fx.common.hash01(y, frame, 7u64) > 0.94
+        let roll = if tear { effects.extras_fx.common.hash01(y, frame, 3u64) * 18.0 - 9.0 } else { 0.0 }
+        let x: u64 = 0u64
+        while x < w {
+            let o = (y * w + x) * 4u64
+            let n = effects.extras_fx.common.hash01(x + 11u64, y + 17u64, frame)
+            let line = if (y + frame) % 3u64 == 0u64 { 0.14 } else { 0.0 }
+            let v = effects.extras_fx.common.clamp01(n + line)
+            let mut_sx = x.to_i64() + roll.to_i64()
+            if mut_sx < 0i64 { mut_sx = 0i64 }
+            if mut_sx > w.to_i64() - 1i64 { mut_sx = w.to_i64() - 1i64 }
+            let so = (y * w + mut_sx.to_u64()) * 4u64
+            out[o] = effects.extras_fx.common.to_byte(effects.extras_fx.common.cf(sv[so]) * (1.0 - k) + v * k)
+            out[o + 1u64] = effects.extras_fx.common.to_byte(effects.extras_fx.common.cf(sv[so + 1u64]) * (1.0 - k) + v * k)
+            out[o + 2u64] = effects.extras_fx.common.to_byte(effects.extras_fx.common.cf(sv[so + 2u64]) * (1.0 - k) + v * k)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

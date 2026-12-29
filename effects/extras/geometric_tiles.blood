@@ -1,0 +1,37 @@
+/// Geometric tiles: a Truchet-style grid of quarter-circle arcs that rotates slowly in place.
+namespace effects.extras.geometric_tiles
+
+pub fn geometric_tiles(cols: u64, rows: u64, tile: f32, line_color: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, dur: f32, seed: u64) -> Vec<blood_motion.layer.Layer> {
+    let c = std.num.max(1u64, cols)
+    let r = std.num.max(1u64, rows)
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(c * r * 2u64)
+    let y: u64 = 0u64
+    while y < r {
+        let x: u64 = 0u64
+        while x < c {
+            let ox = (x.to_f32() - (c - 1u64).to_f32() * 0.5) * tile
+            let oy = (y.to_f32() - (r - 1u64).to_f32() * 0.5) * tile
+            let flip = effects.extras.common.hash01(seed, y * c + x, 1u64) > 0.5
+            let h = tile * 0.5
+            let d0 = if flip { "M $(-h) 0 A $h $h 0 0 1 0 $h" } else { "M 0 $h A $h $h 0 0 1 $h 0" }
+            let d1 = if flip { "M $h 0 A $h $h 0 0 1 0 $(-h)" } else { "M 0 $(-h) A $h $h 0 0 1 $(-h) 0" }
+            let a1 = blood_motion.layer.path(d0)
+            a1.move_to(ox, oy)
+            a1.fill_paint(blood_motion.color.Paint.None)
+            a1.stroke(if flip { line_color } else { accent }, tile * 0.09)
+            a1.animate(.Rotate, effects.extras.common.wave(0.0, 25.0, 0.25, x.to_f32() * 0.3 + y.to_f32() * 0.4, dur))
+            a1.animate(.Opacity, effects.extras.common.pulse(0.6, 0.35, 0.4, (x + y).to_f32(), dur))
+            out.push(a1)
+            let a2 = blood_motion.layer.path(d1)
+            a2.move_to(ox, oy)
+            a2.fill_paint(blood_motion.color.Paint.None)
+            a2.stroke(line_color, tile * 0.09)
+            a2.animate(.Rotate, effects.extras.common.wave(180.0, 25.0, 0.25, x.to_f32() * 0.3 + y.to_f32() * 0.4 + 0.5, dur))
+            a2.animate(.Opacity, effects.extras.common.pulse(0.55, 0.35, 0.4, (x + y).to_f32() + 0.5, dur))
+            out.push(a2)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}

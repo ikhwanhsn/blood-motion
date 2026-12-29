@@ -1,0 +1,28 @@
+/// Onboarding dots: page indicator dots expand and shrink as steps change.
+namespace effects.extras.onboarding_dots
+
+pub fn onboarding_dots(count: u64, steps: u64, spacing: f32, dot_r: f32, color: blood_motion.color.Rgba, idle: blood_motion.color.Rgba, at: f32, step_dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let n = if count < 1u64 { 1u64 } else { count }
+    let total = if steps < 1u64 { 1u64 } else { steps }
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    let i: u64 = 0u64
+    while i < n {
+        let d = blood_motion.layer.circle(dot_r)
+        d.move_to((i.to_f32() - (n - 1u64).to_f32() * 0.5) * spacing, 0.0)
+        d.fill(idle)
+        d.start_at(at)
+        let mut_ks = Vec.with_capacity<blood_motion.track.Key>(total * 2u64 + 2u64)
+        let s: u64 = 0u64
+        while s < total {
+            let t0 = s.to_f32() * step_dur
+            let act = s == i || (i == 0u64 && s > n) || (n > 0u64 && s % n == i)
+            mut_ks.push(blood_motion.track.k(t0, if act { 1.7 } else { 1.0 }))
+            mut_ks.push(blood_motion.track.k(t0 + step_dur, if act { 1.7 } else { 1.0 }))
+            s += 1u64
+        }
+        d.animate(.Scale, blood_motion.track.Track.of(mut_ks.view_of()))
+        out.push(d)
+        i += 1u64
+    }
+    out
+}
