@@ -1,0 +1,185 @@
+/// Test helpers for walking and inspecting data-viz layer trees.
+namespace effects.dataviz.testutil
+
+pub fn count_layers(l: blood_motion.layer.Layer) -> u64 {
+    match l.kind {
+        .Group { children } => {
+            let n: u64 = 1u64
+            for c in children.view_of() {
+                n += count_layers(c.clone())
+            }
+            n
+        }
+        _ => 1u64
+    }
+}
+
+pub fn collect_text(l: blood_motion.layer.Layer, mut out: Vec<str>) {
+    let k = l.kind.clone()
+    match k {
+        .Text { content, px, font, tracking, line_height, align } => {
+            let _ = (px, font, tracking, line_height, align)
+            out.push(content)
+        }
+        .Group { children } => {
+            for c in children.view_of() {
+                collect_text(c.clone(), mut out)
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn texts(l: blood_motion.layer.Layer) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(32u64)
+    collect_text(l, mut out)
+    out
+}
+
+pub fn has_text(l: blood_motion.layer.Layer, needle: str) -> bool {
+    let ts = texts(l)
+    for t in ts.view_of() {
+        if t.contains(needle) { return true }
+    }
+    false
+}
+
+pub fn count_prop(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop) -> u64 {
+    let mut_n: u64 = 0u64
+    for a in l.anims.view_of() {
+        if a.prop == p { mut_n += 1u64 }
+    }
+    match l.kind {
+        .Group { children } => {
+            for c in children.view_of() {
+                mut_n += count_prop(c.clone(), p)
+            }
+        }
+        _ => {}
+    }
+    mut_n
+}
+
+pub fn max_sample(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop, t: f32) -> f32 {
+    let mut_best: f32 = -1000000000.0
+    for a in l.anims.view_of() {
+        if a.prop == p {
+            let v = a.track.sample(t)
+            if v > mut_best { mut_best = v }
+        }
+    }
+    match l.kind {
+        .Group { children } => {
+            for c in children.view_of() {
+                let v = max_sample(c.clone(), p, t)
+                if v > mut_best { mut_best = v }
+            }
+        }
+        _ => {}
+    }
+    mut_best
+}
+
+pub fn min_sample(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop, t: f32) -> f32 {
+    let mut_best: f32 = 1000000000.0
+    for a in l.anims.view_of() {
+        if a.prop == p {
+            let v = a.track.sample(t)
+            if v < mut_best { mut_best = v }
+        }
+    }
+    match l.kind {
+        .Group { children } => {
+            for c in children.view_of() {
+                let v = min_sample(c.clone(), p, t)
+                if v < mut_best { mut_best = v }
+            }
+        }
+        _ => {}
+    }
+    mut_best
+}
+
+pub fn count_kind_circle(l: blood_motion.layer.Layer) -> u64 {
+    let mut_n: u64 = if l.kind is .Circle { 1u64 } else { 0u64 }
+    match l.kind {
+        .Group { children } => {
+            for c in children.view_of() {
+                mut_n += count_kind_circle(c.clone())
+            }
+        }
+        _ => {}
+    }
+    mut_n
+}
+
+pub fn count_path(l: blood_motion.layer.Layer) -> u64 {
+    let mut_n: u64 = if l.kind is .Path { 1u64 } else { 0u64 }
+    match l.kind {
+        .Group { children } => {
+            for c in children.view_of() {
+                mut_n += count_path(c.clone())
+            }
+        }
+        _ => {}
+    }
+    mut_n
+}
+
+pub fn has_fx(l: blood_motion.layer.Layer) -> bool {
+    l.fx.len() > 0u64
+}
+
+pub fn count_timed(l: blood_motion.layer.Layer) -> u64 {
+    let mut_n: u64 = if l.from > 0.0001 || l.to < 1000000.0 { 1u64 } else { 0u64 }
+    match l.kind {
+        .Group { children } => {
+            for c in children.view_of() {
+                mut_n += count_timed(c.clone())
+            }
+        }
+        _ => {}
+    }
+    mut_n
+}
+
+pub fn count_solid_fill(l: blood_motion.layer.Layer, c: blood_motion.color.Rgba) -> u64 {
+    let mut_n: u64 = 0u64
+    match l.fill {
+        .Solid(x) => {
+            if std.f32.abs(x.r - c.r) < 0.002 && std.f32.abs(x.g - c.g) < 0.002 && std.f32.abs(x.b - c.b) < 0.002 { mut_n += 1u64 }
+        }
+        .Gradient(g) => {
+            let _ = g
+        }
+        .None => {}
+    }
+    match l.kind {
+        .Group { children } => {
+            for ch in children.view_of() {
+                mut_n += count_solid_fill(ch.clone(), c)
+            }
+        }
+        _ => {}
+    }
+    mut_n
+}
+
+pub fn layer_text(l: blood_motion.layer.Layer) -> str {
+    let k = l.kind.clone()
+    match k {
+        .Text { content, px, font, tracking, line_height, align } => {
+            let _ = (px, font, tracking, line_height, align)
+            content
+        }
+        _ => "".clone()
+    }
+}
+
+pub fn opacity_at(l: blood_motion.layer.Layer, t: f32) -> f32 {
+    let op = l.opacity
+    for a in l.anims.view_of() {
+        if a.prop == .Opacity { op = a.track.sample(t) }
+    }
+    op
+}

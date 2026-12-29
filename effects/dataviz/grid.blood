@@ -1,0 +1,552 @@
+/// Grid and tile builders: heatmap grid, GitHub-style calendar heatmap, mini data table,
+/// generic stat tiles plus word-count and sentiment tile presets.
+namespace effects.dataviz.grid
+
+fn sample_heat() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(40u64)
+    for r in 0..5u64 {
+        for c in 0..8u64 {
+            let pat = (r * 7u64 + c * 3u64 + (r * c) % 5u64) % 10u64
+            v.push(pat.to_f32())
+        }
+    }
+    v
+}
+
+fn min_max(values: Vec<f32>) -> (f32, f32) {
+    let lo: f32 = if values.len() > 0u64 { values[0u64] } else { 0.0 }
+    let hi: f32 = lo
+    for v in values.view_of() {
+        if v < lo { }
+    }
+    let mut_lo = lo
+    let mut_hi = hi
+    for v in values.view_of() {
+        if v < mut_lo { mut_lo = v }
+        if v > mut_hi { mut_hi = v }
+    }
+    (mut_lo, mut_hi)
+}
+
+fn min_max2(values: Vec<f32>) -> (f32, f32) {
+    let mut_lo: f32 = values[0u64]
+    let mut_hi: f32 = values[0u64]
+    for v in values.view_of() {
+        if v < mut_lo { mut_lo = v }
+        if v > mut_hi { mut_hi = v }
+    }
+    (mut_lo, mut_hi)
+}
+
+fn heat_stops(colors: Vec<blood_motion.color.Rgba>) -> Vec<blood_motion.color.Rgba> {
+    let out: Vec<blood_motion.color.Rgba> = Vec.with_capacity<blood_motion.color.Rgba>(3)
+    if colors.len() >= 3u64 {
+        out.push(colors[0u64])
+        out.push(colors[1u64])
+        out.push(colors[2u64])
+        return out
+    }
+    out.push(blood_motion.color.hex("#eef1ff"))
+    out.push(blood_motion.color.hex("#8ea2f2"))
+    out.push(blood_motion.color.hex("#3730a3"))
+    out
+}
+
+pub struct HeatmapOpts {
+    pub values: Vec<f32> = []
+    pub rows: u64 = 5u64
+    pub cols: u64 = 8u64
+    pub row_labels: Vec<str> = []
+    pub col_labels: Vec<str> = []
+    pub cell: f32 = 34.0
+    pub gap: f32 = 6.0
+    pub radius: f32 = 7.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub show_values: bool = false
+    pub value_size: f32 = 10.0
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 12.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.5
+    pub stagger: f32 = 0.025
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+/// Heatmap grid: rounded cells coloured by a three-stop value scale, popping in one after
+/// another, with optional row and column labels.
+pub fn heatmap(o: HeatmapOpts) -> blood_motion.layer.Layer {
+    let n = o.rows * o.cols
+    let values = if o.values.len() >= n { o.values.clone() } else { sample_heat() }
+    let (lo, hi) = min_max2(values)
+    let span = if hi - lo < 0.00001 { 1.0 } else { hi - lo }
+    let stops = heat_stops(o.colors)
+    let mut_left: f32 = 0.0
+    if o.row_labels.len() > 0u64 {
+        for l in o.row_labels.view_of() {
+            let w = effects.dataviz.theme.text_w(l, o.label_size)
+            if w > mut_left { mut_left = w }
+        }
+        mut_left += 10.0
+    }
+    let grid_w = o.cols.to_f32() * o.cell + (o.cols - 1u64).to_f32() * o.gap
+    let grid_h = o.rows.to_f32() * o.cell + (o.rows - 1u64).to_f32() * o.gap
+    let bottom_pad = if o.col_labels.len() > 0u64 { o.label_size + 10.0 } else { 0.0 }
+    let total_w = mut_left + grid_w
+    let total_h = grid_h + bottom_pad
+    let gx0 = -total_w * 0.5 + mut_left
+    let gy0 = -total_h * 0.5
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>((n * 2u64) + o.rows + o.cols + 4u64)
+    for r in 0..o.rows {
+        for c in 0..o.cols {
+            let i = r * o.cols + c
+            let v = values[i]
+            let t = std.num.max(0.0, std.num.min(1.0, (v - lo) / span))
+            let color = effects.dataviz.theme.heat_color(t, stops[0u64], stops[1u64], stops[2u64])
+            let x = gx0 + o.cell * 0.5 + c.to_f32() * (o.cell + o.gap)
+            let y = gy0 + o.cell * 0.5 + r.to_f32() * (o.cell + o.gap)
+            let cell = blood_motion.layer.round_rect(o.cell, o.cell, o.radius)
+            cell.move_to(x, y)
+            cell.fill(color)
+            if o.animate {
+                let dly = o.delay + (r * o.cols + c).to_f32() * o.stagger
+                cell.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.3, o.pop_spring))
+                cell.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.15))
+            }
+            children.push(cell)
+            if o.show_values {
+                let txtc = if t > 0.55 { blood_motion.color.WHITE } else { effects.dataviz.theme.INK_SOFT }
+                let vt = effects.dataviz.theme.txt(effects.dataviz.theme.fmt_number(v, 0u64, false), o.value_size, o.font, txtc)
+                vt.move_to(x, y)
+                if o.animate { vt.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + (r * o.cols + c).to_f32() * o.stagger + 0.12, 0.2)) }
+                children.push(vt)
+            }
+        }
+    }
+    if o.row_labels.len() > 0u64 {
+        for r in 0..std.num.min(o.rows, o.row_labels.len()) {
+            let lab = effects.dataviz.theme.txt_left(o.row_labels[r], o.label_size, o.label_font, effects.dataviz.theme.INK_SOFT)
+            let w = effects.dataviz.theme.text_w(o.row_labels[r], o.label_size)
+            let y = gy0 + o.cell * r.to_f32() + o.gap * r.to_f32() + o.cell * 0.5
+            lab.move_to(gx0 - 10.0 - w, y - o.label_size * 0.58)
+            if o.animate { lab.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay, 0.3)) }
+            children.push(lab)
+        }
+    }
+    if o.col_labels.len() > 0u64 {
+        for c in 0..std.num.min(o.cols, o.col_labels.len()) {
+            let lab = effects.dataviz.theme.txt(o.col_labels[c], o.label_size, o.label_font, effects.dataviz.theme.INK_SOFT)
+            lab.move_to(gx0 + o.cell * 0.5 + c.to_f32() * (o.cell + o.gap), gy0 + grid_h + o.label_size * 0.5 + 10.0)
+            if o.animate { lab.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.1, 0.3)) }
+            children.push(lab)
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct CalendarHeatmapOpts {
+    pub values: Vec<f32> = []
+    pub weeks: u64 = 16u64
+    pub cell: f32 = 18.0
+    pub gap: f32 = 4.0
+    pub radius: f32 = 4.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub month_labels: Vec<str> = []
+    pub weekday_labels: Vec<str> = []
+    pub label_font: str = "regular"
+    pub label_size: f32 = 11.0
+    pub show_legend: bool = true
+    pub legend_low: str = "Less"
+    pub legend_high: str = "More"
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.5
+    pub stagger: f32 = 0.03
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+fn sample_calendar(weeks: u64) -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(weeks * 7u64)
+    for w in 0..weeks {
+        for d in 0..7u64 {
+            let x = (w * 11u64 + d * 5u64 + (w / 3u64) * 7u64) % 13u64
+            let val = if d >= 5u64 && x > 4u64 { x - 4u64 } else { x }
+            v.push(val.to_f32())
+        }
+    }
+    v
+}
+
+fn sample_months() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(4)
+    v.push("Sep")
+    v.push("Oct")
+    v.push("Nov")
+    v.push("Dec")
+    v
+}
+
+/// Calendar heatmap: a 7-row week grid with rounded day cells, optional month and weekday
+/// labels and a Less → More legend, popping in column by column.
+pub fn calendar_heatmap(o: CalendarHeatmapOpts) -> blood_motion.layer.Layer {
+    let n = o.weeks * 7u64
+    let values = if o.values.len() >= n { o.values.clone() } else { sample_calendar(o.weeks) }
+    let (lo, hi) = min_max2(values)
+    let span = if hi - lo < 0.00001 { 1.0 } else { hi - lo }
+    let stops = heat_stops(o.colors)
+    let left_pad = if o.weekday_labels.len() > 0u64 { effects.dataviz.theme.text_w("Wed", o.label_size) + 10.0 } else { 0.0 }
+    let top_pad = if o.month_labels.len() > 0u64 { o.label_size + 8.0 } else { 0.0 }
+    let grid_w = o.weeks.to_f32() * o.cell + (o.weeks - 1u64).to_f32() * o.gap
+    let grid_h = 7.0 * o.cell + 6.0 * o.gap
+    let legend_h = if o.show_legend { o.cell + o.label_size + 12.0 } else { 0.0 }
+    let total_w = left_pad + grid_w
+    let total_h = top_pad + grid_h + legend_h
+    let gx0 = -total_w * 0.5 + left_pad
+    let gy0 = -total_h * 0.5 + top_pad
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n + o.weeks + 16u64)
+    for w in 0..o.weeks {
+        for d in 0..7u64 {
+            let v = values[w * 7u64 + d]
+            let t = std.num.max(0.0, std.num.min(1.0, (v - lo) / span))
+            let color = effects.dataviz.theme.heat_color(t, stops[0u64], stops[1u64], stops[2u64])
+            let x = gx0 + o.cell * 0.5 + w.to_f32() * (o.cell + o.gap)
+            let y = gy0 + o.cell * 0.5 + d.to_f32() * (o.cell + o.gap)
+            let cell = blood_motion.layer.round_rect(o.cell, o.cell, o.radius)
+            cell.move_to(x, y)
+            cell.fill(color)
+            if o.animate {
+                let dly = o.delay + w.to_f32() * o.stagger + d.to_f32() * 0.006
+                cell.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.2, o.pop_spring))
+                cell.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.15))
+            }
+            children.push(cell)
+        }
+    }
+    if o.weekday_labels.len() > 0u64 {
+        for d in 0..std.num.min(7u64, o.weekday_labels.len()) {
+            if o.weekday_labels[d].len() == 0u64 { continue }
+            let lab = effects.dataviz.theme.txt_left(o.weekday_labels[d], o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+            let w = effects.dataviz.theme.text_w(o.weekday_labels[d], o.label_size)
+            let y = gy0 + d.to_f32() * (o.cell + o.gap) + o.cell * 0.5
+            lab.move_to(gx0 - 8.0 - w, y - o.label_size * 0.58)
+            children.push(lab)
+        }
+    }
+    let months = if o.month_labels.len() > 0u64 { o.month_labels.clone() } else { sample_months() }
+    if o.month_labels.len() > 0u64 || months.len() > 0u64 {
+        let every = std.num.max(1u64, o.weeks / std.num.max(1u64, months.len()))
+        for i in 0..std.num.min(months.len(), o.weeks) {
+            let w = std.num.min(o.weeks - 1u64, i * every)
+            let lab = effects.dataviz.theme.txt_left(months[i], o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+            lab.move_to(gx0 + w.to_f32() * (o.cell + o.gap), gy0 - o.label_size - 6.0)
+            children.push(lab)
+        }
+    }
+    if o.show_legend {
+        let ly = gy0 + grid_h + o.cell + 10.0
+        let lw = effects.dataviz.theme.text_w(o.legend_low, o.label_size)
+        let low = effects.dataviz.theme.txt_left(o.legend_low, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+        low.move_to(-total_w * 0.5, ly - o.cell * 0.5 - o.label_size * 0.58)
+        children.push(low)
+        let steps: u64 = 5u64
+        for s in 0..steps {
+            let t = s.to_f32() / (steps - 1u64).to_f32()
+            let col = effects.dataviz.theme.heat_color(t, stops[0u64], stops[1u64], stops[2u64])
+            let sq = blood_motion.layer.round_rect(o.cell * 0.75, o.cell * 0.75, o.radius * 0.7)
+            sq.move_to(-total_w * 0.5 + lw + 14.0 + s.to_f32() * (o.cell * 0.75 + 4.0) + o.cell * 0.375, ly - o.cell * 0.5)
+            sq.fill(col)
+            children.push(sq)
+        }
+        let hx = -total_w * 0.5 + lw + 14.0 + steps.to_f32() * (o.cell * 0.75 + 4.0) + 6.0
+        let high = effects.dataviz.theme.txt_left(o.legend_high, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+        high.move_to(hx, ly - o.cell * 0.5 - o.label_size * 0.58)
+        children.push(high)
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct MiniTableOpts {
+    pub headers: Vec<str> = []
+    pub cells: Vec<str> = []
+    pub cols: u64 = 3u64
+    pub col_widths: Vec<f32> = []
+    pub right_cols: Vec<u64> = []
+    pub surface: blood_motion.color.Rgba = effects.dataviz.theme.SURFACE
+    pub header_bg: blood_motion.color.Rgba = effects.dataviz.theme.SURFACE_SOFT
+    pub alt_bg: blood_motion.color.Rgba = blood_motion.color.hex("#f4f5fb8c")
+    pub border: blood_motion.color.Rgba = effects.dataviz.theme.LINE
+    pub text_color: blood_motion.color.Rgba = effects.dataviz.theme.INK
+    pub muted_color: blood_motion.color.Rgba = effects.dataviz.theme.MUTED
+    pub font: str = "bold"
+    pub cell_font: str = "regular"
+    pub label_size: f32 = 13.0
+    pub row_height: f32 = 36.0
+    pub pad: f32 = 14.0
+    pub radius: f32 = 14.0
+    pub width: f32 = 520.0
+    pub show_header: bool = true
+    pub zebra: bool = true
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.5
+    pub stagger: f32 = 0.06
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+fn sample_table_cells() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(12u64)
+    v.push("Landing page")
+    v.push("12,480")
+    v.push("+18%")
+    v.push("Pricing")
+    v.push("8,910")
+    v.push("+9%")
+    v.push("Docs")
+    v.push("6,240")
+    v.push("+24%")
+    v.push("Blog")
+    v.push("4,120")
+    v.push("-3%")
+    v
+}
+
+fn is_right(right_cols: Vec<u64>, c: u64) -> bool {
+    for x in right_cols.view_of() { if x == c { return true } }
+    false
+}
+
+/// Mini data table: rounded panel, header strip, zebra rows and row-by-row entrance.
+pub fn mini_table(o: MiniTableOpts) -> blood_motion.layer.Layer {
+    let cols = std.num.max(1u64, o.cols)
+    let cells = if o.cells.len() >= cols { o.cells.clone() } else { sample_table_cells() }
+    let rows = (cells.len() + cols - 1u64) / cols
+    let header_rows = if o.show_header { 1u64 } else { 0u64 }
+    let total_h = (rows + header_rows).to_f32() * o.row_height
+    let left = -o.width * 0.5
+    let top = -total_h * 0.5
+    let widths: Vec<f32> = Vec.with_capacity<f32>(cols)
+    if o.col_widths.len() >= cols {
+        for c in 0..cols { widths.push(o.col_widths[c]) }
+    } else {
+        for _ in 0..cols { widths.push(o.width / cols.to_f32()) }
+    }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(cols * (rows + 2u64) + 6u64)
+    let bg = blood_motion.layer.round_rect(o.width, total_h, o.radius)
+    bg.move_to(0.0, 0.0)
+    bg.fill(o.surface)
+    bg.stroke(o.border, 1.5)
+    children.push(bg)
+    if o.show_header {
+        let hdr_bg = blood_motion.layer.round_rect(o.width - 6.0, o.row_height - 4.0, o.radius - 4.0)
+        hdr_bg.move_to(0.0, top + o.row_height * 0.5)
+        hdr_bg.fill(o.header_bg)
+        children.push(hdr_bg)
+    }
+    let mut_y = top + header_rows.to_f32() * o.row_height
+    if o.show_header && o.headers.len() > 0u64 {
+        let mut_x = left
+        for c in 0..std.num.min(cols, o.headers.len()) {
+            let h = o.headers[c]
+            let tw = effects.dataviz.theme.text_w(h, o.label_size)
+            let tx = if is_right(o.right_cols, c) { mut_x + widths[c] - o.pad - tw } else { mut_x + o.pad }
+            let t = effects.dataviz.theme.txt_left(h, o.label_size, o.font, o.muted_color)
+            t.move_to(tx, top + (o.row_height - o.label_size) * 0.5)
+            children.push(t)
+            mut_x += widths[c]
+        }
+    }
+    for r in 0..rows {
+        let ry = mut_y + r.to_f32() * o.row_height
+        if o.zebra && r % 2u64 == 1u64 {
+            let stripe = blood_motion.layer.rect(o.width - 8.0, o.row_height - 2.0)
+            stripe.move_to(0.0, ry + o.row_height * 0.5)
+            stripe.fill(o.alt_bg)
+            if o.animate { stripe.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + r.to_f32() * o.stagger, 0.3)) }
+            children.push(stripe)
+        }
+        let mut_x = left
+        for c in 0..cols {
+            let idx = r * cols + c
+            if idx >= cells.len() { break }
+            let cell = cells[idx]
+            let tw = effects.dataviz.theme.text_w(cell, o.label_size)
+            let tx = if is_right(o.right_cols, c) { mut_x + widths[c] - o.pad - tw } else { mut_x + o.pad }
+            let t = effects.dataviz.theme.txt_left(cell, o.label_size, o.cell_font, o.text_color)
+            t.move_to(tx, ry + (o.row_height - o.label_size) * 0.5)
+            if o.animate {
+                let dly = o.delay + r.to_f32() * o.stagger
+                t.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.3))
+                t.animate(.X, effects.dataviz.animate.tween(tx + 10.0, tx, dly, 0.35, blood_motion.ease.OUT_BACK))
+            }
+            children.push(t)
+            mut_x += widths[c]
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct TileOpts {
+    pub values: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub suffixes: Vec<str> = []
+    pub decimals: u64 = 0u64
+    pub tile_w: f32 = 168.0
+    pub tile_h: f32 = 112.0
+    pub gap: f32 = 14.0
+    pub radius: f32 = 20.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub surface: blood_motion.color.Rgba = effects.dataviz.theme.SURFACE
+    pub border: blood_motion.color.Rgba = effects.dataviz.theme.LINE
+    pub font: str = "black"
+    pub label_font: str = "regular"
+    pub value_size: f32 = 34.0
+    pub label_size: f32 = 13.0
+    pub show_bars: bool = false
+    pub show_dots: bool = true
+    pub animate: bool = true
+    pub duration: f32 = 1.0
+    pub delay: f32 = 0.0
+    pub stagger: f32 = 0.1
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+fn tile_default_values(o: TileOpts) -> (Vec<f32>, Vec<str>, Vec<str>) {
+    let vals = if o.values.len() > 0u64 { o.values.clone() } else {
+        let v: Vec<f32> = Vec.with_capacity<f32>(3)
+        v.push(2480.0)
+        v.push(142.0)
+        v.push(9.0)
+        v
+    }
+    let labs = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let v: Vec<str> = Vec.with_capacity<str>(3)
+        v.push("Words")
+        v.push("Sentences")
+        v.push("Reading time")
+        v
+    }
+    let sufs = if o.suffixes.len() > 0u64 { o.suffixes.clone() } else { Vec.with_capacity<str>(0) }
+    (vals, labs, sufs)
+}
+
+fn stat_tiles_inner(o: TileOpts, values: Vec<f32>, labels: Vec<str>, suffixes: Vec<str>) -> blood_motion.layer.Layer {
+    let n = std.num.min(values.len(), labels.len())
+    let total_w = n.to_f32() * o.tile_w + (n - 1u64).to_f32() * o.gap
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 6u64)
+    for i in 0..n {
+        let cx = -total_w * 0.5 + o.tile_w * 0.5 + i.to_f32() * (o.tile_w + o.gap)
+        let suffix = if i < suffixes.len() { suffixes[i].clone() } else { "".clone() }
+        let color = effects.dataviz.theme.color_at(o.colors, i)
+        let tile = blood_motion.layer.group(Vec.with_capacity<blood_motion.layer.Layer>(0))
+        let bg = blood_motion.layer.round_rect(o.tile_w, o.tile_h, o.radius)
+        bg.fill(o.surface)
+        bg.stroke(o.border, 1.5)
+        let pad: f32 = 16.0
+        let lab = effects.dataviz.theme.txt_left(labels[i], o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+        lab.move_to(-o.tile_w * 0.5 + pad, -o.tile_h * 0.5 + 14.0)
+        let final_txt = effects.dataviz.theme.fmt_value(values[i], o.decimals, "", suffix, "", true)
+        let tw = effects.dataviz.theme.text_w(final_txt, o.value_size)
+        let num = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+            value: values[i],
+            decimals: o.decimals,
+            suffix: suffix,
+            size: o.value_size,
+            font: o.font.clone(),
+            color: effects.dataviz.theme.INK,
+            duration: o.duration,
+            delay: o.delay + i.to_f32() * o.stagger + 0.1,
+            ease: o.ease,
+        })
+        num.move_to(-o.tile_w * 0.5 + pad + tw * 0.5, 4.0)
+        let inner: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(5u64)
+        inner.push(bg)
+        inner.push(lab)
+        inner.push(num)
+        if o.show_dots {
+            let dot = blood_motion.layer.circle(5.0)
+            dot.move_to(o.tile_w * 0.5 - 20.0, -o.tile_h * 0.5 + 20.0)
+            dot.fill(color)
+            inner.push(dot)
+        }
+        if o.show_bars {
+            let bw = o.tile_w - pad * 2.0
+            let track = blood_motion.layer.round_rect(bw, 7.0, 3.5)
+            track.move_to(0.0, o.tile_h * 0.5 - 18.0)
+            track.fill(effects.dataviz.theme.TRACK)
+            inner.push(track)
+            let frac = std.num.max(0.0, std.num.min(1.0, values[i] / 100.0))
+            let fw = std.num.max(4.0, bw * frac)
+            let fill = blood_motion.layer.round_rect(fw, 7.0, 3.5)
+            let bx = -bw * 0.5 + fw * 0.5
+            fill.move_to(bx, o.tile_h * 0.5 - 18.0)
+            fill.fill(color)
+            if o.animate && o.duration > 0.001 {
+                let dly = o.delay + i.to_f32() * o.stagger + 0.1
+                fill.animate(.Scale, effects.dataviz.animate.grow_scale(dly, o.duration, o.ease))
+                fill.animate(.X, effects.dataviz.animate.tween(-bw * 0.5, bx, dly, o.duration, o.ease))
+            }
+            inner.push(fill)
+        }
+        let tile_g = blood_motion.layer.group(inner)
+        tile_g.move_to(cx, 0.0)
+        let dly = o.delay + i.to_f32() * o.stagger
+        if o.animate {
+            tile_g.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.3))
+            tile_g.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.86, o.pop_spring))
+        }
+        children.push(tile_g)
+    }
+    blood_motion.layer.group(children)
+}
+
+/// Generic row of rounded stat tiles: label, big count-up value, optional colour dot and
+/// bottom progress bar.
+pub fn stat_tiles(o: TileOpts) -> blood_motion.layer.Layer {
+    let (values, labels, suffixes) = tile_default_values(o)
+    stat_tiles_inner(o, values, labels, suffixes)
+}
+
+/// Word-count tiles preset: Words / Sentences / Reading time tiles with count-up numbers.
+pub fn word_count_tiles(o: TileOpts) -> blood_motion.layer.Layer {
+    let (values, labels, suffixes) = tile_default_values(o)
+    stat_tiles_inner(o, values, labels, suffixes)
+}
+
+/// Sentiment tiles preset: Positive / Neutral / Negative percentage tiles with bars.
+pub fn sentiment_tiles(o: TileOpts) -> blood_motion.layer.Layer {
+    let vals = if o.values.len() > 0u64 { o.values.clone() } else {
+        let v: Vec<f32> = Vec.with_capacity<f32>(3)
+        v.push(68.0)
+        v.push(22.0)
+        v.push(10.0)
+        v
+    }
+    let labs = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let v: Vec<str> = Vec.with_capacity<str>(3)
+        v.push("Positive")
+        v.push("Neutral")
+        v.push("Negative")
+        v
+    }
+    let sufs = if o.suffixes.len() > 0u64 { o.suffixes.clone() } else {
+        let v: Vec<str> = Vec.with_capacity<str>(3)
+        v.push("%")
+        v.push("%")
+        v.push("%")
+        v
+    }
+    let mut_opts = o
+    mut_opts.show_bars = true
+    if mut_opts.colors.len() == 0u64 {
+        let cs: Vec<blood_motion.color.Rgba> = Vec.with_capacity<blood_motion.color.Rgba>(3)
+        cs.push(effects.dataviz.theme.GREEN)
+        cs.push(effects.dataviz.theme.AMBER)
+        cs.push(effects.dataviz.theme.ROSE)
+        mut_opts.colors = cs
+    }
+    stat_tiles_inner(mut_opts, vals, labs, sufs)
+}

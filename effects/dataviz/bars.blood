@@ -1,0 +1,599 @@
+/// Bar-family builders: vertical and horizontal bar charts, grouped and stacked bars,
+/// before/after comparison bars and a ranking list with animated indicator bars.
+/// Every builder returns a single group layer centred on the origin.
+namespace effects.dataviz.bars
+
+fn sample_data() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(5)
+    v.push(42.0)
+    v.push(68.0)
+    v.push(54.0)
+    v.push(86.0)
+    v.push(73.0)
+    v
+}
+
+fn data_len(data: Vec<f32>) -> u64 {
+    if data.len() == 0u64 { 5u64 } else { data.len() }
+}
+
+fn value_of(data: Vec<f32>, i: u64) -> f32 {
+    if data.len() == 0u64 {
+        let d = sample_data()
+        d[i % d.len()]
+    } else {
+        data[i]
+    }
+}
+
+fn max_data(data: Vec<f32>, n: u64) -> f32 {
+    let m: f32 = 0.0
+    for i in 0..n {
+        let v = value_of(data, i)
+        if v > m { m = v }
+    }
+    m
+}
+
+fn bar_paint(colors: Vec<blood_motion.color.Rgba>, i: u64, n: u64) -> blood_motion.color.Paint {
+    if colors.len() > 0u64 {
+        return blood_motion.color.Paint.Solid(effects.dataviz.theme.color_at(colors, i))
+    }
+    let t = if n <= 1u64 { 0.0 } else { i.to_f32() / (n - 1u64).to_f32() }
+    let c = blood_motion.color.mix(effects.dataviz.theme.ACCENT_DEEP, effects.dataviz.theme.VIOLET, t)
+    blood_motion.color.Paint.Solid(c)
+}
+
+pub struct BarChartOpts {
+    pub data: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 300.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 14.0
+    pub value_size: f32 = 13.0
+    pub show_values: bool = true
+    pub show_axis: bool = true
+    pub show_grid: bool = true
+    pub max_value: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub bar_radius: f32 = 10.0
+    pub gap: f32 = 0.42
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.07
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+/// Vertical bar chart with rounded bars, value labels, grid lines, axis and category labels.
+/// Bars grow up from the baseline with a per-bar stagger.
+pub fn bar_chart(o: BarChartOpts) -> blood_motion.layer.Layer {
+    let n = data_len(o.data)
+    let p = effects.dataviz.axes.plot(o.width, o.height, 46.0, 14.0, 24.0, 38.0)
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(max_data(o.data, n) * 1.06, o.ticks) }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 4u64 + 16u64)
+    let grid = effects.dataviz.axes.grid_lines(p, max_v, o.ticks, o.value_size, o.label_font, if o.max_value > 0.0 { o.decimals } else { 0u64 }, o.prefix, o.suffix, o.currency, o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    for i in 0..n {
+        let v = value_of(o.data, i)
+        let (bx, bw) = effects.dataviz.axes.band(p, i, n)
+        let bw_used = bw * (1.0 - o.gap)
+        let h = std.num.max(1.0, (v / max_v) * effects.dataviz.axes.plot_h(p))
+        let x = bx + bw * 0.5
+        let base_y = p.bottom - h * 0.5
+        let d = effects.dataviz.geom.bar_path(bw_used, h, o.bar_radius)
+        let bar = blood_motion.layer.path(d)
+        bar.move_to(x, base_y)
+        bar.fill_paint(bar_paint(o.colors, i, n))
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            bar.animate(.Scale, effects.dataviz.animate.grow_scale(dly, o.dur, o.ease))
+            bar.animate(.Y, effects.dataviz.animate.tween(p.bottom, base_y, dly, o.dur, o.ease))
+        }
+        children.push(bar)
+        if o.show_values {
+            let label = effects.dataviz.theme.fmt_value(v, o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt(label, o.value_size, o.font, effects.dataviz.theme.INK)
+            let ly = p.bottom - h - o.value_size * 0.95
+            t.move_to(x, ly)
+            if o.animate {
+                let dly = o.delay + i.to_f32() * o.stagger + o.dur * 0.35
+                t.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.28))
+                t.animate(.Y, effects.dataviz.animate.tween(ly + 8.0, ly, dly, 0.28, blood_motion.ease.OUT_BACK))
+            }
+            children.push(t)
+        }
+    }
+    for l in effects.dataviz.axes.band_labels(p, o.labels, n, o.label_size, o.label_font, o.delay + o.dur * 0.3, o.stagger * 0.5, o.animate).view_of() {
+        children.push(l.clone())
+    }
+    blood_motion.layer.group(children)
+}
+
+/// Horizontal bar chart: category labels on the left, rounded bars growing right from the
+/// axis and value labels past each bar end.
+pub fn bar_chart_h(o: BarChartOpts) -> blood_motion.layer.Layer {
+    let n = data_len(o.data)
+    let p = effects.dataviz.axes.plot(o.width, o.height, 86.0, 52.0, 10.0, 10.0)
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(max_data(o.data, n), o.ticks) }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 4u64 + 8u64)
+    if o.show_grid {
+        let cols: u64 = o.ticks
+        for i in 1..=cols {
+            let x = p.left + effects.dataviz.axes.plot_w(p) * i.to_f32() / cols.to_f32()
+            let line = blood_motion.layer.rect(1.5, effects.dataviz.axes.plot_h(p))
+            line.move_to(x, (p.top + p.bottom) * 0.5)
+            line.fill(effects.dataviz.theme.GRID)
+            if o.animate { line.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay, 0.4)) }
+            children.push(line)
+        }
+    }
+    let band_h = effects.dataviz.axes.plot_h(p) / n.to_f32()
+    for i in 0..n {
+        let v = value_of(o.data, i)
+        let bw = std.num.max(2.0, (v / max_v) * effects.dataviz.axes.plot_w(p))
+        let bh = band_h * (1.0 - o.gap)
+        let cy = p.top + band_h * (i.to_f32() + 0.5)
+        let bar = blood_motion.layer.round_rect(bw, bh, bh * 0.35)
+        let base_x = p.left + bw * 0.5
+        bar.move_to(base_x, cy)
+        bar.fill_paint(bar_paint(o.colors, i, n))
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            bar.animate(.Scale, effects.dataviz.animate.grow_scale(dly, o.dur, o.ease))
+            bar.animate(.X, effects.dataviz.animate.tween(p.left, base_x, dly, o.dur, o.ease))
+        }
+        children.push(bar)
+        if i < o.labels.len() {
+            let lab = effects.dataviz.theme.txt_left(o.labels[i], o.label_size, o.label_font, effects.dataviz.theme.INK_SOFT)
+            let tw = effects.dataviz.theme.text_w(o.labels[i], o.label_size)
+            lab.move_to(p.left - 12.0 - tw, cy - o.label_size * 0.58)
+            if o.animate { lab.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + i.to_f32() * o.stagger * 0.5, 0.3)) }
+            children.push(lab)
+        }
+        if o.show_values {
+            let label = effects.dataviz.theme.fmt_value(v, o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt_left(label, o.value_size, o.font, effects.dataviz.theme.INK)
+            t.move_to(p.left + bw + 10.0, cy - o.value_size * 0.58)
+            let dly = o.delay + i.to_f32() * o.stagger + o.dur * 0.4
+            if o.animate {
+                t.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.28))
+                t.animate(.X, effects.dataviz.animate.tween(p.left + bw + 24.0, p.left + bw + 10.0, dly, 0.28, blood_motion.ease.OUT_BACK))
+            }
+            children.push(t)
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct GroupedBarOpts {
+    pub values: Vec<f32> = []
+    pub categories: Vec<str> = []
+    pub series_count: u64 = 2u64
+    pub series_names: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 300.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 14.0
+    pub value_size: f32 = 12.0
+    pub show_values: bool = false
+    pub show_grid: bool = true
+    pub show_axis: bool = true
+    pub show_legend: bool = true
+    pub max_value: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub gap: f32 = 0.3
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.05
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+fn sample_grouped_values() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(8)
+    v.push(34.0)
+    v.push(48.0)
+    v.push(52.0)
+    v.push(61.0)
+    v.push(44.0)
+    v.push(72.0)
+    v.push(68.0)
+    v.push(81.0)
+    v
+}
+
+fn group_values(o: GroupedBarOpts, n: u64) -> Vec<f32> {
+    if o.values.len() >= n * o.series_count { return o.values.clone() }
+    let s = sample_grouped_values()
+    let out: Vec<f32> = Vec.with_capacity<f32>(n * o.series_count)
+    for i in 0..n * o.series_count {
+        out.push(s[i % s.len()])
+    }
+    out
+}
+
+fn group_count(o: GroupedBarOpts) -> u64 {
+    if o.categories.len() > 0u64 { return o.categories.len() }
+    if o.series_count > 0u64 && o.values.len() >= o.series_count { return o.values.len() / o.series_count }
+    4u64
+}
+
+fn legend_layers(o: GroupedBarOpts, x0: f32, y: f32, count: u64) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(count * 2u64)
+    let mut_x = x0
+    for s in 0..count {
+        let dot = blood_motion.layer.circle(5.0)
+        dot.move_to(mut_x + 5.0, y)
+        dot.fill(effects.dataviz.theme.color_at(o.colors, s))
+        out.push(dot)
+        let name = if s < o.series_names.len() { o.series_names[s].clone() } else { "Series ${s + 1u64}" }
+        let t = effects.dataviz.theme.txt_left(name, o.label_size * 0.85, o.label_font, effects.dataviz.theme.INK_SOFT)
+        t.move_to(mut_x + 16.0, y - o.label_size * 0.5)
+        out.push(t)
+        mut_x += 24.0 + effects.dataviz.theme.text_w(name, o.label_size * 0.85) + 16.0
+    }
+    out
+}
+
+/// Grouped vertical bar chart: `series_count` bars side by side inside each category band.
+pub fn grouped_bar_chart(o: GroupedBarOpts) -> blood_motion.layer.Layer {
+    let n = group_count(o)
+    let k = if o.series_count == 0u64 { 1u64 } else { o.series_count }
+    let values = group_values(o, n)
+    let pt = if o.show_legend { 36.0 } else { 22.0 }
+    let p = effects.dataviz.axes.plot(o.width, o.height, 46.0, 14.0, pt, 38.0)
+    let mut_max: f32 = 0.0
+    for v in values.view_of() { if v > mut_max { mut_max = v } }
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(mut_max * 1.06, o.ticks) }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * k * 3u64 + 24u64)
+    let grid = effects.dataviz.axes.grid_lines(p, max_v, o.ticks, o.value_size, o.label_font, if o.max_value > 0.0 { o.decimals } else { 0u64 }, o.prefix, o.suffix, o.currency, o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    if o.show_legend {
+        for l in effects.dataviz.axes.fade_all(legend_layers(o, p.left, -o.height * 0.5 + 18.0, k), o.delay, 0.35, o.animate).view_of() { children.push(l.clone()) }
+    }
+    for c in 0..n {
+        let (bx, bw) = effects.dataviz.axes.band(p, c, n)
+        let group_w = bw * (1.0 - o.gap)
+        let slot = group_w / k.to_f32()
+        let bar_w = slot * 0.84
+        for s in 0..k {
+            let v = values[c * k + s]
+            let h = std.num.max(1.0, (v / max_v) * effects.dataviz.axes.plot_h(p))
+            let x = bx + bw * 0.5 - group_w * 0.5 + slot * (s.to_f32() + 0.5)
+            let base_y = p.bottom - h * 0.5
+            let d = effects.dataviz.geom.bar_path(bar_w, h, std.num.min(8.0, bar_w * 0.4))
+            let bar = blood_motion.layer.path(d)
+            bar.move_to(x, base_y)
+            bar.fill(effects.dataviz.theme.color_at(o.colors, s))
+            if o.animate {
+                let dly = o.delay + (c * k + s).to_f32() * o.stagger
+                bar.animate(.Scale, effects.dataviz.animate.grow_scale(dly, o.dur, o.ease))
+                bar.animate(.Y, effects.dataviz.animate.tween(p.bottom, base_y, dly, o.dur, o.ease))
+            }
+            children.push(bar)
+            if o.show_values && bar_w > 16.0 {
+                let label = effects.dataviz.theme.fmt_value(v, o.decimals, o.prefix, o.suffix, o.currency, true)
+                let t = effects.dataviz.theme.txt(label, o.value_size * 0.85, o.font, effects.dataviz.theme.INK)
+                t.move_to(x, p.bottom - h - o.value_size * 0.9)
+                if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + (c * k + s).to_f32() * o.stagger + o.dur * 0.4, 0.25)) }
+                children.push(t)
+            }
+        }
+    }
+    for l in effects.dataviz.axes.band_labels(p, o.categories, n, o.label_size, o.label_font, o.delay + o.dur * 0.3, o.stagger * 0.5, o.animate).view_of() {
+        children.push(l.clone())
+    }
+    blood_motion.layer.group(children)
+}
+
+/// Stacked vertical bar chart: segments stack bottom-up per category, with the total shown
+/// above each stack.
+pub fn stacked_bar_chart(o: GroupedBarOpts) -> blood_motion.layer.Layer {
+    let n = group_count(o)
+    let k = if o.series_count == 0u64 { 1u64 } else { o.series_count }
+    let values = group_values(o, n)
+    let pt = if o.show_legend { 36.0 } else { 22.0 }
+    let p = effects.dataviz.axes.plot(o.width, o.height, 46.0, 14.0, pt, 38.0)
+    let mut_max: f32 = 0.0
+    for c in 0..n {
+        let mut_total: f32 = 0.0
+        for s in 0..k { mut_total += values[c * k + s] }
+        if mut_total > mut_max { mut_max = mut_total }
+    }
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(mut_max * 1.06, o.ticks) }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * k * 3u64 + 24u64)
+    let grid = effects.dataviz.axes.grid_lines(p, max_v, o.ticks, o.value_size, o.label_font, if o.max_value > 0.0 { o.decimals } else { 0u64 }, o.prefix, o.suffix, o.currency, o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    if o.show_legend {
+        for l in effects.dataviz.axes.fade_all(legend_layers(o, p.left, -o.height * 0.5 + 18.0, k), o.delay, 0.35, o.animate).view_of() { children.push(l.clone()) }
+    }
+    for c in 0..n {
+        let (bx, bw) = effects.dataviz.axes.band(p, c, n)
+        let bar_w = bw * (1.0 - o.gap)
+        let x = bx + bw * 0.5
+        let mut_y = p.bottom
+        let mut_total: f32 = 0.0
+        for s in 0..k {
+            let v = values[c * k + s]
+            mut_total += v
+            let h = if max_v > 0.0 { (v / max_v) * effects.dataviz.axes.plot_h(p) } else { 0.0 }
+            if h <= 0.1 { continue }
+            let top_seg = s == k - 1u64
+            let seg = if top_seg {
+                let path = blood_motion.layer.path(effects.dataviz.geom.bar_path(bar_w, h, std.num.min(8.0, bar_w * 0.35)))
+                path
+            } else {
+                blood_motion.layer.rect(bar_w, h)
+            }
+            let base_y = mut_y - h * 0.5
+            seg.move_to(x, base_y)
+            seg.fill(effects.dataviz.theme.color_at(o.colors, s))
+            if o.animate {
+                let dly = o.delay + c.to_f32() * o.stagger + s.to_f32() * 0.06
+                seg.animate(.Scale, effects.dataviz.animate.grow_scale(dly, o.dur, o.ease))
+                seg.animate(.Y, effects.dataviz.animate.tween(mut_y, base_y, dly, o.dur, o.ease))
+            }
+            children.push(seg)
+            if o.show_values && h > o.value_size * 1.9 {
+                let label = effects.dataviz.theme.fmt_value(v, o.decimals, "", "", "", true)
+                let t = effects.dataviz.theme.txt(label, o.value_size * 0.85, o.font, blood_motion.color.WHITE)
+                t.move_to(x, base_y)
+                if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + c.to_f32() * o.stagger + o.dur * 0.5, 0.25)) }
+                children.push(t)
+            }
+            mut_y -= h
+        }
+        if o.show_values {
+            let label = effects.dataviz.theme.fmt_value(mut_total, o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt(label, o.value_size, o.font, effects.dataviz.theme.INK)
+            t.move_to(x, mut_y - o.value_size * 0.95)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + c.to_f32() * o.stagger + o.dur * 0.55, 0.25)) }
+            children.push(t)
+        }
+    }
+    for l in effects.dataviz.axes.band_labels(p, o.categories, n, o.label_size, o.label_font, o.delay + o.dur * 0.3, o.stagger * 0.5, o.animate).view_of() {
+        children.push(l.clone())
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct ComparisonOpts {
+    pub categories: Vec<str> = []
+    pub before: Vec<f32> = []
+    pub after: Vec<f32> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 260.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 14.0
+    pub value_size: f32 = 13.0
+    pub show_values: bool = true
+    pub show_legend: bool = true
+    pub before_label: str = "Before"
+    pub after_label: str = "After"
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.08
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+fn sample_before() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(4)
+    v.push(42.0)
+    v.push(58.0)
+    v.push(35.0)
+    v.push(64.0)
+    v
+}
+
+fn sample_after() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(4)
+    v.push(64.0)
+    v.push(79.0)
+    v.push(52.0)
+    v.push(88.0)
+    v
+}
+
+/// Before/after comparison bars: two paired horizontal bars per category showing the lift
+/// from `before` to `after`, with a delta percentage on the right.
+pub fn comparison_bars(o: ComparisonOpts) -> blood_motion.layer.Layer {
+    let before = if o.before.len() > 0u64 { o.before.clone() } else { sample_before().clone() }
+    let after = if o.after.len() > 0u64 { o.after.clone() } else { sample_after().clone() }
+    let n = before.len()
+    let before_c = if o.colors.len() > 0u64 { o.colors[0u64] } else { blood_motion.color.hex("#c7cdea") }
+    let after_c = if o.colors.len() > 1u64 { o.colors[1u64] } else { effects.dataviz.theme.ACCENT_DEEP }
+    let pt = if o.show_legend { 30.0 } else { 8.0 }
+    let p = effects.dataviz.axes.plot(o.width, o.height, 88.0, 58.0, pt, 8.0)
+    let mut_max: f32 = 0.0
+    for v in before.view_of() { if v > mut_max { mut_max = v } }
+    for v in after.view_of() { if v > mut_max { mut_max = v } }
+    let max_v = effects.dataviz.geom.nice_max(mut_max * 1.05, 4u64)
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 6u64 + 12u64)
+    if o.show_legend {
+        let y = -o.height * 0.5 + 14.0
+        let d1 = blood_motion.layer.circle(5.0)
+        d1.move_to(p.left + 5.0, y)
+        d1.fill(before_c)
+        children.push(d1)
+        let l1 = effects.dataviz.theme.txt_left(o.before_label, o.label_size * 0.85, o.label_font, effects.dataviz.theme.INK_SOFT)
+        l1.move_to(p.left + 16.0, y - o.label_size * 0.5)
+        children.push(l1)
+        let x2 = p.left + 24.0 + effects.dataviz.theme.text_w(o.before_label, o.label_size * 0.85) + 18.0
+        let d2 = blood_motion.layer.circle(5.0)
+        d2.move_to(x2 + 5.0, y)
+        d2.fill(after_c)
+        children.push(d2)
+        let l2 = effects.dataviz.theme.txt_left(o.after_label, o.label_size * 0.85, o.label_font, effects.dataviz.theme.INK_SOFT)
+        l2.move_to(x2 + 16.0, y - o.label_size * 0.5)
+        children.push(l2)
+    }
+    let band_h = effects.dataviz.axes.plot_h(p) / n.to_f32()
+    for i in 0..n {
+        let bv = if i < before.len() { before[i] } else { 0.0 }
+        let av = if i < after.len() { after[i] } else { 0.0 }
+        let cy = p.top + band_h * (i.to_f32() + 0.5)
+        let bw_b = std.num.max(2.0, (bv / max_v) * effects.dataviz.axes.plot_w(p))
+        let bw_a = std.num.max(2.0, (av / max_v) * effects.dataviz.axes.plot_w(p))
+        let hb: f32 = std.num.min(9.0, band_h * 0.2)
+        let ha: f32 = std.num.min(13.0, band_h * 0.28)
+        let yb = cy - hb * 0.5 - 3.0
+        let ya = cy + ha * 0.5 + 3.0
+        let bar_b = blood_motion.layer.round_rect(bw_b, hb, hb * 0.5)
+        bar_b.move_to(p.left + bw_b * 0.5, yb)
+        bar_b.fill(before_c)
+        let bar_a = blood_motion.layer.round_rect(bw_a, ha, ha * 0.5)
+        bar_a.move_to(p.left + bw_a * 0.5, ya)
+        bar_a.fill(after_c)
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            bar_b.animate(.Scale, effects.dataviz.animate.grow_scale(dly, o.dur, o.ease))
+            bar_b.animate(.X, effects.dataviz.animate.tween(p.left, p.left + bw_b * 0.5, dly, o.dur, o.ease))
+            bar_a.animate(.Scale, effects.dataviz.animate.grow_scale(dly + o.stagger * 0.35, o.dur, o.ease))
+            bar_a.animate(.X, effects.dataviz.animate.tween(p.left, p.left + bw_a * 0.5, dly + o.stagger * 0.35, o.dur, o.ease))
+        }
+        children.push(bar_b)
+        children.push(bar_a)
+        if i < o.categories.len() {
+            let lab = effects.dataviz.theme.txt_left(o.categories[i], o.label_size, o.label_font, effects.dataviz.theme.INK_SOFT)
+            let tw = effects.dataviz.theme.text_w(o.categories[i], o.label_size)
+            lab.move_to(p.left - 12.0 - tw, cy - o.label_size * 0.58)
+            children.push(lab)
+        }
+        if o.show_values {
+            let label = effects.dataviz.theme.fmt_value(av, o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt_left(label, o.value_size, o.font, effects.dataviz.theme.INK)
+            t.move_to(p.right + 10.0, cy - o.value_size * 0.58)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + i.to_f32() * o.stagger + o.dur * 0.4, 0.28)) }
+            children.push(t)
+            let pct = if bv > 0.0001 { ((av - bv) / bv) * 100.0 } else { 0.0 }
+            let up = pct >= 0.0
+            let dtext = if up { "+${std.text.fmt_f32_fixed(pct, 0)}%" } else { "${std.text.fmt_f32_fixed(pct, 0)}%" }
+            let dt = effects.dataviz.theme.txt_left(dtext, o.value_size * 0.85, o.font, if up { effects.dataviz.theme.GREEN } else { effects.dataviz.theme.ROSE })
+            let dw = effects.dataviz.theme.text_w(dtext, o.value_size * 0.85)
+            dt.move_to(p.right + 46.0 - dw, cy - o.value_size * 0.45)
+            if o.animate { dt.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + i.to_f32() * o.stagger + o.dur * 0.55, 0.28)) }
+            children.push(dt)
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct RankingOpts {
+    pub labels: Vec<str> = []
+    pub values: Vec<f32> = []
+    pub width: f32 = 520.0
+    pub row_height: f32 = 54.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 15.0
+    pub value_size: f32 = 14.0
+    pub show_ranks: bool = true
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.08
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+fn rank_labels() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(5)
+    v.push("Product")
+    v.push("Design")
+    v.push("Engineering")
+    v.push("Marketing")
+    v.push("Support")
+    v
+}
+
+fn rank_values() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(5)
+    v.push(92.0)
+    v.push(78.0)
+    v.push(64.0)
+    v.push(51.0)
+    v.push(37.0)
+    v
+}
+
+/// Ranked list with a numbered badge, label, value and an animated indicator bar per row.
+pub fn ranking_list(o: RankingOpts) -> blood_motion.layer.Layer {
+    let labels = if o.labels.len() > 0u64 { o.labels.clone() } else { rank_labels() }
+    let values = if o.values.len() > 0u64 { o.values.clone() } else { rank_values() }
+    let n = std.num.min(labels.len(), values.len())
+    let h = o.row_height * n.to_f32()
+    let left = -o.width * 0.5
+    let right = o.width * 0.5
+    let mut_max: f32 = 0.0
+    for i in 0..n {
+        if values[i] > mut_max { mut_max = values[i] }
+    }
+    let max_v = if mut_max <= 0.0 { 1.0 } else { mut_max }
+    let bar_x0 = left + 40.0
+    let bar_w = right - bar_x0
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 6u64)
+    for i in 0..n {
+        let top = -h * 0.5 + o.row_height * i.to_f32()
+        let cy = top + o.row_height * 0.5
+        let dly = o.delay + i.to_f32() * o.stagger
+        if o.show_ranks {
+            let badge = blood_motion.layer.circle(13.0)
+            badge.move_to(left + 14.0, cy - 4.0)
+            badge.fill(effects.dataviz.theme.color_at(o.colors, i).with_alpha(0.14))
+            children.push(badge)
+            let num = effects.dataviz.theme.txt("${i + 1u64}", 13.0, o.font, effects.dataviz.theme.color_at(o.colors, i))
+            num.move_to(left + 14.0, cy - 4.0)
+            children.push(num)
+        }
+        let lab = effects.dataviz.theme.txt_left(labels[i], o.label_size, o.label_font, effects.dataviz.theme.INK)
+        lab.move_to(bar_x0, top + 6.0)
+        if o.animate { lab.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.3)) }
+        children.push(lab)
+        let vs = effects.dataviz.theme.fmt_value(values[i], o.decimals, o.prefix, o.suffix, o.currency, true)
+        let vt = effects.dataviz.theme.txt_left(vs, o.value_size, o.font, effects.dataviz.theme.INK)
+        let vw = effects.dataviz.theme.text_w(vs, o.value_size)
+        vt.move_to(right - vw, top + 6.0)
+        if o.animate { vt.animate(.Opacity, effects.dataviz.animate.fade_in(dly + 0.1, 0.3)) }
+        children.push(vt)
+        let track = blood_motion.layer.round_rect(bar_w, 9.0, 4.5)
+        track.move_to(bar_x0 + bar_w * 0.5, top + 34.0)
+        track.fill(effects.dataviz.theme.TRACK)
+        children.push(track)
+        let fw = std.num.max(4.0, (values[i] / max_v) * bar_w)
+        let fill = blood_motion.layer.round_rect(fw, 9.0, 4.5)
+        let base_x = bar_x0 + fw * 0.5
+        fill.move_to(base_x, top + 34.0)
+        fill.fill(effects.dataviz.theme.color_at(o.colors, i))
+        if o.animate {
+            fill.animate(.Scale, effects.dataviz.animate.grow_scale(dly + 0.08, o.dur, o.ease))
+            fill.animate(.X, effects.dataviz.animate.tween(bar_x0, base_x, dly + 0.08, o.dur, o.ease))
+        }
+        children.push(fill)
+    }
+    blood_motion.layer.group(children)
+}

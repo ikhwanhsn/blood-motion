@@ -1,0 +1,98 @@
+/// Render-level checks: data-viz builders rasterise through the real Scene renderer, stay
+/// deterministic per frame and visibly animate between frames.
+namespace effects.dataviz.render_tests
+
+fn px(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * w + x) * 4u64
+    (buf[o], buf[o + 1u64], buf[o + 2u64], buf[o + 3u64])
+}
+
+fn blue_pixels(buf: Vec<u8>, w: u64, h: u64) -> u64 {
+    let n: u64 = 0u64
+    let i: u64 = 0u64
+    while i + 3u64 < buf.len() {
+        let r = buf[i].to_u32()
+        let g = buf[i + 1u64].to_u32()
+        let b = buf[i + 2u64].to_u32()
+        if b > 150u32 && b > r + 40u32 { n += 1u64 }
+        i += 4u64
+    }
+    let _ = (w, h)
+    n
+}
+
+fn accent_vec() -> Vec<blood_motion.color.Rgba> {
+    let v: Vec<blood_motion.color.Rgba> = Vec.with_capacity<blood_motion.color.Rgba>(1)
+    v.push(effects.dataviz.theme.ACCENT_DEEP)
+    v
+}
+
+test "bar chart rasterises, grows over time and renders deterministically" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(240u64, 160u64, 60u64, 2.0)
+    sc.background(blood_motion.color.hex("#eef1ff"))
+    let chart = effects.dataviz.bars.bar_chart(effects.dataviz.bars.BarChartOpts { width: 220.0, height: 140.0, colors: accent_vec(), stagger: 0.05 })
+    chart.move_to(120.0, 80.0)
+    sc.add(chart)
+    let f0 = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let f60 = blood_motion.scene.render_frame(sc, fb, 60u64)
+    let f60b = blood_motion.scene.render_frame(sc, fb, 60u64)
+    assert f60 == f60b
+    assert f0 != f60
+    assert blue_pixels(f60, 240u64, 160u64) > 500u64
+    assert blue_pixels(f0, 240u64, 160u64) < 50u64
+    assert f0.len() == 240u64 * 160u64 * 4u64
+}
+
+test "donut chart fills ring segments with series colours" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(240u64, 160u64, 60u64, 1.0)
+    sc.background(blood_motion.color.hex("#ffffff"))
+    let chart = effects.dataviz.radial.donut_chart(effects.dataviz.radial.DonutOpts {
+        width: 220.0,
+        height: 150.0,
+        radius: 48.0,
+        thickness: 18.0,
+        show_legend: false,
+        show_center: false,
+        animate: false,
+    })
+    chart.move_to(120.0, 80.0)
+    sc.add(chart)
+    let f = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let f2 = blood_motion.scene.render_frame(sc, fb, 0u64)
+    assert f == f2
+    assert blue_pixels(f, 240u64, 160u64) > 400u64
+}
+
+test "chart_card renders a white rounded card with a soft shadow" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(320u64, 220u64, 60u64, 2.0)
+    sc.background(blood_motion.color.hex("#eef1ff"))
+    let bar = effects.dataviz.progress.progress_bar(effects.dataviz.progress.ProgressBarOpts { width: 220.0, height: 14.0, label: "" })
+    let card = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 280.0, height: 180.0 }, bar)
+    card.move_to(160.0, 110.0)
+    sc.add(card)
+    let f = blood_motion.scene.render_frame(sc, fb, 60u64)
+    let f2 = blood_motion.scene.render_frame(sc, fb, 60u64)
+    assert f == f2
+    let (r, g, b, a) = px(f, 320u64, 70u64, 50u64)
+    assert a == 255u8 && r > 235u8 && g > 235u8 && b > 235u8
+    let (bg_r, _, _, _) = px(f, 320u64, 4u64, 4u64)
+    let (sh_r, _, _, _) = px(f, 320u64, 160u64, 205u64)
+    assert bg_r > 220u8
+    assert sh_r < bg_r
+}
+
+test "line chart draws a visible accent stroke after the trim animation" {
+    let fb = blood_motion.layer.FontBook.new()
+    let sc = blood_motion.scene.scene(240u64, 160u64, 60u64, 2.0)
+    sc.background(blood_motion.color.hex("#ffffff"))
+    let chart = effects.dataviz.lines.line_chart(effects.dataviz.lines.LineChartOpts { width: 220.0, height: 140.0, colors: accent_vec() })
+    chart.move_to(120.0, 80.0)
+    sc.add(chart)
+    let f0 = blood_motion.scene.render_frame(sc, fb, 0u64)
+    let f90 = blood_motion.scene.render_frame(sc, fb, 90u64)
+    assert f0 != f90
+    assert blue_pixels(f90, 240u64, 160u64) > 150u64
+}

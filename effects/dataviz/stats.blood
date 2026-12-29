@@ -1,0 +1,140 @@
+/// KPI / stat card: rounded product-UI surface with a soft shadow, label, count-up value,
+/// delta pill (up/down arrow) and an optional sparkline strip.
+namespace effects.dataviz.stats
+
+pub struct StatCardOpts {
+    pub label: str = "Monthly active users"
+    pub value: f32 = 48200.0
+    pub from_value: f32 = 0.0
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub grouping: bool = true
+    pub delta: f32 = 12.4
+    pub delta_suffix: str = "%"
+    pub trend_up: bool = true
+    pub show_delta: bool = true
+    pub width: f32 = 320.0
+    pub height: f32 = 176.0
+    pub radius: f32 = 26.0
+    pub pad: f32 = 22.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub surface: blood_motion.color.Rgba = effects.dataviz.theme.SURFACE
+    pub border: bool = true
+    pub border_color: blood_motion.color.Rgba = effects.dataviz.theme.LINE
+    pub shadow: bool = true
+    pub font: str = "black"
+    pub label_font: str = "regular"
+    pub value_size: f32 = 44.0
+    pub label_size: f32 = 14.0
+    pub delta_size: f32 = 12.0
+    pub spark: Vec<f32> = []
+    pub show_spark: bool = false
+    pub duration: f32 = 1.1
+    pub delay: f32 = 0.0
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub animate: bool = true
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+fn sample_stat_spark() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(12)
+    v.push(12.0)
+    v.push(18.0)
+    v.push(15.0)
+    v.push(24.0)
+    v.push(21.0)
+    v.push(30.0)
+    v.push(27.0)
+    v.push(36.0)
+    v.push(42.0)
+    v.push(38.0)
+    v.push(48.0)
+    v.push(56.0)
+    v
+}
+
+/// Stat / KPI card with a count-up value, delta pill and optional sparkline, all on a rounded
+/// white card with a soft drop shadow.
+pub fn stat_card(o: StatCardOpts) -> blood_motion.layer.Layer {
+    let accent = if o.colors.len() > 0u64 { o.colors[0u64] } else { effects.dataviz.theme.ACCENT_DEEP }
+    let inner: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10u64)
+    let bg = blood_motion.layer.round_rect(o.width, o.height, o.radius)
+    bg.fill(o.surface)
+    if o.border { bg.stroke(o.border_color, 1.5) }
+    inner.push(bg)
+    let left = -o.width * 0.5 + o.pad
+    let top = -o.height * 0.5 + o.pad
+    let lab = effects.dataviz.theme.txt_left(o.label, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+    lab.move_to(left, top)
+    if o.animate { lab.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay, 0.35)) }
+    inner.push(lab)
+    if o.show_delta {
+        let arrow_c = if o.trend_up { effects.dataviz.theme.GREEN } else { effects.dataviz.theme.ROSE }
+        let dtxt = "${std.text.fmt_f32_fixed(std.f32.abs(o.delta), 1)}${o.delta_suffix}"
+        let tw = effects.dataviz.theme.text_w(dtxt, o.delta_size)
+        let pill_w = tw + 34.0
+        let pill_h: f32 = 24.0
+        let pill_cx = o.width * 0.5 - o.pad - pill_w * 0.5
+        let pill_cy = top + pill_h * 0.5
+        let pill = blood_motion.layer.round_rect(pill_w, pill_h, pill_h * 0.5)
+        pill.move_to(pill_cx, pill_cy)
+        pill.fill(arrow_c.with_alpha(0.14))
+        if o.animate { pill.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.08, 0.3)) }
+        inner.push(pill)
+        let arrow = blood_motion.layer.path(effects.dataviz.geom.arrow_path(9.0, o.trend_up))
+        arrow.move_to(pill_cx - pill_w * 0.5 + 12.0, pill_cy)
+        arrow.fill(arrow_c)
+        inner.push(arrow)
+        let dt = effects.dataviz.theme.txt_left(dtxt, o.delta_size, o.label_font, arrow_c)
+        dt.move_to(pill_cx - pill_w * 0.5 + 23.0, pill_cy - o.delta_size * 0.58)
+        inner.push(dt)
+    }
+    let has_spark = o.show_spark && o.spark.len() >= 2u64
+    let final_txt = effects.dataviz.theme.fmt_value(o.value, o.decimals, o.prefix, o.suffix, o.currency, o.grouping)
+    let vw = effects.dataviz.theme.text_w(final_txt, o.value_size)
+    let num = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+        value: o.value,
+        from: o.from_value,
+        decimals: o.decimals,
+        prefix: o.prefix.clone(),
+        suffix: o.suffix.clone(),
+        currency: o.currency.clone(),
+        grouping: o.grouping,
+        size: o.value_size,
+        font: o.font.clone(),
+        color: effects.dataviz.theme.INK,
+        duration: o.duration,
+        delay: o.delay + 0.08,
+        ease: o.ease,
+    })
+    let vy = if has_spark { -o.height * 0.5 + o.height * 0.44 } else { top + o.label_size + 16.0 + o.value_size * 0.5 }
+    num.move_to(left + vw * 0.5, vy)
+    inner.push(num)
+    if has_spark {
+        let sw = o.width - 2.0 * o.pad
+        let data = if o.spark.len() >= 2u64 { o.spark.clone() } else { sample_stat_spark() }
+        let sc: Vec<blood_motion.color.Rgba> = Vec.with_capacity<blood_motion.color.Rgba>(1)
+        sc.push(accent)
+        let spark = effects.dataviz.lines.sparkline(effects.dataviz.lines.SparklineOpts {
+            data: data,
+            width: sw,
+            height: 42.0,
+            colors: sc,
+            fill: true,
+            show_end_dot: true,
+            animate: o.animate,
+            delay: o.delay + 0.15,
+        })
+        spark.move_to(0.0, o.height * 0.5 - 34.0)
+        inner.push(spark)
+    }
+    let g = blood_motion.layer.group(inner)
+    if o.shadow { g.add_fx(blood_motion.layer.shadow(0.0, 16.0, 34.0, 0.14)) }
+    if o.animate {
+        g.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay, 0.35))
+        g.animate(.Scale, effects.dataviz.animate.pop_in(o.delay, 0.94, o.pop_spring))
+    }
+    g
+}

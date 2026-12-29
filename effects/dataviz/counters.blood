@@ -1,0 +1,201 @@
+/// Number animations: an animated counter (ease or spring, fixed decimals, prefix / currency /
+/// suffix / thousands grouping) and a rolling odometer built from per-digit wheels.
+namespace effects.dataviz.counters
+
+pub struct CounterOpts {
+    pub value: f32 = 1280.0
+    pub from: f32 = 0.0
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub grouping: bool = true
+    pub size: f32 = 64.0
+    pub font: str = "black"
+    pub color: blood_motion.color.Rgba = effects.dataviz.theme.INK
+    pub duration: f32 = 1.0
+    pub delay: f32 = 0.0
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub spring: Option<blood_motion.ease.Spring> = .None
+    pub sample_fps: u64 = 30u64
+    pub animate: bool = true
+}
+
+fn make_text(content: str, size: f32, font: str, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let t = blood_motion.layer.text(content, size, font)
+    t.fill(color)
+    t
+}
+
+fn format_at(o: CounterOpts, t: f32) -> str {
+    let v = effects.dataviz.animate.count_value_at(t, o.from, o.value, 0.0, o.duration, o.ease, o.spring)
+    effects.dataviz.theme.fmt_value(v, o.decimals, o.prefix, o.suffix, o.currency, o.grouping)
+}
+
+/// Animated counter: pre-sampled formatted text layers switched on a fixed cadence across the
+/// count-up. Supports ease or spring motion, decimals, prefix, currency, suffix and grouping.
+pub fn counter(o: CounterOpts) -> blood_motion.layer.Layer {
+    let layers: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(32u64)
+    if !o.animate || o.duration <= 0.001 {
+        let t = make_text(effects.dataviz.theme.fmt_value(o.value, o.decimals, o.prefix, o.suffix, o.currency, o.grouping), o.size, o.font, o.color)
+        t.move_to(0.0, 0.0)
+        layers.push(t)
+        return blood_motion.layer.group(layers)
+    }
+    let dur = std.num.max(0.05, o.duration)
+    let n = std.num.max(2u64, (dur * o.sample_fps.to_f32()).to_u64())
+    let dt = dur / n.to_f32()
+    for i in 0..=n {
+        let t0 = o.delay + i.to_f32() * dt
+        let t1 = if i == n { 1.0e9f32 } else { o.delay + (i + 1u64).to_f32() * dt - 0.0005 }
+        let sample_t = std.num.min(dur, i.to_f32() * dt)
+        let t = make_text(format_at(o, sample_t), o.size, o.font, o.color)
+        t.move_to(0.0, 0.0)
+        t.time(t0, t1)
+        layers.push(t)
+    }
+    blood_motion.layer.group(layers)
+}
+
+fn abs_f(x: f32) -> f32 { if x < 0.0 { -x } else { x } }
+
+fn pow10_u64(n: u64) -> u64 {
+    let v: u64 = 1u64
+    for _ in 0..n { v *= 10u64 }
+    v
+}
+
+fn digit_at(value: f32, decimals: u64, k: u64) -> u64 {
+    let scale = pow10_u64(decimals).to_f32()
+    let scaled = (abs_f(value) * scale + 0.5).to_u64()
+    let div = pow10_u64(k)
+    (scaled / div) % 10u64
+}
+
+fn digit_char(v: u64) -> str {
+    let j: u64 = if v >= 9u64 { 9u64 } else { v }
+    "0123456789"[j.to_u32().to_u64()..j + 1u64].clone()
+}
+
+pub struct OdometerOpts {
+    pub value: f32 = 12840.0
+    pub from: f32 = 0.0
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub grouping: bool = true
+    pub size: f32 = 72.0,
+    pub font: str = "black",
+    pub color: blood_motion.color.Rgba = effects.dataviz.theme.INK
+    pub duration: f32 = 1.2
+    pub delay: f32 = 0.0
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub animate: bool = true
+}
+
+fn wheel_opacity(dist: f32) -> f32 {
+    let a = abs_f(dist)
+    let v = 1.4 - a * 2.2
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+fn digit_x_centered(chars: Vec<str>, pitch: f32, sep_w: f32, minus_w: f32) -> Vec<f32> {
+    let widths: Vec<f32> = Vec.with_capacity<f32>(chars.len())
+    let total: f32 = 0.0
+    for c in chars.view_of() {
+        let b = c.byte(0u64)
+        let w = if b >= 48u8 && b <= 57u8 { pitch } else if b == 45u8 { minus_w } else { sep_w }
+        widths.push(w)
+        total += w
+    }
+    let xs: Vec<f32> = Vec.with_capacity<f32>(chars.len())
+    let cursor: f32 = -total * 0.5
+    for i in 0..chars.len() {
+        xs.push(cursor + widths[i] * 0.5)
+        cursor += widths[i]
+    }
+    xs.push(total * 0.5)
+    xs
+}
+
+/// Rolling odometer: each digit is a wheel of digit glyphs that rolls to its final value
+/// with a vertical slide and soft cross-fade; commas, decimals, currency and suffix are static.
+pub fn odometer(o: OdometerOpts) -> blood_motion.layer.Layer {
+    let layers: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(96u64)
+    let content = effects.dataviz.theme.fmt_value(abs_f(o.value), o.decimals, o.prefix, o.suffix, o.currency, o.grouping)
+    if !o.animate || o.duration <= 0.001 || abs_f(o.value - o.from) < 0.00001 {
+        let t = make_text(content, o.size, o.font, o.color)
+        layers.push(t)
+        return blood_motion.layer.group(layers)
+    }
+    let numeric = effects.dataviz.theme.fmt_number(abs_f(o.value), o.decimals, o.grouping)
+    let chars: Vec<str> = Vec.with_capacity<str>(24u64)
+    for i in 0..numeric.len() {
+        chars.push(numeric[i..i + 1u64].clone())
+    }
+    let pitch = o.size * 0.6
+    let sep_w = o.size * 0.3
+    let minus_w = o.size * 0.62
+    let xs = digit_x_centered(chars, pitch, sep_w, minus_w)
+    let half_w = xs[chars.len()]
+    let pre = "${o.prefix}${o.currency}"
+    if pre.len() > 0u64 {
+        let pt = make_text(pre, o.size, o.font, o.color)
+        pt.move_to(-half_w - 6.0 - effects.dataviz.theme.text_w(pre, o.size) * 0.5, 0.0)
+        layers.push(pt)
+    }
+    if o.suffix.len() > 0u64 {
+        let st = make_text(o.suffix, o.size, o.font, o.color)
+        st.move_to(half_w + 6.0 + effects.dataviz.theme.text_w(o.suffix, o.size) * 0.5, 0.0)
+        layers.push(st)
+    }
+    let n = chars.len()
+    let mut_total_digits: u64 = 0u64
+    for c in chars.view_of() {
+        let b = c.byte(0u64)
+        if b >= 48u8 && b <= 57u8 { mut_total_digits += 1u64 }
+    }
+    let mut_seen: u64 = 0u64
+    for idx in 0..n {
+        let c = chars[idx]
+        let b = c.byte(0u64)
+        let x = xs[idx]
+        if b >= 48u8 && b <= 57u8 {
+            let k = mut_total_digits - 1u64 - mut_seen
+            mut_seen += 1u64
+            let d1 = digit_at(o.value, o.decimals, k)
+            let d0 = digit_at(o.from, o.decimals, k)
+            let mut_steps: u64 = 0u64
+            if d1 >= d0 { mut_steps = d1 - d0 } else { mut_steps = d1 + 10u64 - d0 }
+            let rows = d0 + mut_steps
+            let samples: u64 = 12u64
+            for r in 0..=rows {
+                let glyph = digit_char(r % 10u64)
+                let t = make_text(glyph, o.size, o.font, o.color)
+                let y0 = (r.to_f32() - d0.to_f32()) * pitch
+                t.move_to(x, y0)
+                let yk: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(samples + 1u64)
+                let ok: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(samples + 1u64)
+                for s in 0..=samples {
+                    let u = s.to_f32() / samples.to_f32()
+                    let lt = o.duration * u
+                    let p = effects.dataviz.animate.progress_at(lt, 0.0, o.duration, o.ease)
+                    let off = d0.to_f32() + mut_steps.to_f32() * p
+                    let y = (r.to_f32() - off) * pitch
+                    yk.push(blood_motion.track.k(o.delay + lt, y))
+                    ok.push(blood_motion.track.k(o.delay + lt, wheel_opacity(r.to_f32() - off)))
+                }
+                t.animate(.Y, blood_motion.track.Track.of(yk.view_of()))
+                t.animate(.Opacity, blood_motion.track.Track.of(ok.view_of()))
+                layers.push(t)
+            }
+        } else {
+            let glyph = if b == 45u8 { "-" } else { c }
+            let t = make_text(glyph, o.size, o.font, o.color)
+            t.move_to(x, 0.0)
+            layers.push(t)
+        }
+    }
+    blood_motion.layer.group(layers)
+}

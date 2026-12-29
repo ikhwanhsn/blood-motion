@@ -1,0 +1,150 @@
+/// Geometry helpers for the data-viz kit: polar coordinates, arc/wedge/ring paths, nice
+/// axis ticks, value mapping and trapezoids for funnel and pyramid charts.
+namespace effects.dataviz.geom
+
+fn f(v: f32) -> str { blood_motion.doc.fmt(v) }
+
+pub fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+/// Maps `v` from `in0..in1` to `out0..out1` (clamped to the input range).
+pub fn map_clamped(v: f32, in0: f32, in1: f32, out0: f32, out1: f32) -> f32 {
+    let span = in1 - in0
+    if std.f32.abs(span) < 0.000001 { return out0 }
+    let t = clamp01((v - in0) / span)
+    out0 + (out1 - out0) * t
+}
+
+/// Maps `v` from `in0..in1` to `out0..out1` without clamping (callers clamp when needed).
+pub fn map_unclamped(v: f32, in0: f32, in1: f32, out0: f32, out1: f32) -> f32 {
+    let span = in1 - in0
+    if std.f32.abs(span) < 0.000001 { return out0 }
+    out0 + (out1 - out0) * ((v - in0) / span)
+}
+
+/// Point on a circle for an angle in degrees where 0° is 12 o'clock and angles grow clockwise.
+pub fn polar(cx: f32, cy: f32, r: f32, deg: f32) -> (f32, f32) {
+    let a = (deg - 90.0) * 0.017453292
+    (cx + std.f32.cos(a) * r, cy + std.f32.sin(a) * r)
+}
+
+fn segs_for(span_deg: f32) -> u64 {
+    let a = std.f32.abs(span_deg)
+    let n = (a / 7.5).to_u64() + 1u64
+    if n < 2u64 { 2u64 } else if n > 96u64 { 96u64 } else { n }
+}
+
+/// Open polyline approximating an arc from `a0` to `a1` (degrees, clockwise, 0 = top).
+pub fn arc_path(cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> str {
+    let out = ""
+    let n = segs_for(a1 - a0)
+    for i in 0..=n {
+        let t = i.to_f32() / n.to_f32()
+        let (x, y) = polar(cx, cy, r, a0 + (a1 - a0) * t)
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        out.push("${cmd} ${f(x)} ${f(y)} ")
+    }
+    out
+}
+
+/// Closed pie wedge: centre → arc from `a0` to `a1` → centre. TrimEnd sweeps the wedge nicely.
+pub fn sector_path(cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> str {
+    let out = "M ${f(cx)} ${f(cy)} "
+    let n = segs_for(a1 - a0)
+    for i in 0..=n {
+        let t = i.to_f32() / n.to_f32()
+        let (x, y) = polar(cx, cy, r, a0 + (a1 - a0) * t)
+        out.push("L ${f(x)} ${f(y)} ")
+    }
+    out.push("Z")
+    out
+}
+
+/// Closed ring segment (donut wedge) between `r_in` and `r_out`.
+pub fn ring_sector_path(cx: f32, cy: f32, r_out: f32, r_in: f32, a0: f32, a1: f32) -> str {
+    let out = ""
+    let n = segs_for(a1 - a0)
+    for i in 0..=n {
+        let t = i.to_f32() / n.to_f32()
+        let (x, y) = polar(cx, cy, r_out, a0 + (a1 - a0) * t)
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        out.push("${cmd} ${f(x)} ${f(y)} ")
+    }
+    for i in 0..=n {
+        let t = (n - i).to_f32() / n.to_f32()
+        let (x, y) = polar(cx, cy, r_in, a0 + (a1 - a0) * t)
+        out.push("L ${f(x)} ${f(y)} ")
+    }
+    out.push("Z")
+    out
+}
+
+/// Trapezoid centred on x = 0: `w_top` at the top edge (`y = -h/2`), `w_bottom` at the bottom.
+pub fn trapezoid_path(w_top: f32, w_bottom: f32, h: f32) -> str {
+    let ht = h * 0.5
+    "M ${f(-w_top * 0.5)} ${f(-ht)} L ${f(w_top * 0.5)} ${f(-ht)} L ${f(w_bottom * 0.5)} ${f(ht)} L ${f(-w_bottom * 0.5)} ${f(ht)} Z"
+}
+
+/// Rounded-top bar path centred on the origin with the bottom edge at `+h/2`.
+pub fn bar_path(w: f32, h: f32, r_top: f32) -> str {
+    let hw = w * 0.5
+    let hh = h * 0.5
+    let r = std.num.max(0.0, std.num.min(r_top, std.num.min(hw, h)))
+    if r <= 0.001 {
+        return "M ${f(-hw)} ${f(-hh)} L ${f(hw)} ${f(-hh)} L ${f(hw)} ${f(hh)} L ${f(-hw)} ${f(hh)} Z"
+    }
+    "M ${f(-hw)} ${f(hh)} L ${f(-hw)} ${f(-hh + r)} Q ${f(-hw)} ${f(-hh)} ${f(-hw + r)} ${f(-hh)} L ${f(hw - r)} ${f(-hh)} Q ${f(hw)} ${f(-hh)} ${f(hw)} ${f(-hh + r)} L ${f(hw)} ${f(hh)} Z"
+}
+
+/// A clean axis ceiling for `max_v` so tick labels are round numbers.
+pub fn nice_max(max_v: f32, ticks: u64) -> f32 {
+    let v = if max_v <= 0.0 { 1.0 } else { max_v }
+    let raw = v / ticks.to_f32()
+    let exp = std.f32.floor(std.f32.ln(raw) / 2.302585093)
+    let pow10 = std.f32.exp(exp * 2.302585093)
+    let frac = raw / pow10
+    let nice = if frac <= 1.0 { 1.0 } else if frac <= 2.0 { 2.0 } else if frac <= 2.5 { 2.5 } else if frac <= 5.0 { 5.0 } else { 10.0 }
+    nice * pow10 * ticks.to_f32()
+}
+
+/// Axis tick values from 0 to `max_v` inclusive (linear steps).
+pub fn tick_values(max_v: f32, ticks: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity<f32>(ticks + 1u64)
+    for i in 0..=ticks {
+        out.push(max_v * i.to_f32() / ticks.to_f32())
+    }
+    out
+}
+
+/// Largest value in a slice (0.0 for an empty slice).
+pub fn max_of(data: Vec<f32>) -> f32 {
+    let m: f32 = 0.0
+    for v in data.view_of() {
+        if v > m { m = v }
+    }
+    m
+}
+
+/// Sum of a slice.
+pub fn sum_of(data: Vec<f32>) -> f32 {
+    let s: f32 = 0.0
+    for v in data.view_of() { s += v }
+    s
+}
+
+/// Small check-mark polyline centred around (0, 0), roughly `size` px wide.
+pub fn check_path(size: f32) -> str {
+    let s = size
+    "M ${f(-s * 0.42)} ${f(s * 0.02)} L ${f(-s * 0.1)} ${f(s * 0.34)} L ${f(s * 0.44)} ${f(-s * 0.32)}"
+}
+
+/// Upward or downward triangle centred around (0, 0).
+pub fn arrow_path(size: f32, up: bool) -> str {
+    let s = size
+    if up {
+        "M 0 ${f(-s * 0.55)} L ${f(s * 0.55)} ${f(s * 0.4)} L ${f(-s * 0.55)} ${f(s * 0.4)} Z"
+    } else {
+        "M 0 ${f(s * 0.55)} L ${f(s * 0.55)} ${f(-s * 0.4)} L ${f(-s * 0.55)} ${f(-s * 0.4)} Z"
+    }
+}

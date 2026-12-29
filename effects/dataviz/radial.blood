@@ -1,0 +1,473 @@
+/// Radial builders: pie and donut charts with arc-sweep entrances, radial progress rings,
+/// percentage rings and a speedometer-style gauge with ticks and an animated needle.
+namespace effects.dataviz.radial
+
+fn sample_values() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(4)
+    v.push(42.0)
+    v.push(28.0)
+    v.push(18.0)
+    v.push(12.0)
+    v
+}
+
+fn sample_labels() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(4)
+    v.push("Search")
+    v.push("Direct")
+    v.push("Social")
+    v.push("Email")
+    v
+}
+
+fn total_of(values: Vec<f32>) -> f32 {
+    let s: f32 = 0.0
+    for v in values.view_of() { if v > 0.0 { s += v } }
+    if s <= 0.0001 { 1.0 } else { s }
+}
+
+fn legend(labels: Vec<str>, values: Vec<f32>, total: f32, x: f32, y_center: f32, colors: Vec<blood_motion.color.Rgba>, label_font: str, label_size: f32, decimals: u64, delay: f32, stagger: f32, animate: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(labels.len() * 3u64)
+    let n = std.num.min(labels.len(), values.len())
+    let row_h: f32 = label_size * 2.2
+    let top = y_center - (n.to_f32() - 1.0) * row_h * 0.5
+    for i in 0..n {
+        let y = top + i.to_f32() * row_h
+        let dot = blood_motion.layer.circle(5.0)
+        dot.move_to(x + 5.0, y)
+        dot.fill(effects.dataviz.theme.color_at(colors, i))
+        let name = effects.dataviz.theme.txt_left(labels[i], label_size, label_font, effects.dataviz.theme.INK_SOFT)
+        name.move_to(x + 18.0, y - label_size * 0.55)
+        let pct = (values[i] / total) * 100.0
+        let ptext = "${std.text.fmt_f32_fixed(pct, decimals)}%"
+        let pv = effects.dataviz.theme.txt_left(ptext, label_size, label_font, effects.dataviz.theme.MUTED)
+        pv.move_to(x + label_size * 6.8, y - label_size * 0.55)
+        if animate {
+            let dly = delay + i.to_f32() * stagger + 0.15
+            dot.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.25))
+            name.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.25))
+            pv.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.25))
+        }
+        out.push(dot)
+        out.push(name)
+        out.push(pv)
+    }
+    out
+}
+
+fn percent_text(pct: f32, decimals: u64) -> str {
+    "${std.text.fmt_f32_fixed(pct, decimals)}%"
+}
+
+pub struct PieOpts {
+    pub values: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 440.0
+    pub height: f32 = 300.0
+    pub radius: f32 = 100.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub gap_deg: f32 = 1.5
+    pub start_angle: f32 = 0.0
+    pub show_percent: bool = true
+    pub show_legend: bool = true
+    pub legend_decimals: u64 = 0u64
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 13.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.12
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+/// Pie chart: filled wedges sweep in clockwise one after another, with optional percent
+/// labels on larger slices and a legend.
+pub fn pie_chart(o: PieOpts) -> blood_motion.layer.Layer {
+    let values = if o.values.len() > 0u64 { o.values.clone() } else { sample_values() }
+    let labels = if o.labels.len() > 0u64 { o.labels.clone() } else { sample_labels() }
+    let total = total_of(values)
+    let cx = if o.show_legend { -o.width * 0.5 + o.radius + 12.0 } else { 0.0 }
+    let cy: f32 = 0.0
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(values.len() * 4u64 + 6u64)
+    let mut_angle = o.start_angle
+    for i in 0..values.len() {
+        let span = (values[i] / total) * 360.0
+        let a0 = mut_angle + o.gap_deg * 0.5
+        let a1 = mut_angle + span - o.gap_deg * 0.5
+        mut_angle += span
+        if a1 <= a0 { continue }
+        let color = effects.dataviz.theme.color_at(o.colors, i)
+        let wedge = blood_motion.layer.path(effects.dataviz.geom.sector_path(cx, cy, o.radius, a0, a1))
+        wedge.fill(color)
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            wedge.animate(.TrimEnd, blood_motion.track.Track.of([
+                blood_motion.track.ke(dly, 0.0, o.ease),
+                blood_motion.track.k(dly + o.dur, 1.0),
+            ]))
+        }
+        children.push(wedge)
+        let pct = (values[i] / total) * 100.0
+        if o.show_percent && pct >= 6.0 {
+            let mid = (a0 + a1) * 0.5
+            let (lx, ly) = effects.dataviz.geom.polar(cx, cy, o.radius * 0.66, mid)
+            let t = effects.dataviz.theme.txt(percent_text(pct, 0u64), o.label_size, o.font, blood_motion.color.WHITE)
+            t.move_to(lx, ly)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + i.to_f32() * o.stagger + o.dur * 0.55, 0.28)) }
+            children.push(t)
+        }
+    }
+    if o.show_legend {
+        let lx = cx + o.radius + 36.0
+        let dly = o.delay + o.dur * 0.25
+        for l in legend(labels, values, total, lx, cy, o.colors, o.label_font, o.label_size, o.legend_decimals, dly, o.stagger, o.animate).view_of() {
+            children.push(l.clone())
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct DonutOpts {
+    pub values: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 440.0
+    pub height: f32 = 300.0
+    pub radius: f32 = 96.0
+    pub thickness: f32 = 30.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub gap_deg: f32 = 3.0
+    pub start_angle: f32 = 0.0
+    pub show_legend: bool = true
+    pub legend_decimals: u64 = 0u64
+    pub show_center: bool = true
+    pub center_label: str = "Total"
+    pub center_value: f32 = 0.0
+    pub center_decimals: u64 = 0u64
+    pub center_prefix: str = ""
+    pub center_suffix: str = ""
+    pub center_currency: str = ""
+    pub font: str = "black"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 13.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.12
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+/// Donut chart: thick ring segments sweep in with trim, with an optional animated centre
+/// total and legend.
+pub fn donut_chart(o: DonutOpts) -> blood_motion.layer.Layer {
+    let values = if o.values.len() > 0u64 { o.values.clone() } else { sample_values() }
+    let labels = if o.labels.len() > 0u64 { o.labels.clone() } else { sample_labels() }
+    let total = total_of(values)
+    let cx = if o.show_legend { -o.width * 0.5 + o.radius + o.thickness * 0.5 + 12.0 } else { 0.0 }
+    let cy: f32 = 0.0
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(values.len() * 2u64 + 8u64)
+    let mut_angle = o.start_angle
+    for i in 0..values.len() {
+        let span = (values[i] / total) * 360.0
+        let a0 = mut_angle + o.gap_deg * 0.5
+        let a1 = mut_angle + span - o.gap_deg * 0.5
+        mut_angle += span
+        if a1 <= a0 { continue }
+        let color = effects.dataviz.theme.color_at(o.colors, i)
+        let arc = blood_motion.layer.path(effects.dataviz.geom.arc_path(cx, cy, o.radius, a0, a1))
+        arc.stroke(color, o.thickness)
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            arc.animate(.TrimEnd, blood_motion.track.Track.of([
+                blood_motion.track.ke(dly, 0.0, o.ease),
+                blood_motion.track.k(dly + o.dur, 1.0),
+            ]))
+        }
+        children.push(arc)
+    }
+    if o.show_center {
+        let shown = if o.center_value > 0.0 { o.center_value } else { total }
+        let num_size = o.radius * 0.42
+        let num = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+            value: shown,
+            decimals: o.center_decimals,
+            prefix: o.center_prefix.clone(),
+            suffix: o.center_suffix.clone(),
+            currency: o.center_currency.clone(),
+            size: num_size,
+            font: o.font.clone(),
+            color: effects.dataviz.theme.INK,
+            duration: o.dur,
+            delay: o.delay,
+            ease: o.ease,
+        })
+        num.move_to(cx, cy - (if o.center_label.len() > 0u64 { 6.0 } else { 0.0 }))
+        children.push(num)
+        if o.center_label.len() > 0u64 {
+            let cap = effects.dataviz.theme.txt(o.center_label, o.label_size * 0.9, o.label_font, effects.dataviz.theme.MUTED)
+            cap.move_to(cx, cy + num_size * 0.52 + 6.0)
+            if o.animate { cap.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + o.dur * 0.2, 0.3)) }
+            children.push(cap)
+        }
+    }
+    if o.show_legend {
+        let lx = cx + o.radius + o.thickness * 0.5 + 40.0
+        let dly = o.delay + o.dur * 0.25
+        for l in legend(labels, values, total, lx, cy, o.colors, o.label_font, o.label_size, o.legend_decimals, dly, o.stagger, o.animate).view_of() {
+            children.push(l.clone())
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct RadialProgressOpts {
+    pub value: f32 = 0.72
+    pub max: f32 = 1.0
+    pub radius: f32 = 80.0
+    pub thickness: f32 = 14.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub track: blood_motion.color.Rgba = effects.dataviz.theme.TRACK
+    pub label: str = ""
+    pub show_percent: bool = true
+    pub percent_decimals: u64 = 0u64
+    pub font: str = "black"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 13.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.9
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+fn ring_paint(colors: Vec<blood_motion.color.Rgba>) -> blood_motion.color.Paint {
+    if colors.len() >= 2u64 {
+        return effects.dataviz.theme.grad(colors[0u64], colors[1u64], 135.0)
+    }
+    if colors.len() == 1u64 {
+        return blood_motion.color.Paint.Solid(colors[0u64])
+    }
+    effects.dataviz.theme.grad(effects.dataviz.theme.ACCENT_DEEP, effects.dataviz.theme.VIOLET, 135.0)
+}
+
+/// Radial progress ring with an animated arc sweep, percentage counter in the middle and an
+/// optional caption below.
+pub fn radial_progress(o: RadialProgressOpts) -> blood_motion.layer.Layer {
+    let frac = effects.dataviz.geom.clamp01(if o.max > 0.0 { o.value / o.max } else { 0.0 })
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(4u64)
+    let track = blood_motion.layer.path(effects.dataviz.geom.arc_path(0.0, 0.0, o.radius, 0.0, 359.9))
+    track.stroke(o.track, o.thickness)
+    children.push(track)
+    let sweep_deg = std.num.max(0.2, frac * 360.0)
+    let arc = blood_motion.layer.path(effects.dataviz.geom.arc_path(0.0, 0.0, o.radius, 0.0, sweep_deg))
+    arc.stroke_paint(ring_paint(o.colors), o.thickness)
+    if o.animate {
+        arc.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.ke(o.delay, 0.0, o.ease),
+            blood_motion.track.k(o.delay + o.dur, 1.0),
+        ]))
+    }
+    children.push(arc)
+    if o.show_percent {
+        let pct = frac * 100.0
+        let num = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+            value: pct,
+            decimals: o.percent_decimals,
+            suffix: "%",
+            size: o.radius * 0.44,
+            font: o.font.clone(),
+            color: effects.dataviz.theme.INK,
+            duration: o.dur,
+            delay: o.delay,
+            ease: o.ease,
+        })
+        num.move_to(0.0, if o.label.len() > 0u64 { -6.0 } else { 0.0 })
+        children.push(num)
+    }
+    if o.label.len() > 0u64 {
+        let cap = effects.dataviz.theme.txt(o.label, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+        cap.move_to(0.0, o.radius + o.label_size + 10.0)
+        if o.animate { cap.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.15, 0.3)) }
+        children.push(cap)
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct PercentageRingOpts {
+    pub percent: f32 = 72.0
+    pub radius: f32 = 74.0
+    pub thickness: f32 = 12.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub track: blood_motion.color.Rgba = effects.dataviz.theme.TRACK
+    pub caption: str = "Completion"
+    pub show_ticks: bool = true
+    pub tick_count: u64 = 36u64
+    pub font: str = "black"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 13.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.9
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+/// Percentage ring: thin tick dial, thick gradient progress arc and a hot percentage in the
+/// centre with a caption beneath.
+pub fn percentage_ring(o: PercentageRingOpts) -> blood_motion.layer.Layer {
+    let frac = effects.dataviz.geom.clamp01(o.percent / 100.0)
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(o.tick_count + 8u64)
+    if o.show_ticks {
+        for i in 0..o.tick_count {
+            let ang = (i.to_f32() / o.tick_count.to_f32()) * 360.0
+            let (x0, y0) = effects.dataviz.geom.polar(0.0, 0.0, o.radius + o.thickness * 0.5 + 7.0, ang)
+            let (x1, y1) = effects.dataviz.geom.polar(0.0, 0.0, o.radius + o.thickness * 0.5 + (if i % 3u64 == 0u64 { 15.0 } else { 11.0 }), ang)
+            let tick = blood_motion.layer.path("M ${blood_motion.doc.fmt(x0)} ${blood_motion.doc.fmt(y0)} L ${blood_motion.doc.fmt(x1)} ${blood_motion.doc.fmt(y1)}")
+            tick.stroke(effects.dataviz.theme.LINE, 2.0)
+            children.push(tick)
+        }
+    }
+    let track = blood_motion.layer.path(effects.dataviz.geom.arc_path(0.0, 0.0, o.radius, 0.0, 359.9))
+    track.stroke(o.track, o.thickness)
+    children.push(track)
+    let sweep_deg = std.num.max(0.2, frac * 360.0)
+    let arc = blood_motion.layer.path(effects.dataviz.geom.arc_path(0.0, 0.0, o.radius, 0.0, sweep_deg))
+    arc.stroke_paint(ring_paint(o.colors), o.thickness)
+    if o.animate {
+        arc.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.ke(o.delay, 0.0, o.ease),
+            blood_motion.track.k(o.delay + o.dur, 1.0),
+        ]))
+    }
+    children.push(arc)
+    let num = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+        value: o.percent,
+        decimals: 0u64,
+        suffix: "%",
+        size: o.radius * 0.48,
+        font: o.font.clone(),
+        color: effects.dataviz.theme.INK,
+        duration: o.dur,
+        delay: o.delay,
+        ease: o.ease,
+    })
+    num.move_to(0.0, if o.caption.len() > 0u64 { -6.0 } else { 0.0 })
+    children.push(num)
+    if o.caption.len() > 0u64 {
+        let cap = effects.dataviz.theme.txt(o.caption, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+        cap.move_to(0.0, o.radius * 0.52 + 8.0)
+        if o.animate { cap.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.15, 0.3)) }
+        children.push(cap)
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct GaugeOpts {
+    pub value: f32 = 72.0
+    pub min: f32 = 0.0
+    pub max: f32 = 100.0
+    pub width: f32 = 340.0
+    pub height: f32 = 260.0
+    pub radius: f32 = 96.0
+    pub thickness: f32 = 14.0
+    pub start_angle: f32 = -135.0
+    pub sweep_angle: f32 = 270.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub track: blood_motion.color.Rgba = effects.dataviz.theme.TRACK
+    pub ticks: u64 = 10u64
+    pub show_ticks: bool = true
+    pub show_needle: bool = true
+    pub needle_color: blood_motion.color.Rgba = effects.dataviz.theme.INK
+    pub label: str = ""
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub font: str = "black"
+    pub label_font: str = "regular"
+    pub value_size: f32 = 42.0
+    pub label_size: f32 = 13.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 1.0
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+/// Speedometer-style gauge: 270° arc with tick marks, sweep arc and a rotating needle.
+pub fn gauge(o: GaugeOpts) -> blood_motion.layer.Layer {
+    let span = std.num.max(0.0001, o.max - o.min)
+    let frac = effects.dataviz.geom.clamp01((o.value - o.min) / span)
+    let cx: f32 = 0.0
+    let cy: f32 = 22.0
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(o.ticks + 10u64)
+    let end_angle = o.start_angle + o.sweep_angle
+    let track = blood_motion.layer.path(effects.dataviz.geom.arc_path(cx, cy, o.radius, o.start_angle, end_angle))
+    track.stroke(o.track, o.thickness)
+    children.push(track)
+    let cur_angle = o.start_angle + o.sweep_angle * std.num.max(0.005, frac)
+    let arc = blood_motion.layer.path(effects.dataviz.geom.arc_path(cx, cy, o.radius, o.start_angle, cur_angle))
+    arc.stroke_paint(ring_paint(o.colors), o.thickness)
+    if o.animate {
+        arc.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.ke(o.delay, 0.0, o.ease),
+            blood_motion.track.k(o.delay + o.dur, 1.0),
+        ]))
+    }
+    children.push(arc)
+    if o.show_ticks {
+        for i in 0..=o.ticks {
+            let ang = o.start_angle + o.sweep_angle * (i.to_f32() / o.ticks.to_f32())
+            let c = effects.dataviz.theme.MUTED.with_alpha(0.65)
+            let r0 = o.radius + o.thickness * 0.7 + 4.0
+            let major = i % 5u64 == 0u64
+            let r1 = r0 + (if major { 12.0 } else { 7.0 })
+            let (x0, y0) = effects.dataviz.geom.polar(cx, cy, r0, ang)
+            let (x1, y1) = effects.dataviz.geom.polar(cx, cy, r1, ang)
+            let tick = blood_motion.layer.path("M ${blood_motion.doc.fmt(x0)} ${blood_motion.doc.fmt(y0)} L ${blood_motion.doc.fmt(x1)} ${blood_motion.doc.fmt(y1)}")
+            tick.stroke(c, if major { 2.5 } else { 1.8 })
+            children.push(tick)
+        }
+    }
+    let target_rot = o.start_angle + o.sweep_angle * frac
+    if o.show_needle {
+        let nlen = o.radius * 0.68
+        let needle = blood_motion.layer.path("M 0 0 L 0 ${blood_motion.doc.fmt(-nlen)}")
+        needle.stroke(o.needle_color, 4.0)
+        needle.move_to(cx, cy)
+        if o.animate {
+            needle.animate(.Rotate, effects.dataviz.animate.tween(o.start_angle, target_rot, o.delay, o.dur, o.ease))
+        } else {
+            needle.rotate_to(target_rot)
+        }
+        children.push(needle)
+        let hub = blood_motion.layer.circle(9.0)
+        hub.move_to(cx, cy)
+        hub.fill(o.needle_color)
+        children.push(hub)
+        let hub_dot = blood_motion.layer.circle(3.5)
+        hub_dot.move_to(cx, cy)
+        hub_dot.fill(blood_motion.color.WHITE)
+        children.push(hub_dot)
+    }
+    let num = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+        value: o.value,
+        from: o.min,
+        decimals: o.decimals,
+        prefix: o.prefix.clone(),
+        suffix: o.suffix.clone(),
+        currency: o.currency.clone(),
+        size: o.value_size,
+        font: o.font.clone(),
+        color: effects.dataviz.theme.INK,
+        duration: o.dur,
+        delay: o.delay,
+        ease: o.ease,
+    })
+    num.move_to(cx, cy + o.radius * 0.52)
+    children.push(num)
+    if o.label.len() > 0u64 {
+        let cap = effects.dataviz.theme.txt(o.label, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+        cap.move_to(cx, cy + o.radius * 0.52 + o.value_size * 0.72 + 10.0)
+        if o.animate { cap.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.15, 0.3)) }
+        children.push(cap)
+    }
+    blood_motion.layer.group(children)
+}
