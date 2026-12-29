@@ -1,0 +1,272 @@
+/// Shots S01–S04: cold open, the date, the GROK 4.8 title reveal and the 2.5T parameter counter.
+namespace examples.grok_launch.shots_a
+
+fn col(h: str) -> blood_motion.color.Rgba { examples.grok_launch.common.col(h) }
+fn ink() -> blood_motion.color.Rgba { examples.grok_launch.common.ink() }
+
+// ---------------------------------------------------------------------------------------------
+// S01 — cold open — dark field, pulsing core, particle burst, "The next frontier model /
+// is almost here." Comes in at 0.00.
+
+pub fn cold_open() -> blood_motion.scene.Scene {
+    let dur = examples.grok_launch.common.beats(6.0)
+    let sc = examples.grok_launch.common.dark_scene(dur, 11u64, 0.75)
+    examples.grok_launch.common.glow(mut sc, 640.0, 286.0, 250.0, examples.grok_launch.common.indigo(), 0.24, 6)
+
+    // Expanding pulse rings.
+    for i in 0..3u64 {
+        let r = blood_motion.layer.circle(30.0)
+        r.move_to(640.0, 286.0)
+        r.stroke(examples.grok_launch.common.cyan().with_alpha(0.9), 2.5)
+        r.start_at(0.06 * i.to_f32())
+        r.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.35),
+            blood_motion.track.ke(1.35, 2.7, blood_motion.ease.OUT_CUBIC),
+        ]))
+        r.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.85),
+            blood_motion.track.ke(1.35, 0.0, blood_motion.ease.OUT_CUBIC),
+        ]))
+        sc.add(r)
+    }
+
+    // Sparkle burst from the core.
+    let pr = effects.motion.preset.p(640.0, 286.0)
+    pr.count = 28u64
+    pr.size = 3.2
+    pr.spread = 160.0
+    pr.speed = 105.0
+    pr.color = examples.grok_launch.common.cyan()
+    pr.color2 = examples.grok_launch.common.violet()
+    pr.duration = dur
+    pr.seed = 5u64
+    pr.looping = false
+    for l in effects.motion.sparkle.sparkle(pr).view_of() { sc.add(l.clone()) }
+
+    // Core dot.
+    let core = blood_motion.layer.circle(8.0)
+    core.move_to(640.0, 286.0)
+    core.fill(col("#ffffff"))
+    core.add_fx(blood_motion.layer.glow(22.0, 0.85))
+    core.start_at(0.0)
+    core.enter_pop(0.15, blood_motion.ease.BOUNCY)
+    sc.add(core)
+
+    let over = blood_motion.layer.text("DECEMBER 2026", 18.0, "bold")
+    over.move_to(640.0, 408.0)
+    over.fill(examples.grok_launch.common.night_soft())
+    over.tracking(3.0)
+    over.start_at(0.18)
+    over.enter_fade(0.3)
+    over.enter_slide_y(10.0, 0.35, blood_motion.ease.OUT_CUBIC)
+    sc.add(over)
+
+    let l1 = blood_motion.layer.text("The next frontier model", 54.0, "black")
+    l1.move_to(640.0, 468.0)
+    l1.fill(examples.grok_launch.common.night())
+    l1.start_at(0.3)
+    l1.set_text_anim(blood_motion.api.anim_rise(0.018, 0.55, 26.0))
+    sc.add(l1)
+
+    let l2 = effects.typeanim.gradient_text.gradient_text("is almost here.", 54.0, "black",
+        examples.grok_launch.common.cyan(), examples.grok_launch.common.violet(), 0.0)
+    l2.move_to(640.0, 538.0)
+    l2.start_at(0.72)
+    l2.set_text_anim(blood_motion.api.anim_rise(0.018, 0.55, 26.0))
+    sc.add(l2)
+
+    examples.grok_launch.common.footer(mut sc, true)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S02 — "December 29, 2026" — kinetic date on the lavender field with a highlight swipe.
+
+pub fn date_shot(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let dur = examples.grok_launch.common.beats(5.0)
+    let sc = examples.grok_launch.common.light_scene(dur, 23u64, 0.5)
+    examples.grok_launch.common.glow(mut sc, 640.0, 360.0, 420.0, examples.grok_launch.common.indigo(), 0.10, 5)
+
+    let over = blood_motion.layer.text("A TIPPED LAUNCH DATE", 18.0, "bold")
+    over.move_to(640.0, 196.0)
+    over.fill(examples.grok_launch.common.indigo())
+    over.tracking(3.0)
+    over.start_at(0.05)
+    over.enter_fade(0.3)
+    over.enter_slide_y(10.0, 0.35, blood_motion.ease.OUT_CUBIC)
+    sc.add(over)
+
+    let dec = blood_motion.layer.text("December", 66.0, "bold")
+    dec.move_to(640.0, 266.0)
+    dec.fill(examples.grok_launch.common.ink_soft())
+    dec.start_at(0.08)
+    dec.set_text_anim(blood_motion.api.anim_rise(0.022, 0.5, 22.0))
+    sc.add(dec)
+
+    // Highlight swipe behind "29".
+    let m_all = blood_motion.layer.text_measure(fonts.clone(), "29, 2026", 168.0, "black", 0.0)
+    let m_29 = blood_motion.layer.text_width(fonts.clone(), "29", 168.0, "black", 0.0)
+    let left = 640.0 - m_all.width * 0.5
+    let hl = blood_motion.layer.round_rect(m_29 + 30.0, 150.0, 28.0)
+    hl.move_to(left + m_29 * 0.5, 404.0)
+    hl.fill(examples.grok_launch.common.indigo().with_alpha(0.15))
+    hl.start_at(0.72)
+    hl.enter_pop(0.2, blood_motion.ease.SNAPPY)
+    sc.add(hl)
+
+    let big = blood_motion.layer.text("29, 2026", 168.0, "black")
+    big.move_to(640.0, 404.0)
+    big.fill(ink())
+    big.start_at(0.2)
+    big.set_text_anim(blood_motion.api.anim_rise(0.034, 0.6, 58.0))
+    sc.add(big)
+
+    let sub = blood_motion.layer.text("Grok 4.8 · tipped to launch today", 26.0, "bold")
+    sub.move_to(640.0, 530.0)
+    sub.fill(examples.grok_launch.common.indigo())
+    sub.start_at(0.86)
+    sub.enter_fade(0.3)
+    sub.enter_slide_y(14.0, 0.4, blood_motion.ease.OUT_CUBIC)
+    sc.add(sub)
+
+    // Small sparkle accents.
+    let spots: [(f32, f32, f32)] = [(242.0, 250.0, 0.9), (1036.0, 214.0, 1.1), (1092.0, 512.0, 0.95), (194.0, 520.0, 1.05)]
+    for i in 0..spots.len() {
+        if effects.icons.icons.icon_auto("sparkle", 34.0 * spots[i].2, examples.grok_launch.common.violet()) is .Some(ic) {
+            ic.move_to(spots[i].0, spots[i].1)
+            ic.start_at(0.55 + 0.07 * i.to_f32())
+            ic.enter_pop(0.2, blood_motion.ease.BOUNCY)
+            ic.loop_breathe(0.12, 1.4)
+            sc.add(ic)
+        }
+    }
+
+    examples.grok_launch.common.footer(mut sc, false)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S03 — GROK 4.8 title reveal — dark field, glowing gradient wordmark, orbiting app marks.
+
+pub fn title_reveal(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let dur = examples.grok_launch.common.beats(8.0)
+    let sc = examples.grok_launch.common.dark_scene(dur, 37u64, 0.85)
+    examples.grok_launch.common.glow(mut sc, 640.0, 320.0, 440.0, examples.grok_launch.common.violet(), 0.28, 7)
+    examples.grok_launch.common.glow(mut sc, 640.0, 320.0, 260.0, examples.grok_launch.common.cyan(), 0.12, 5)
+
+    // Orbit of app marks behind the wordmark.
+    let names: [str] = ["hash", "notion", "gmail", "docs", "figma", "github", "calendar", "code"]
+    let cfg = effects.icons.orbit.spec()
+    cfg.radius = 310.0
+    cfg.size = 40.0
+    cfg.stagger = 0.04
+    cfg.start_at = 0.15
+    cfg.start_angle = -90.0
+    let og = blood_motion.layer.group(effects.icons.orbit.orbit_marks(names, cfg))
+    og.move_to(640.0, 330.0)
+    og.alpha(0.72)
+    og.loop_spin(0.055, dur)
+    og.enter_fade(0.6)
+    sc.add(og)
+
+    let px = 168.0
+    let w1 = blood_motion.layer.text_width(fonts.clone(), "GROK", px, "black", 0.0)
+    let w2 = blood_motion.layer.text_width(fonts.clone(), "4.8", px, "black", 0.0)
+    let gap = 34.0
+    let total = w1 + gap + w2
+    let x0 = 640.0 - total * 0.5
+
+    let g1 = blood_motion.layer.text("GROK", px, "black")
+    g1.move_to(x0 + w1 * 0.5, 330.0)
+    g1.fill(examples.grok_launch.common.night())
+    g1.start_at(0.04)
+    g1.enter_pop(0.8, blood_motion.ease.SNAPPY)
+    sc.add(g1)
+
+    let g2 = effects.typeanim.gradient_text.gradient_text("4.8", px, "black",
+        examples.grok_launch.common.cyan(), examples.grok_launch.common.violet(), 90.0)
+    g2.move_to(x0 + w1 + gap + w2 * 0.5, 330.0)
+    g2.start_at(0.22)
+    g2.enter_pop(0.8, blood_motion.ease.SNAPPY)
+    g2.add_fx(blood_motion.layer.glow(16.0, 0.5))
+    sc.add(g2)
+
+    let sub = blood_motion.layer.text("by xAI · tipped launch December 29, 2026", 26.0, "bold")
+    sub.move_to(640.0, 474.0)
+    sub.fill(examples.grok_launch.common.night_soft())
+    sub.start_at(0.78)
+    sub.enter_fade(0.35)
+    sub.enter_slide_y(14.0, 0.4, blood_motion.ease.OUT_CUBIC)
+    sc.add(sub)
+
+    let pill = examples.grok_launch.common.pill("reported 2.5T parameters", 17.0, 250.0, 40.0,
+        examples.grok_launch.common.cyan().with_alpha(0.16), examples.grok_launch.common.cyan(), "bold")
+    pill.move_to(640.0, 540.0)
+    pill.start_at(1.05)
+    pill.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    sc.add(pill)
+
+    examples.grok_launch.common.footer(mut sc, true)
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S04 — 2.5T parameter counter — count-up over a filling dot row.
+
+pub fn params_shot(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let _ = fonts
+    let dur = examples.grok_launch.common.beats(8.0)
+    let sc = examples.grok_launch.common.light_scene(dur, 41u64, 0.45)
+    examples.grok_launch.common.glow(mut sc, 640.0, 330.0, 400.0, examples.grok_launch.common.violet(), 0.10, 5)
+
+    let over = blood_motion.layer.text("REPORTED PARAMETER COUNT", 18.0, "bold")
+    over.move_to(640.0, 142.0)
+    over.fill(examples.grok_launch.common.indigo())
+    over.tracking(3.0)
+    over.start_at(0.05)
+    over.enter_fade(0.3)
+    sc.add(over)
+
+    let g = effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts {
+        value: 2.5, from: 0.0, decimals: 1u64, suffix: "T", size: 200.0, font: "black",
+        color: ink(), duration: 1.25, delay: 0.0, sample_fps: 30u64,
+    })
+    g.move_to(640.0, 286.0)
+    g.start_at(0.2)
+    g.enter_pop(1.06, blood_motion.ease.SNAPPY)
+    sc.add(g)
+
+    // 25 dots: 0.1T each, popping in while the counter runs.
+    for i in 0..25u64 {
+        let d = blood_motion.layer.circle(4.6)
+        d.move_to(640.0 + (i.to_f32() - 12.0) * 21.0, 392.0)
+        d.fill(examples.grok_launch.common.indigo().with_alpha(0.85))
+        d.start_at(0.2 + i.to_f32() * 0.05)
+        d.enter_pop(0.1, blood_motion.ease.SNAPPY)
+        sc.add(d)
+    }
+
+    let sub = blood_motion.layer.text("trillion parameters", 38.0, "black")
+    sub.move_to(640.0, 462.0)
+    sub.fill(ink())
+    sub.start_at(0.5)
+    sub.set_text_anim(blood_motion.api.anim_rise(0.02, 0.5, 18.0))
+    sc.add(sub)
+
+    let approx = blood_motion.layer.text("≈ 2,500,000,000,000 parameters · reported 14 Sept 2026", 21.0, "regular")
+    approx.move_to(640.0, 520.0)
+    approx.fill(examples.grok_launch.common.ink_soft())
+    approx.start_at(0.85)
+    approx.enter_fade(0.35)
+    sc.add(approx)
+
+    let tag = examples.grok_launch.common.pill("unconfirmed · public leaks", 16.0, 250.0, 38.0,
+        examples.grok_launch.common.ink().with_alpha(0.08), examples.grok_launch.common.ink_soft(), "bold")
+    tag.move_to(640.0, 588.0)
+    tag.start_at(1.1)
+    tag.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    sc.add(tag)
+
+    examples.grok_launch.common.footer(mut sc, false)
+    sc
+}

@@ -1,0 +1,51 @@
+/// Grok 4.8 — a ~40 s concept launch film in Blood Motion, 1280x720 @ 60 fps on a 123 BPM grid.
+/// Every figure on screen is from public leaks / reports; the footer says so on every shot.
+namespace examples.grok_launch
+
+fn named(name: str, dur: f32) -> blood_motion.timeline.Transition {
+    effects.transitions.registry.by_name(name, dur) ?? effects.transitions.cut.hard_cut()
+}
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    fb
+}
+
+pub fn timeline(fonts: blood_motion.layer.FontBook) -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 60u64)
+
+    tl.add(examples.grok_launch.shots_a.cold_open())                 // 0.00
+    tl.link(named("zoom-blur-out", 0.22))
+    tl.add(examples.grok_launch.shots_a.date_shot(fonts.clone()))    // 2.71
+    tl.link(named("collapse-to-dot", 0.10))
+    tl.add(examples.grok_launch.shots_a.title_reveal(fonts.clone())) // 5.05
+    tl.link(named("flash-white", 0.20))
+    tl.add(examples.grok_launch.shots_a.params_shot(fonts.clone()))  // 8.75
+    tl.link(named("push-left", 0.20))
+    tl.add(examples.grok_launch.shots_b.benchmarks(fonts.clone()))   // 12.45
+    tl.link(named("zoom-blur-out", 0.22))
+    tl.add(examples.grok_launch.shots_b.lead_dark(fonts.clone()))    // 17.11
+    tl.link(named("blur-white-dissolve", 0.24))
+    tl.add(examples.grok_launch.shots_b.chat_demo(fonts.clone()))    // 20.77
+    tl.link(named("push-left", 0.18))
+    tl.add(examples.grok_launch.shots_c.features(fonts.clone()))     // 25.47
+    tl.link(named("white-bloom", 0.18))
+    tl.add(examples.grok_launch.shots_c.cta(fonts.clone()))          // 30.17
+    tl.link(named("blur-dissolve", 0.14))
+    tl.add(examples.grok_launch.shots_c.end_card())                  // 32.95
+
+    tl.set_wav(examples.grok_launch.audio.wav())
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, timeline(fonts.clone()), fonts)? }
+}
