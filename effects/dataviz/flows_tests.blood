@@ -1,0 +1,32 @@
+namespace effects.dataviz.flows_tests
+
+test "funnel_chart stacks tapering stages with labels and conversion percent" {
+    let l = effects.dataviz.flows.funnel_chart(effects.dataviz.flows.FunnelOpts {})
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 5u64
+    assert effects.dataviz.testutil.count_path(l) >= 5u64
+    assert effects.dataviz.testutil.has_text(l, "Visitors")
+    assert effects.dataviz.testutil.has_text(l, "100%")
+    assert effects.dataviz.testutil.has_text(l, "12,400")
+}
+
+test "pyramid_chart stacks levels bottom-up with labels and values" {
+    let l = effects.dataviz.flows.pyramid_chart(effects.dataviz.flows.PyramidOpts {})
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 5u64
+    assert effects.dataviz.testutil.has_text(l, "Vision")
+    assert effects.dataviz.testutil.has_text(l, "Foundation")
+    assert effects.dataviz.testutil.has_text(l, "85")
+}
+
+test "timeline draws a connector and pops milestone markers with labels" {
+    let opts = effects.dataviz.flows.TimelineOpts {
+        milestones: ["Research", "Build", "Beta", "Launch"],
+        dates: ["Q1", "Q2", "Q3", "Q4"],
+        active: 2i64,
+    }
+    let l = effects.dataviz.flows.timeline(opts)
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+    assert effects.dataviz.testutil.count_kind_circle(l) >= 5u64
+    assert effects.dataviz.testutil.has_text(l, "Launch")
+    assert effects.dataviz.testutil.has_text(l, "Q3")
+    assert effects.dataviz.testutil.count_prop(l, .Y) >= 4u64
+}

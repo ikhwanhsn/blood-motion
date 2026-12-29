@@ -1,0 +1,145 @@
+/// Shared palette, colour stops, number formatting and text helpers for the data-viz kit.
+/// The default palette matches the product-film look: indigo/violet accents on a white
+/// surface with soft ink and hairline grid lines.
+namespace effects.dataviz.theme
+
+pub const INK: blood_motion.color.Rgba = blood_motion.color.hex("#15162b")
+pub const INK_SOFT: blood_motion.color.Rgba = blood_motion.color.hex("#3c3f57")
+pub const MUTED: blood_motion.color.Rgba = blood_motion.color.hex("#7c8098")
+pub const LINE: blood_motion.color.Rgba = blood_motion.color.hex("#e4e7f3")
+pub const GRID: blood_motion.color.Rgba = blood_motion.color.hex("#e9ecf6")
+pub const SURFACE: blood_motion.color.Rgba = blood_motion.color.hex("#ffffff")
+pub const SURFACE_SOFT: blood_motion.color.Rgba = blood_motion.color.hex("#f4f5fb")
+pub const TRACK: blood_motion.color.Rgba = blood_motion.color.hex("#e9ecf8")
+pub const ACCENT: blood_motion.color.Rgba = blood_motion.color.hex("#2f6bfa")
+pub const ACCENT_DEEP: blood_motion.color.Rgba = blood_motion.color.hex("#4f46e5")
+pub const VIOLET: blood_motion.color.Rgba = blood_motion.color.hex("#8b5cf6")
+pub const PINK: blood_motion.color.Rgba = blood_motion.color.hex("#ec4899")
+pub const MINT: blood_motion.color.Rgba = blood_motion.color.hex("#2dd4bf")
+pub const CYAN: blood_motion.color.Rgba = blood_motion.color.hex("#06b6d4")
+pub const GREEN: blood_motion.color.Rgba = blood_motion.color.hex("#22c55e")
+pub const AMBER: blood_motion.color.Rgba = blood_motion.color.hex("#f59e0b")
+pub const ROSE: blood_motion.color.Rgba = blood_motion.color.hex("#f43f5e")
+pub const DARK: blood_motion.color.Rgba = blood_motion.color.hex("#111118")
+
+/// Default series colours (indigo → violet → mint → amber → pink → cyan → green → rose).
+pub fn series() -> Vec<blood_motion.color.Rgba> {
+    let v: Vec<blood_motion.color.Rgba> = Vec.with_capacity<blood_motion.color.Rgba>(8)
+    v.push(ACCENT_DEEP)
+    v.push(VIOLET)
+    v.push(MINT)
+    v.push(AMBER)
+    v.push(PINK)
+    v.push(CYAN)
+    v.push(GREEN)
+    v.push(ROSE)
+    v
+}
+
+/// Colour for series index `i`: uses `colors` when provided, else the default series.
+pub fn color_at(colors: Vec<blood_motion.color.Rgba>, i: u64) -> blood_motion.color.Rgba {
+    if colors.len() > 0u64 {
+        return colors[i % colors.len()]
+    }
+    let s = series()
+    s[i % s.len()]
+}
+
+/// A two-stop linear gradient paint at `angle` degrees.
+pub fn grad(from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, angle: f32) -> blood_motion.color.Paint {
+    blood_motion.color.Paint.Gradient(blood_motion.color.linear(from, to).angle(angle))
+}
+
+/// A linear gradient paint from a colour list (evenly spaced stops).
+pub fn grad_many(colors: Vec<blood_motion.color.Rgba>, angle: f32) -> blood_motion.color.Paint {
+    if colors.len() == 0u64 { return blood_motion.color.Paint.Solid(ACCENT) }
+    if colors.len() == 1u64 { return blood_motion.color.Paint.Solid(colors[0u64]) }
+    let g = blood_motion.color.linear(colors[0u64], colors[colors.len() - 1u64]).angle(angle)
+    let stops: Vec<blood_motion.color.Stop> = Vec.with_capacity<blood_motion.color.Stop>(colors.len())
+    for i in 0..colors.len() {
+        let at = i.to_f32() / (colors.len() - 1u64).to_f32()
+        stops.push(blood_motion.color.stop(at, colors[i]))
+    }
+    blood_motion.color.Paint.Gradient(blood_motion.color.Linear.stops_of(g, stops))
+}
+
+/// Centred text layer.
+pub fn txt(content: str, px: f32, font: str, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.fill(color)
+    l
+}
+
+/// Top-left anchored text layer.
+pub fn txt_left(content: str, px: f32, font: str, color: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.anchor(.TopLeft)
+    l.align("left")
+    l.fill(color)
+    l
+}
+
+/// Filled rounded rectangle centred on the origin.
+pub fn rrect(w: f32, h: f32, rx: f32, fill: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.round_rect(w, h, rx)
+    l.fill(fill)
+    l
+}
+
+/// Estimate the rendered width of a single line of text without a font file.
+pub fn text_w(content: str, px: f32) -> f32 {
+    content.len().to_f32() * px * 0.56
+}
+
+/// Group integer digits with thousands separators.
+pub fn group_digits(digits: str) -> str {
+    let n = digits.len()
+    if n <= 3u64 { return digits.clone() }
+    let out = ""
+    let first = n % 3u64
+    let i: u64 = 0u64
+    if first > 0u64 {
+        out.push(digits[0..first].clone())
+        i = first
+    }
+    while i < n {
+        if out.len() > 0u64 { out.push(",") }
+        out.push(digits[i..i + 3u64].clone())
+        i += 3u64
+    }
+    out
+}
+
+/// Format a fixed-decimal number with optional thousands grouping.
+pub fn fmt_number(value: f32, decimals: u64, grouping: bool) -> str {
+    let neg = value < -0.0000001
+    let av = if neg { -value } else { value }
+    let fixed = std.text.fmt_f32_fixed(av, decimals)
+    let s = fixed.trim()
+    if !grouping { return if neg { "-${s}" } else { s } }
+    let dot = if decimals > 0u64 { std.text.find(s, ".") ?? s.len() } else { s.len() }
+    let int_part = s[0..dot].clone()
+    let grouped = group_digits(int_part)
+    if decimals > 0u64 && dot + 1u64 <= s.len() {
+        let frac = s[dot..s.len()].clone()
+        if neg { return "-${grouped}${frac}" }
+        return "${grouped}${frac}"
+    }
+    if neg { return "-${grouped}" }
+    grouped
+}
+
+/// Full formatted value: prefix + currency + grouped number + suffix (e.g. `$12,480`, `98.4%`).
+pub fn fmt_value(value: f32, decimals: u64, prefix: str, suffix: str, currency: str, grouping: bool) -> str {
+    let n = fmt_number(value, decimals, grouping)
+    "${prefix}${currency}${n}${suffix}"
+}
+
+/// Interpolate a value on a 0..1 theme scale between three hex-ish colour stops.
+pub fn heat_color(t: f32, low: blood_motion.color.Rgba, mid: blood_motion.color.Rgba, high: blood_motion.color.Rgba) -> blood_motion.color.Rgba {
+    let x = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }
+    if x < 0.5 {
+        return blood_motion.color.mix(low, mid, x * 2.0)
+    }
+    blood_motion.color.mix(mid, high, (x - 0.5) * 2.0)
+}

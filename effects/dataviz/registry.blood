@@ -1,0 +1,28 @@
+/// Registry of every named data-viz builder shipped by `effects.dataviz`.
+namespace effects.dataviz.registry
+
+pub fn names() -> Vec<str> { [
+    "barChart", "barChartH", "groupedBarChart", "stackedBarChart", "comparisonBars", "rankingList",
+    "lineChart", "multiLineChart", "areaChart", "sparkline", "scatterChart", "bubbleChart",
+    "pieChart", "donutChart", "radialProgress", "percentageRing", "gauge",
+    "progressBar", "segmentedProgress", "stackedProgress", "stepProgress",
+    "counter", "odometer", "statCard", "statTiles", "wordCountTiles", "sentimentTiles",
+    "heatmap", "calendarHeatmap", "miniTable",
+    "funnelChart", "pyramidChart", "timeline",
+    "cardFrame", "chartCard"
+] }
+
+pub fn count() -> u64 {
+    let n: u64 = 0u64
+    for _ in names().view_of() { n += 1u64 }
+    n
+}
+
+/// Case- and separator-insensitive membership check.
+pub fn has(name: str) -> bool {
+    let target = blood_motion.textutil.normalize(name)
+    for x in names().view_of() {
+        if blood_motion.textutil.normalize(x) == target { return true }
+    }
+    false
+}

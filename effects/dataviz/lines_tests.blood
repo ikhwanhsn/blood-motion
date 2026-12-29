@@ -1,0 +1,57 @@
+namespace effects.dataviz.lines_tests
+
+test "line_chart draws on with trim, areas and popping dots" {
+    let l = effects.dataviz.lines.line_chart(effects.dataviz.lines.LineChartOpts {})
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+    assert effects.dataviz.testutil.count_kind_circle(l) >= 7u64
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 7u64
+    assert effects.dataviz.testutil.has_text(l, "Mon")
+}
+
+test "multi_line_chart has one trim-drawn line per series and a legend" {
+    let l = effects.dataviz.lines.multi_line_chart(effects.dataviz.lines.MultiLineOpts {
+        categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+        series_count: 2u64,
+        series_names: ["Organic", "Paid"],
+        show_end_labels: true,
+    })
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 2u64
+    assert effects.dataviz.testutil.has_text(l, "Organic")
+    assert effects.dataviz.testutil.has_text(l, "Paid")
+    assert effects.dataviz.testutil.has_text(l, "Jun")
+    assert effects.dataviz.testutil.count_kind_circle(l) >= 12u64
+}
+
+test "area_chart scales its fill from the baseline and trims the line" {
+    let l = effects.dataviz.lines.area_chart(effects.dataviz.lines.AreaChartOpts { data: [10.0, 40.0, 30.0, 70.0], labels: ["A", "B", "C", "D"] })
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 1u64
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+    assert effects.dataviz.testutil.has_text(l, "D")
+    assert effects.dataviz.testutil.min_sample(l, .Scale, 0.0) == 0.0
+}
+
+test "sparkline is a compact trimmed line with an end dot" {
+    let l = effects.dataviz.lines.sparkline(effects.dataviz.lines.SparklineOpts { data: [1.0, 4.0, 2.0, 8.0], width: 120.0, height: 40.0 })
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+    assert effects.dataviz.testutil.count_kind_circle(l) >= 1u64
+    assert effects.dataviz.testutil.count_layers(l) <= 8u64
+}
+
+test "scatter_chart pops one dot per point" {
+    let l = effects.dataviz.lines.scatter_chart(effects.dataviz.lines.ScatterOpts { xs: [1.0, 2.0, 3.0, 4.0], ys: [4.0, 2.0, 5.0, 7.0] })
+    assert effects.dataviz.testutil.count_kind_circle(l) >= 4u64
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 4u64
+}
+
+test "bubble_chart sizes bubbles and labels them" {
+    let l = effects.dataviz.lines.bubble_chart(effects.dataviz.lines.BubbleOpts {
+        xs: [20.0, 50.0, 80.0],
+        ys: [30.0, 60.0, 45.0],
+        sizes: [10.0, 40.0, 25.0],
+        labels: ["One", "Two", "Three"],
+    })
+    assert effects.dataviz.testutil.count_kind_circle(l) >= 3u64
+    assert effects.dataviz.testutil.has_text(l, "One")
+    assert effects.dataviz.testutil.has_text(l, "Three")
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 3u64
+}

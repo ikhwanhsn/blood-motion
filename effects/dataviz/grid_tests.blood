@@ -1,0 +1,53 @@
+namespace effects.dataviz.grid_tests
+
+test "heatmap renders every cell with value labels and staggered pops" {
+    let vals: Vec<f32> = Vec.with_capacity<f32>(12u64)
+    for i in 0..12u64 { vals.push(i.to_f32()) }
+    let opts = effects.dataviz.grid.HeatmapOpts { values: vals, rows: 3u64, cols: 4u64, show_values: true, row_labels: ["R1", "R2", "R3"], col_labels: ["C1", "C2", "C3", "C4"] }
+    let l = effects.dataviz.grid.heatmap(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) == 12u64
+    assert effects.dataviz.testutil.has_text(l, "11")
+    assert effects.dataviz.testutil.has_text(l, "R2")
+    assert effects.dataviz.testutil.has_text(l, "C4")
+}
+
+test "calendar_heatmap builds a week grid with month and legend labels" {
+    let opts = effects.dataviz.grid.CalendarHeatmapOpts { weeks: 6u64, month_labels: ["Jan", "Feb"], weekday_labels: ["Mon", "", "Wed", "", "Fri", "", ""] }
+    let l = effects.dataviz.grid.calendar_heatmap(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) == 42u64
+    assert effects.dataviz.testutil.has_text(l, "Jan")
+    assert effects.dataviz.testutil.has_text(l, "Mon")
+    assert effects.dataviz.testutil.has_text(l, "Less")
+    assert effects.dataviz.testutil.has_text(l, "More")
+}
+
+test "mini_table draws headers, zebra stripes and row text" {
+    let opts = effects.dataviz.grid.MiniTableOpts {
+        headers: ["Page", "Views", "Delta"],
+        cells: ["Home", "1,200", "+5%", "Pricing", "900", "+2%", "Docs", "700", "+8%", "Blog", "400", "-1%"],
+        cols: 3u64,
+        right_cols: [1u64, 2u64],
+    }
+    let l = effects.dataviz.grid.mini_table(opts)
+    assert effects.dataviz.testutil.has_text(l, "Page")
+    assert effects.dataviz.testutil.has_text(l, "Pricing")
+    assert effects.dataviz.testutil.has_text(l, "+8%")
+    assert effects.dataviz.testutil.count_prop(l, .X) >= 12u64
+}
+
+test "word_count_tiles and sentiment_tiles expose their presets" {
+    let wc = effects.dataviz.grid.word_count_tiles(effects.dataviz.grid.TileOpts {})
+    assert effects.dataviz.testutil.has_text(wc, "Words")
+    assert effects.dataviz.testutil.has_text(wc, "2,480")
+    assert effects.dataviz.testutil.count_prop(wc, .Scale) >= 3u64
+    let st = effects.dataviz.grid.sentiment_tiles(effects.dataviz.grid.TileOpts {})
+    assert effects.dataviz.testutil.has_text(st, "Positive")
+    assert effects.dataviz.testutil.has_text(st, "68%")
+    assert effects.dataviz.testutil.has_text(st, "Negative")
+}
+
+test "stat_tiles accepts custom labels and values" {
+    let l = effects.dataviz.grid.stat_tiles(effects.dataviz.grid.TileOpts { labels: ["Custom"], values: [42.0] })
+    assert effects.dataviz.testutil.has_text(l, "Custom")
+    assert effects.dataviz.testutil.has_text(l, "42")
+}
