@@ -1,0 +1,815 @@
+/// Shots S08–S15 of the Muse rebuild: live-action stand-ins (train, desk, reading) with UI
+/// overlays, the "break it down" type beats, the illustrated mockup montage, giant "Work"
+/// typewriter, search pill + icon burst, dragged selection box, and the giant "Manage everyday".
+namespace examples.muse.shots_b
+
+fn ink() -> blood_motion.color.Rgba { examples.muse.common.ink() }
+fn white() -> blood_motion.color.Rgba { examples.muse.common.white() }
+fn blue() -> blood_motion.color.Rgba { examples.muse.common.blue() }
+
+fn out_cubic() -> blood_motion.ease.Ease { blood_motion.ease.OUT_CUBIC }
+fn out_expo() -> blood_motion.ease.Ease { blood_motion.ease.OUT_EXPO }
+fn out_back() -> blood_motion.ease.Ease { blood_motion.ease.OUT_BACK }
+fn in_out_sine() -> blood_motion.ease.Ease { blood_motion.ease.IN_OUT_SINE }
+
+fn polyline(points: Vec<f32>) -> str {
+    let d = ""
+    let i: u64 = 0u64
+    while i + 1u64 < points.len() {
+        if i == 0u64 { d.push("M ") } else { d.push(" L ") }
+        d.push("${blood_motion.doc.fmt(points[i])} ${blood_motion.doc.fmt(points[i + 1u64])}")
+        i += 2u64
+    }
+    d
+}
+
+// ---------------------------------------------------------------------------------------------
+// S08 — 10.68–12.17 — Live-action train (STAND-IN plate) + wireframe overlay + two chips.
+
+pub fn s08() -> blood_motion.scene.Scene {
+    let dur = 1.49
+    let sc = examples.muse.common.scene(dur)
+    // ---- stand-in plate: warm amber train interior (no live footage available) ----
+    examples.muse.common.wash(mut sc, "#8a6f58", "#2b221d", 155.0)
+
+    let win = blood_motion.layer.round_rect(560.0, 380.0, 26.0)
+    win.move_to(930.0, 235.0)
+    win.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#f7e3bb"), blood_motion.color.hex("#c69b6b")).angle(120.0)))
+    win.add_fx(blood_motion.layer.blur_fx(3.0))
+    sc.add(win)
+
+    // skyline silhouette behind the window light
+    let bxs: Vec<f32> = [720.0, 800.0, 880.0, 960.0, 1040.0, 1120.0, 1190.0]
+    let bhs: Vec<f32> = [150.0, 210.0, 120.0, 260.0, 170.0, 220.0, 130.0]
+    for i in 0..7u64 {
+        let b = blood_motion.layer.rect(64.0, bhs[i])
+        b.move_to(bxs[i], 425.0 - bhs[i] * 0.5)
+        b.fill(blood_motion.color.hex("#4a3a2f").with_alpha(0.72))
+        sc.add(b)
+    }
+    let mullion = blood_motion.layer.rect(8.0, 380.0)
+    mullion.move_to(790.0, 235.0)
+    mullion.fill(blood_motion.color.hex("#3a2d25").with_alpha(0.8))
+    sc.add(mullion)
+
+    // person silhouette with phone
+    let head = blood_motion.layer.circle(58.0)
+    head.move_to(280.0, 250.0)
+    head.fill(blood_motion.color.hex("#231b17"))
+    sc.add(head)
+    let body = blood_motion.layer.round_rect(270.0, 420.0, 110.0)
+    body.move_to(270.0, 590.0)
+    body.fill(blood_motion.color.hex("#1d1714"))
+    sc.add(body)
+    let phone = blood_motion.layer.round_rect(40.0, 76.0, 8.0)
+    phone.move_to(430.0, 360.0)
+    phone.fill(blood_motion.color.hex("#0e0d0c"))
+    sc.add(phone)
+    let screen = blood_motion.layer.round_rect(28.0, 58.0, 4.0)
+    screen.move_to(430.0, 357.0)
+    screen.fill(blood_motion.color.hex("#f0dfb9").with_alpha(0.9))
+    sc.add(screen)
+
+    examples.muse.common.glow(mut sc, 920.0, 200.0, 300.0, "#ffd9a0", 0.22, 5u64)
+
+    // thin technical grid overlay
+    let gd = ""
+    let gx: f32 = 0.0
+    while gx <= 1280.0 {
+        gd.push("M ${blood_motion.doc.fmt(gx)} 0 L ${blood_motion.doc.fmt(gx)} 720 ")
+        gx += 80.0
+    }
+    let gy: f32 = 0.0
+    while gy <= 720.0 {
+        gd.push("M 0 ${blood_motion.doc.fmt(gy)} L 1280 ${blood_motion.doc.fmt(gy)} ")
+        gy += 72.0
+    }
+    let grid = blood_motion.layer.path(gd)
+    grid.move_to(0.0, 0.0)
+    grid.stroke(blood_motion.color.hex("#ffffff").with_alpha(0.16), 1.0)
+    sc.add(grid)
+
+    // chip 1: "Describe your goal" with corner handles
+    let c1_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let c1bg = blood_motion.layer.round_rect(250.0, 48.0, 6.0)
+    c1bg.fill(blood_motion.color.hex("#ffffff").with_alpha(0.15))
+    c1bg.stroke(blood_motion.color.hex("#ffffff").with_alpha(0.42), 1.2)
+    c1_kids.push(c1bg)
+    let c1t = blood_motion.layer.text("Describe your goal", 17.0, "bold")
+    c1t.fill(white())
+    c1_kids.push(c1t)
+    let hxs: Vec<f32> = [-125.0, 125.0]
+    let hys: Vec<f32> = [-24.0, 24.0]
+    for j in 0..2u64 {
+        for i in 0..2u64 {
+            let hd = blood_motion.layer.round_rect(8.0, 8.0, 1.5)
+            hd.move_to(hxs[i], hys[j])
+            hd.fill(white())
+            c1_kids.push(hd)
+        }
+    }
+    let c1 = blood_motion.layer.group(c1_kids)
+    c1.move_to(600.0, 272.0)
+    c1.start_at(0.03)
+    c1.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    c1.enter_fade(0.12)
+    sc.add(c1)
+
+    // chip 2: checkbox "Reply mail"
+    let c2_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let c2bg = blood_motion.layer.round_rect(190.0, 42.0, 6.0)
+    c2bg.fill(blood_motion.color.hex("#ffffff").with_alpha(0.18))
+    c2bg.stroke(blood_motion.color.hex("#ffffff").with_alpha(0.42), 1.2)
+    c2_kids.push(c2bg)
+    let cbox = blood_motion.layer.round_rect(15.0, 15.0, 3.0)
+    cbox.move_to(-72.0, 0.0)
+    cbox.stroke(white(), 1.6)
+    c2_kids.push(cbox)
+    let tick = effects.icons.icons.icon_auto("check", 14.0, white()) ?? blood_motion.layer.circle(1.0)
+    tick.move_to(-72.0, 0.0)
+    c2_kids.push(tick)
+    let c2t = blood_motion.layer.text("Reply mail", 15.0, "bold")
+    c2t.move_to(12.0, 0.0)
+    c2t.fill(white())
+    c2_kids.push(c2t)
+    let c2 = blood_motion.layer.group(c2_kids)
+    c2.move_to(590.0, 402.0)
+    c2.start_at(0.39)
+    c2.enter_pop(0.4, blood_motion.ease.BOUNCY)
+    c2.enter_fade(0.08)
+    sc.add(c2)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.34))
+    sc.post(blood_motion.scene.PostFx.Grain(0.05))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S09 — 12.17–13.30 — "Muse can break it down": colour-fill, cursor, click selects "down".
+
+pub fn s09() -> blood_motion.scene.Scene {
+    let dur = 1.13
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 33u64)
+
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let a = blood_motion.layer.text("Muse can break", 34.0, "regular")
+    a.move_to(-66.0, 0.0)
+    a.fill(blood_motion.color.hex("#4d7fe0"))
+    a.start_at(0.02)
+    a.enter_fade(0.22)
+    a.enter_slide_y(10.0, 0.25, out_cubic())
+    kids.push(a)
+    let b = blood_motion.layer.text("it down", 34.0, "regular")
+    b.move_to(146.0, 0.0)
+    b.fill(ink())
+    b.start_at(0.13)
+    b.enter_fade(0.22)
+    b.enter_slide_y(10.0, 0.25, out_cubic())
+    kids.push(b)
+    let line = blood_motion.layer.group(kids)
+    line.move_to(618.0, 356.0)
+    line.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.68, 1.0),
+        blood_motion.track.ke(1.05, 1.24, out_cubic())
+    ]))
+    sc.add(line)
+
+    // white selection chip behind "down" on click
+    let chip = blood_motion.layer.round_rect(104.0, 42.0, 8.0)
+    chip.move_to(782.0, 356.0)
+    chip.fill(white())
+    chip.add_fx(blood_motion.layer.shadow(0.0, 6.0, 14.0, 0.14))
+    chip.start_at(1.02)
+    chip.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    chip.enter_fade(0.07)
+    sc.add(chip)
+
+    let cur = examples.muse.common.arrow_cursor(1.2)
+    cur.move_to(590.0, 470.0)
+    cur.start_at(0.68)
+    cur.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 590.0),
+        blood_motion.track.ke(0.30, 742.0, out_cubic())
+    ]))
+    cur.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 470.0),
+        blood_motion.track.ke(0.30, 352.0, out_cubic())
+    ]))
+    cur.enter_fade(0.1)
+    sc.add(cur)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S10 — 13.30–14.13 — "into actionable [sticker] steps" with a spring-popping sticker.
+
+fn sticker() -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let halo = blood_motion.layer.circle(46.0)
+    halo.fill(white())
+    halo.add_fx(blood_motion.layer.shadow(0.0, 8.0, 18.0, 0.22))
+    kids.push(halo)
+    let inner = blood_motion.layer.circle(38.0)
+    inner.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#f6e7cf"), blood_motion.color.hex("#e9c89a")).angle(140.0)))
+    kids.push(inner)
+    let m = effects.icons.mascot.mascot(76.0, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"))
+    m.move_to(0.0, 2.0)
+    kids.push(m)
+    // little gold crown + chain beads
+    let crown = blood_motion.layer.star(5u64, 15.0, 7.0)
+    crown.move_to(0.0, -44.0)
+    crown.fill(blood_motion.color.hex("#f0b933"))
+    kids.push(crown)
+    for i in 0..3u64 {
+        let bead = blood_motion.layer.circle(3.6)
+        bead.move_to(-14.0 + i.to_f32() * 14.0, 34.0)
+        bead.fill(blood_motion.color.hex("#f0b933"))
+        kids.push(bead)
+    }
+    blood_motion.layer.group(kids)
+}
+
+pub fn s10() -> blood_motion.scene.Scene {
+    let dur = 0.83
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 37u64)
+
+    let l = blood_motion.layer.text("into actionable", 36.0, "regular")
+    l.move_to(430.0, 352.0)
+    l.fill(ink())
+    l.enter_fade(0.1)
+    l.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 396.0), blood_motion.track.ke(0.18, 430.0, out_cubic())]))
+    sc.add(l)
+
+    let r = blood_motion.layer.text("steps", 36.0, "regular")
+    r.move_to(818.0, 352.0)
+    r.fill(ink())
+    r.enter_fade(0.1)
+    r.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 852.0), blood_motion.track.ke(0.18, 818.0, out_cubic())]))
+    sc.add(r)
+
+    let st = sticker()
+    st.move_to(636.0, 354.0)
+    st.start_at(0.03)
+    st.animate(.Scale, blood_motion.track.spring_track(0.0, 0.2, 1.0, blood_motion.ease.BOUNCY))
+    st.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.06, 1.0)]))
+    st.animate(.Rotate, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -16.0),
+        blood_motion.track.ke(0.28, 8.0, out_cubic()),
+        blood_motion.track.ke(0.5, -3.0, in_out_sine()),
+        blood_motion.track.ke(0.83, 5.0, in_out_sine())
+    ]))
+    sc.add(st)
+
+    let cur = examples.muse.common.arrow_cursor(1.15)
+    cur.move_to(690.0, 300.0)
+    cur.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 690.0), blood_motion.track.ke(0.4, 704.0, in_out_sine()), blood_motion.track.k(0.83, 696.0)]))
+    cur.animate(.Y, blood_motion.track.Track.of([blood_motion.track.k(0.0, 300.0), blood_motion.track.ke(0.4, 286.0, in_out_sine()), blood_motion.track.k(0.83, 292.0)]))
+    sc.add(cur)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S11 — 14.13–15.70 — Illustrated UI mockup montage with layered parallax push-in.
+
+fn browser_card(w: f32, h: f32, rows: u64) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    let c = blood_motion.layer.round_rect(w, h, 16.0)
+    c.fill(blood_motion.color.hex("#f8f8fc"))
+    c.add_fx(blood_motion.layer.shadow(0.0, 10.0, 24.0, 0.13))
+    kids.push(c)
+    let bar = blood_motion.layer.round_rect(w - 24.0, 10.0, 5.0)
+    bar.move_to(0.0, -h * 0.5 + 22.0)
+    bar.fill(blood_motion.color.hex("#d9dce7"))
+    kids.push(bar)
+    for i in 0..3u64 {
+        let dot = blood_motion.layer.circle(5.0)
+        dot.move_to(-w * 0.5 + 22.0 + i.to_f32() * 15.0, -h * 0.5 + 22.0)
+        dot.fill(blood_motion.color.hex("#c3c7d6"))
+        kids.push(dot)
+    }
+    for row in examples.muse.common.placeholder_rows(0.0, -h * 0.5 + 52.0, w * 0.72, rows, 20.0, blood_motion.color.hex("#d5d8e4")).view_of() {
+        kids.push(row.clone())
+    }
+    let av = blood_motion.layer.circle(13.0)
+    av.move_to(-w * 0.5 + 30.0, h * 0.5 - 30.0)
+    av.fill(blood_motion.color.hex("#b9c6ee"))
+    kids.push(av)
+    blood_motion.layer.group(kids)
+}
+
+pub fn s11() -> blood_motion.scene.Scene {
+    let dur = 1.57
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 41u64)
+
+    // ---- background layer: tilted browser cards (slower parallax) ----
+    let back_kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let b1 = browser_card(380.0, 230.0, 5u64)
+    b1.move_to(-420.0, -160.0)
+    b1.rotate_to(-6.0)
+    back_kids.push(b1)
+    let b2 = browser_card(340.0, 210.0, 4u64)
+    b2.move_to(360.0, -190.0)
+    b2.rotate_to(5.0)
+    back_kids.push(b2)
+    let b3 = browser_card(300.0, 180.0, 3u64)
+    b3.move_to(-380.0, 170.0)
+    b3.rotate_to(4.0)
+    back_kids.push(b3)
+    let b4 = browser_card(320.0, 190.0, 4u64)
+    b4.move_to(400.0, 190.0)
+    b4.rotate_to(-5.0)
+    back_kids.push(b4)
+    let back = blood_motion.layer.group(back_kids)
+    back.move_to(640.0, 360.0)
+    back.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.16),
+        blood_motion.track.ke(0.35, 1.0, out_expo()),
+        blood_motion.track.k(dur, 1.05)
+    ]))
+    sc.add(back)
+
+    // ---- foreground stage (relative to centre) ----
+    let fg: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(24)
+
+    // blue-header agent card
+    let ac = blood_motion.layer.round_rect(620.0, 300.0, 20.0)
+    ac.move_to(10.0, 10.0)
+    ac.fill(white())
+    ac.add_fx(blood_motion.layer.shadow(0.0, 16.0, 34.0, 0.18))
+    fg.push(ac)
+    let hd = blood_motion.layer.round_rect(620.0, 58.0, 20.0)
+    hd.move_to(10.0, -111.0)
+    hd.fill(examples.muse.common.header_blue())
+    fg.push(hd)
+    let hd2 = blood_motion.layer.rect(620.0, 30.0)
+    hd2.move_to(10.0, -103.0)
+    hd2.fill(examples.muse.common.header_blue())
+    fg.push(hd2)
+
+    let labels: Vec<str> = ["Muse agent 1", "Muse agent 2", "Muse agent 3"]
+    let lx: Vec<f32> = [-190.0, 0.0, 190.0]
+    for i in 0..3u64 {
+        let lp = examples.muse.common.pill(labels[i], 13.0, 124.0, 28.0, if i == 1u64 { ink() } else { blood_motion.color.hex("#ffffff").with_alpha(0.22) }, white(), "bold")
+        lp.move_to(10.0 + lx[i], -110.0)
+        fg.push(lp)
+    }
+
+    for col in 0..3u64 {
+        let cx = -186.0 + col.to_f32() * 200.0
+        for row in examples.muse.common.placeholder_rows(cx, -56.0, 160.0, 6u64, 20.0, blood_motion.color.hex("#d5d8e4")).view_of() {
+            let rr = row.clone()
+            rr.move_to(row.x + cx + 80.0, row.y)
+            fg.push(rr)
+        }
+    }
+    let photo = blood_motion.layer.round_rect(130.0, 84.0, 10.0)
+    photo.move_to(-190.0, 90.0)
+    photo.fill(blood_motion.color.hex("#cfd2dc"))
+    fg.push(photo)
+
+    // yellow highlight card
+    let yel = blood_motion.layer.round_rect(150.0, 74.0, 12.0)
+    yel.move_to(146.0, 96.0)
+    yel.fill(blood_motion.color.hex("#e3e292"))
+    yel.rotate_to(-3.0)
+    fg.push(yel)
+    let yel_t = blood_motion.layer.text("Autumn\nCheck In", 14.0, "bold")
+    yel_t.move_to(146.0, 96.0)
+    yel_t.leading(1.1)
+    yel_t.fill(ink())
+    yel_t.rotate_to(-3.0)
+    fg.push(yel_t)
+
+    // Muse M tile in the card corner
+    let mtile = blood_motion.layer.round_rect(48.0, 48.0, 12.0)
+    mtile.move_to(272.0, 96.0)
+    mtile.fill(blood_motion.color.hex("#2f6bff"))
+    fg.push(mtile)
+    let mlogo = effects.icons.squiggle.logo_m(32.0, white(), effects.icons.squiggle.weight_for(32.0))
+    mlogo.move_to(272.0, 96.0)
+    fg.push(mlogo)
+
+    // "done" pill + micro pill
+    let done = examples.muse.common.pill("done", 13.0, 74.0, 28.0, blood_motion.color.hex("#dff3e4"), blood_motion.color.hex("#1f7a45"), "bold")
+    done.move_to(188.0, -142.0)
+    done.start_at(0.72)
+    done.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    done.enter_fade(0.08)
+    fg.push(done)
+    let micro = examples.muse.common.pill("All that work, already done", 12.0, 190.0, 26.0, white(), ink(), "regular")
+    micro.move_to(330.0, -240.0)
+    micro.start_at(0.1)
+    micro.enter_fade(0.25)
+    fg.push(micro)
+
+    // Facebook "f" tile bottom-right
+    let fb = blood_motion.layer.round_rect(44.0, 44.0, 10.0)
+    fb.move_to(420.0, 250.0)
+    fb.fill(blood_motion.color.hex("#3b5998"))
+    fg.push(fb)
+    let fbt = blood_motion.layer.text("f", 30.0, "black")
+    fbt.move_to(420.0, 250.0)
+    fbt.fill(white())
+    fg.push(fbt)
+
+    // blue image tile sliding in bottom-left
+    let blue_tile = blood_motion.layer.round_rect(120.0, 120.0, 18.0)
+    blue_tile.move_to(-500.0, 236.0)
+    blue_tile.fill(blood_motion.color.hex("#2f6bff"))
+    blue_tile.add_fx(blood_motion.layer.shadow(0.0, 10.0, 22.0, 0.2))
+    blue_tile.start_at(1.02)
+    blue_tile.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -520.0),
+        blood_motion.track.ke(0.32, -430.0, out_back())
+    ]))
+    blue_tile.enter_fade(0.15)
+    fg.push(blue_tile)
+
+    let cur = examples.muse.common.arrow_cursor(1.1)
+    cur.move_to(20.0, -40.0)
+    cur.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 20.0),
+        blood_motion.track.ke(0.5, -60.0, in_out_sine()),
+        blood_motion.track.k(1.2, -40.0)
+    ]))
+    cur.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -40.0),
+        blood_motion.track.ke(0.5, -78.0, in_out_sine()),
+        blood_motion.track.k(1.2, -50.0)
+    ]))
+    fg.push(cur)
+
+    let stage = blood_motion.layer.group(fg)
+    stage.move_to(640.0, 360.0)
+    stage.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.22),
+        blood_motion.track.ke(0.32, 1.0, out_expo()),
+        blood_motion.track.k(dur, 1.08)
+    ]))
+    stage.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.12, 1.0)
+    ]))
+    sc.add(stage)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S12 — 15.70–17.60 — giant "Work" typewriter with blue caret, shrink, then "Work across all".
+
+pub fn s12() -> blood_motion.scene.Scene {
+    let dur = 1.90
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 45u64)
+
+    let big = blood_motion.layer.text("Work", 400.0, "regular")
+    big.move_to(148.0, 508.0)
+    big.anchor(.TopLeft)
+    big.fill(ink())
+    big.set_text_anim(blood_motion.api.anim_typewriter(0.2))
+    big.start_at(0.08)
+    big.exit_fade(0.82, 0.1, out_cubic())
+    sc.add(big)
+
+    // tall blue gradient caret beside the last typed character
+    let caret = blood_motion.layer.round_rect(9.0, 360.0, 4.0)
+    caret.move_to(540.0, 330.0)
+    caret.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#2f6bfa"), blood_motion.color.hex("#8ab4ff")).angle(90.0)))
+    caret.start_at(0.06)
+    caret.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 540.0),
+        blood_motion.track.k(0.26, 540.0),
+        blood_motion.track.k(0.46, 760.0),
+        blood_motion.track.k(0.66, 905.0),
+        blood_motion.track.k(0.84, 1120.0)
+    ]))
+    caret.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.04, 1.0),
+        blood_motion.track.k(0.80, 1.0),
+        blood_motion.track.k(0.86, 0.0)
+    ]))
+    sc.add(caret)
+
+    // small line after the shrink: "Work across all" types on fast
+    let small = blood_motion.layer.text("Work across all", 34.0, "regular")
+    small.move_to(390.0, 362.0)
+    small.fill(ink())
+    small.set_text_anim(blood_motion.api.anim_typewriter(0.043))
+    small.start_at(0.96)
+    sc.add(small)
+
+    let scaret = blood_motion.layer.round_rect(3.0, 34.0, 1.5)
+    scaret.move_to(318.0, 350.0)
+    scaret.fill(ink())
+    scaret.start_at(0.96)
+    scaret.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 318.0),
+        blood_motion.track.k(0.46, 318.0),
+        blood_motion.track.ke(0.52, 492.0, out_cubic())
+    ]))
+    scaret.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.04, 1.0),
+        blood_motion.track.k(0.50, 1.0),
+        blood_motion.track.k(0.56, 0.0)
+    ]))
+    sc.add(scaret)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S13 — 17.60–18.67 — Search pill "Work across all apps" + fanning app-icon burst.
+
+pub fn s13() -> blood_motion.scene.Scene {
+    let dur = 1.07
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 49u64)
+
+    let pill = examples.muse.common.card(760.0, 72.0, 36.0, white(), 0.16)
+    pill.move_to(770.0, 250.0)
+    pill.enter_slide_y(22.0, 0.28, out_cubic())
+    pill.enter_fade(0.18)
+    sc.add(pill)
+
+    let typed = blood_motion.layer.text("Work across all apps", 32.0, "regular")
+    typed.move_to(436.0, 264.0)
+    typed.anchor(.TopLeft)
+    typed.fill(ink())
+    typed.set_text_anim(blood_motion.api.anim_typewriter(0.028))
+    typed.start_at(0.04)
+    sc.add(typed)
+
+    let sendbg = blood_motion.layer.circle(30.0)
+    sendbg.move_to(1062.0, 250.0)
+    sendbg.fill(blood_motion.color.hex("#2f6bff"))
+    sendbg.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    sendbg.enter_fade(0.1)
+    sc.add(sendbg)
+    let arrow = effects.icons.icons.icon_auto("arrow-up", 28.0, white()) ?? blood_motion.layer.circle(1.0)
+    arrow.move_to(1062.0, 250.0)
+    arrow.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    arrow.enter_fade(0.1)
+    sc.add(arrow)
+
+    // icon burst from the send button into a loose arc
+    let names: Vec<str> = ["docs", "sheets", "slides", "drive", "gmail", "ai", "hash", "notion", "keep", "dropbox"]
+    let px: Vec<f32> = [1002.0, 1092.0, 1150.0, 990.0, 1120.0, 944.0, 1178.0, 1060.0, 1000.0, 1120.0]
+    let py: Vec<f32> = [148.0, 122.0, 212.0, 236.0, 336.0, 300.0, 312.0, 386.0, 444.0, 468.0]
+    for i in 0..10u64 {
+        let t = examples.muse.common.token(names[i], 74.0 + 10.0 * effects.backgrounds.common.hash01(3u64, i))
+        t.move_to(px[i], py[i])
+        t.start_at(0.07 + i.to_f32() * 0.045)
+        t.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 1062.0),
+            blood_motion.track.ke(0.42, px[i], out_back())
+        ]))
+        t.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 250.0),
+            blood_motion.track.ke(0.42, py[i], out_back())
+        ]))
+        t.animate(.Scale, blood_motion.track.spring_track(0.0, 0.15, 1.0, blood_motion.ease.BOUNCY))
+        t.animate(.Rotate, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, -24.0),
+            blood_motion.track.ke(0.42, effects.backgrounds.common.hash_signed(5u64, i) * 12.0, out_cubic())
+        ]))
+        t.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.08, 1.0)
+        ]))
+        sc.add(t)
+    }
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S14 — 18.67–20.00 — "Browse the web" in a dragged selection box.
+
+pub fn s14() -> blood_motion.scene.Scene {
+    let dur = 1.33
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 53u64)
+
+    let box = examples.muse.common.selection_box(700.0, 164.0)
+    box.move_to(640.0, 362.0)
+    box.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.72),
+        blood_motion.track.ke(0.95, 1.0, out_cubic())
+    ]))
+    sc.add(box)
+
+    let t1 = blood_motion.layer.text("Browse the web", 44.0, "regular")
+    t1.move_to(640.0, 362.0)
+    t1.fill(blood_motion.color.hex("#2f6bff"))
+    t1.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.72),
+        blood_motion.track.ke(0.95, 1.0, out_cubic())
+    ]))
+    t1.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.08, 1.0),
+        blood_motion.track.ke(0.42, 0.0, out_cubic())
+    ]))
+    sc.add(t1)
+
+    let t2 = blood_motion.layer.text("Browse the web", 44.0, "regular")
+    t2.move_to(640.0, 362.0)
+    t2.fill(ink())
+    t2.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.72),
+        blood_motion.track.ke(0.95, 1.0, out_cubic())
+    ]))
+    t2.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(0.08, 0.0),
+        blood_motion.track.ke(0.42, 1.0, out_cubic())
+    ]))
+    sc.add(t2)
+
+    // leader line + round resize handle dragged to the right
+    let knobx = blood_motion.track.Track.of([blood_motion.track.k(0.0, 880.0), blood_motion.track.ke(0.95, 1040.0, out_cubic())])
+    let knoby = blood_motion.track.Track.of([blood_motion.track.k(0.0, 380.0), blood_motion.track.ke(0.95, 352.0, out_cubic())])
+
+    let knob = blood_motion.layer.circle(20.0)
+    knob.move_to(880.0, 380.0)
+    knob.fill(white())
+    knob.stroke(blood_motion.color.hex("#6d92e8"), 1.6)
+    knob.add_fx(blood_motion.layer.shadow(0.0, 4.0, 10.0, 0.16))
+    knob.animate(.X, knobx.clone())
+    knob.animate(.Y, knoby.clone())
+    sc.add(knob)
+
+    let leader = blood_motion.layer.line(100.0, -16.0)
+    leader.move_to(930.0, 368.0)
+    leader.stroke(ink(), 1.8)
+    leader.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 930.0), blood_motion.track.ke(0.95, 1084.0, out_cubic())]))
+    leader.animate(.Y, blood_motion.track.Track.of([blood_motion.track.k(0.0, 368.0), blood_motion.track.ke(0.95, 348.0, out_cubic())]))
+    sc.add(leader)
+
+    let cur = examples.muse.common.arrow_cursor(1.15)
+    cur.move_to(972.0, 384.0)
+    cur.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, 972.0), blood_motion.track.ke(0.95, 1128.0, out_cubic())]))
+    cur.animate(.Y, blood_motion.track.Track.of([blood_motion.track.k(0.0, 384.0), blood_motion.track.ke(0.95, 358.0, out_cubic())]))
+    cur.enter_fade(0.08)
+    sc.add(cur)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S15 — 20.00–22.00 — Live-action woman at desk (STAND-IN plate) + giant "Manage everyday",
+// then collapse to a small top-left line "Manage everyday [icon] task for you".
+
+pub fn s15() -> blood_motion.scene.Scene {
+    let dur = 2.00
+    let sc = examples.muse.common.scene(dur)
+
+    // ---- stand-in plate: bright studio desk ----
+    examples.muse.common.wash(mut sc, "#f1f2f4", "#dcdfe4", 165.0)
+    let desk = blood_motion.layer.rect(1280.0, 190.0)
+    desk.move_to(640.0, 640.0)
+    desk.fill(blood_motion.color.hex("#e9eaee"))
+    sc.add(desk)
+    let monitor = blood_motion.layer.round_rect(260.0, 230.0, 14.0)
+    monitor.move_to(190.0, 420.0)
+    monitor.fill(blood_motion.color.hex("#1b1e26"))
+    monitor.rotate_to(3.0)
+    sc.add(monitor)
+    let keyboard = blood_motion.layer.round_rect(360.0, 46.0, 14.0)
+    keyboard.move_to(700.0, 590.0)
+    keyboard.fill(blood_motion.color.hex("#fbfbfd"))
+    keyboard.add_fx(blood_motion.layer.shadow(0.0, 8.0, 16.0, 0.16))
+    sc.add(keyboard)
+    let torso = blood_motion.layer.round_rect(230.0, 330.0, 80.0)
+    torso.move_to(700.0, 470.0)
+    torso.fill(blood_motion.color.hex("#16161b"))
+    sc.add(torso)
+    let neck = blood_motion.layer.round_rect(46.0, 70.0, 20.0)
+    neck.move_to(700.0, 288.0)
+    neck.fill(blood_motion.color.hex("#e6b896"))
+    sc.add(neck)
+    let head = blood_motion.layer.circle(66.0)
+    head.move_to(700.0, 226.0)
+    head.fill(blood_motion.color.hex("#eec3a2"))
+    sc.add(head)
+    let hair = blood_motion.layer.round_rect(158.0, 120.0, 56.0)
+    hair.move_to(700.0, 180.0)
+    hair.fill(blood_motion.color.hex("#5a3a26"))
+    sc.add(hair)
+    let face = blood_motion.layer.circle(58.0)
+    face.move_to(700.0, 232.0)
+    face.fill(blood_motion.color.hex("#eec3a2"))
+    sc.add(face)
+    let band = blood_motion.layer.path("M 640 214 C 636 130 764 130 760 214")
+    band.move_to(0.0, 0.0)
+    band.stroke(blood_motion.color.hex("#22242a"), 7.0)
+    sc.add(band)
+    examples.muse.common.glow(mut sc, 1010.0, 180.0, 260.0, "#ffffff", 0.5, 5u64)
+
+    // ---- giant type ----
+    let big1 = blood_motion.layer.text("Manage", 170.0, "regular")
+    big1.move_to(24.0, 420.0)
+    big1.anchor(.TopLeft)
+    big1.fill(ink())
+    big1.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, -700.0),
+        blood_motion.track.ke(0.5, 24.0, out_expo()),
+        blood_motion.track.k(0.96, 24.0),
+        blood_motion.track.ke(1.06, 24.0, out_cubic())
+    ]))
+    big1.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.92, 1.0),
+        blood_motion.track.k(1.02, 0.0)
+    ]))
+    big1.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.92, 1.0),
+        blood_motion.track.ke(1.04, 0.2, out_cubic())
+    ]))
+    big1.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 420.0),
+        blood_motion.track.k(0.92, 420.0),
+        blood_motion.track.ke(1.04, 190.0, out_cubic())
+    ]))
+    sc.add(big1)
+
+    let big2 = blood_motion.layer.text("everyday", 170.0, "regular")
+    big2.move_to(740.0, 420.0)
+    big2.anchor(.TopLeft)
+    big2.fill(ink())
+    big2.start_at(0.50)
+    big2.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1400.0),
+        blood_motion.track.ke(0.42, 740.0, out_expo()),
+        blood_motion.track.k(0.46, 740.0)
+    ]))
+    big2.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.44, 1.0),
+        blood_motion.track.k(0.54, 0.0)
+    ]))
+    big2.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.0),
+        blood_motion.track.k(0.44, 1.0),
+        blood_motion.track.ke(0.56, 0.2, out_cubic())
+    ]))
+    big2.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 420.0),
+        blood_motion.track.k(0.44, 420.0),
+        blood_motion.track.ke(0.56, 190.0, out_cubic())
+    ]))
+    sc.add(big2)
+
+    // ---- small top-left line: "Manage everyday [icon] task for you" ----
+    let line = blood_motion.layer.text("Manage everyday", 26.0, "regular")
+    line.move_to(30.0, 190.0)
+    line.anchor(.TopLeft)
+    line.fill(ink())
+    line.start_at(1.0)
+    line.enter_fade(0.12)
+    sc.add(line)
+
+    let icon = effects.icons.marks.mark_palette_for("mail", 28.0) ?? blood_motion.layer.circle(1.0)
+    icon.move_to(322.0, 184.0)
+    icon.start_at(1.18)
+    icon.enter_pop(0.2, blood_motion.ease.BOUNCY)
+    icon.enter_fade(0.08)
+    sc.add(icon)
+
+    let tail = blood_motion.layer.text("task for you", 26.0, "regular")
+    tail.move_to(346.0, 190.0)
+    tail.anchor(.TopLeft)
+    tail.fill(ink())
+    tail.set_text_anim(blood_motion.api.anim_typewriter(0.025))
+    tail.start_at(1.30)
+    sc.add(tail)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.14))
+    sc.post(blood_motion.scene.PostFx.Grain(0.025))
+    sc
+}

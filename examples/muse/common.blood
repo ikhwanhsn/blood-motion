@@ -1,0 +1,271 @@
+/// Shared building blocks for the Muse rebuild: the lavender dot-matrix field, brand palette,
+/// pills, selection handles, cursors, glow discs, avatars and the live-action stand-in plates.
+namespace examples.muse.common
+
+// ---------------------------------------------------------------------------------------------
+// Palette (from the BLMO-2 teardown of the reference ad)
+
+pub fn ink() -> blood_motion.color.Rgba { blood_motion.color.hex("#101012") }
+pub fn muted() -> blood_motion.color.Rgba { blood_motion.color.hex("#9a9aa6") }
+pub fn white() -> blood_motion.color.Rgba { blood_motion.color.hex("#fdfdfd") }
+pub fn card_fill() -> blood_motion.color.Rgba { blood_motion.color.hex("#f5f4f9") }
+pub fn paper() -> blood_motion.color.Rgba { blood_motion.color.hex("#f2f3f5") }
+pub fn panel() -> blood_motion.color.Rgba { blood_motion.color.hex("#dee7fa") }
+pub fn sel() -> blood_motion.color.Rgba { blood_motion.color.hex("#d0e0fc") }
+pub fn sel_deep() -> blood_motion.color.Rgba { blood_motion.color.hex("#d6ddf1") }
+pub fn blue() -> blood_motion.color.Rgba { blood_motion.color.hex("#1876fd") }
+pub fn blue_bright() -> blood_motion.color.Rgba { blood_motion.color.hex("#2f6bff") }
+pub fn blue_mid() -> blood_motion.color.Rgba { blood_motion.color.hex("#3678fe") }
+pub fn blue_pale() -> blood_motion.color.Rgba { blood_motion.color.hex("#97b7f7") }
+pub fn header_blue() -> blood_motion.color.Rgba { blood_motion.color.hex("#2384e4") }
+
+// ---------------------------------------------------------------------------------------------
+// Canvas + backgrounds
+
+pub fn scene(duration: f32) -> blood_motion.scene.Scene {
+    blood_motion.scene.scene(1280u64, 720u64, 60u64, duration)
+}
+
+/// The signature Muse ground: lavender wash, corner shading and a drifting dot-matrix texture
+/// (effects/backgrounds dotMatrix generator). Used by every graphic shot.
+pub fn field(mut sc: blood_motion.scene.Scene, seed: u64, density: f32, intensity: f32, speed: f32) {
+    let p = effects.backgrounds.common.Params {
+        w: 1280.0, h: 720.0,
+        palette: effects.backgrounds.palettes.LAVENDER,
+        density, speed, seed, intensity
+    }
+    let ls = effects.backgrounds.dot_matrix.layers(p)
+    for l in ls.view_of() { sc.add(l.clone()) }
+}
+
+/// A cleaner, sparser lavender field for UI-forward shots.
+pub fn clean_field(mut sc: blood_motion.scene.Scene, seed: u64) {
+    field(mut sc, seed, 0.55, 0.62, 0.35)
+}
+
+/// A flat two-stop gradient over the whole frame.
+pub fn wash(mut sc: blood_motion.scene.Scene, top: str, bottom: str, angle: f32) {
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex(top), blood_motion.color.hex(bottom)).angle(angle)))
+    sc.add(bg)
+}
+
+/// A soft radial glow made of stacked translucent discs (no radial-gradient support needed).
+pub fn glow(mut sc: blood_motion.scene.Scene, x: f32, y: f32, r: f32, hex: str, alpha: f32, rings: u64) {
+    let c = blood_motion.color.hex(hex)
+    let n = std.num.max(1u64, rings)
+    for i in 0..n {
+        let k = (i + 1u64).to_f32() / n.to_f32()
+        let d = blood_motion.layer.circle(r * (1.0 - 0.66 * k))
+        d.move_to(x, y)
+        d.fill(c.with_alpha(alpha * (0.35 + 0.65 * k)))
+        sc.add(d)
+    }
+}
+
+/// A single group-layer glow (for groups that must move as one).
+pub fn glow_group(x: f32, y: f32, r: f32, hex: str, alpha: f32, rings: u64) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(rings)
+    let c = blood_motion.color.hex(hex)
+    let n = std.num.max(1u64, rings)
+    for i in 0..n {
+        let k = (i + 1u64).to_f32() / n.to_f32()
+        let d = blood_motion.layer.circle(r * (1.0 - 0.66 * k))
+        d.fill(c.with_alpha(alpha * (0.35 + 0.65 * k)))
+        kids.push(d)
+    }
+    let g = blood_motion.layer.group(kids)
+    g.move_to(x, y)
+    g
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small UI parts
+
+/// A pill: rounded background (with soft shadow) + centred label, returned as one group.
+pub fn pill(label: str, px: f32, w: f32, h: f32, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba, font: str) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let b = blood_motion.layer.round_rect(w, h, h * 0.5)
+    b.fill(bg)
+    b.add_fx(blood_motion.layer.shadow(0.0, 5.0, 12.0, 0.14))
+    kids.push(b)
+    let t = blood_motion.layer.text(label, px, font)
+    t.fill(fg)
+    kids.push(t)
+    blood_motion.layer.group(kids)
+}
+
+/// A rounded card with a soft drop shadow.
+pub fn card(w: f32, h: f32, rx: f32, fill: blood_motion.color.Rgba, shadow_alpha: f32) -> blood_motion.layer.Layer {
+    let c = blood_motion.layer.round_rect(w, h, rx)
+    c.fill(fill)
+    if shadow_alpha > 0.0 {
+        c.add_fx(blood_motion.layer.shadow(0.0, 10.0, 24.0, shadow_alpha))
+    }
+    c
+}
+
+/// Eight white square selection handles around a w x h box (corners + edge midpoints).
+pub fn handles(w: f32, h: f32, size: f32) -> Vec<blood_motion.layer.Layer> {
+    let xs: Vec<f32> = [-w * 0.5, 0.0, w * 0.5]
+    let ys: Vec<f32> = [-h * 0.5, 0.0, h * 0.5]
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    for j in 0..3u64 {
+        for i in 0..3u64 {
+            if i == 1u64 && j == 1u64 { continue }
+            let hd = blood_motion.layer.round_rect(size, size, 2.0)
+            hd.move_to(xs[i], ys[j])
+            hd.fill(blood_motion.color.WHITE)
+            hd.stroke(blood_motion.color.hex("#4d7fe0"), 1.4)
+            out.push(hd)
+        }
+    }
+    out
+}
+
+/// A selection box: light-blue fill, blue outline and 8 handles, as one group.
+pub fn selection_box(w: f32, h: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let box = blood_motion.layer.round_rect(w, h, 3.0)
+    box.fill(blood_motion.color.hex("#d0e0fc"))
+    box.stroke(blood_motion.color.hex("#6d92e8"), 1.5)
+    box.add_fx(blood_motion.layer.shadow(0.0, 8.0, 20.0, 0.12))
+    kids.push(box)
+    for hd in handles(w, h, 11.0).view_of() { kids.push(hd.clone()) }
+    blood_motion.layer.group(kids)
+}
+
+/// The black OS arrow cursor, origin at the hot-spot (top-left tip).
+pub fn arrow_cursor(scale: f32) -> blood_motion.layer.Layer {
+    let c = blood_motion.layer.path("M 0 0 L 0 21 L 5.2 16.2 L 8.6 24 L 11.9 22.5 L 8.6 14.9 L 15.2 14.9 Z")
+    c.fill(blood_motion.color.hex("#111114"))
+    c.stroke(blood_motion.color.WHITE, 1.6)
+    c.scale_to(scale)
+    c
+}
+
+/// The white-glove pointer cursor as a layered cartoon mitten (origin = fingertip).
+pub fn glove_cursor() -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(9)
+    let pad = blood_motion.layer.round_rect(46.0, 50.0, 18.0)
+    pad.rotate_to(-10.0)
+    pad.fill(blood_motion.color.WHITE)
+    pad.stroke(blood_motion.color.hex("#1c1c22"), 2.6)
+    pad.add_fx(blood_motion.layer.shadow(0.0, 6.0, 10.0, 0.18))
+    kids.push(pad)
+    let idx = blood_motion.layer.round_rect(15.0, 46.0, 7.5)
+    idx.move_to(-13.0, -32.0)
+    idx.rotate_to(-8.0)
+    idx.fill(blood_motion.color.WHITE)
+    idx.stroke(blood_motion.color.hex("#1c1c22"), 2.6)
+    kids.push(idx)
+    let mid = blood_motion.layer.round_rect(14.0, 40.0, 7.0)
+    mid.move_to(1.0, -26.0)
+    mid.fill(blood_motion.color.WHITE)
+    mid.stroke(blood_motion.color.hex("#1c1c22"), 2.6)
+    kids.push(mid)
+    let ring = blood_motion.layer.round_rect(13.0, 32.0, 6.5)
+    ring.move_to(14.0, -19.0)
+    ring.fill(blood_motion.color.WHITE)
+    ring.stroke(blood_motion.color.hex("#1c1c22"), 2.6)
+    kids.push(ring)
+    let thumb = blood_motion.layer.round_rect(14.0, 32.0, 7.0)
+    thumb.move_to(24.0, 6.0)
+    thumb.rotate_to(38.0)
+    thumb.fill(blood_motion.color.WHITE)
+    thumb.stroke(blood_motion.color.hex("#1c1c22"), 2.6)
+    kids.push(thumb)
+    let cuff = blood_motion.layer.round_rect(34.0, 16.0, 6.0)
+    cuff.move_to(0.0, 34.0)
+    cuff.fill(blood_motion.color.hex("#f0f1f5"))
+    cuff.stroke(blood_motion.color.hex("#1c1c22"), 2.6)
+    kids.push(cuff)
+    blood_motion.layer.group(kids)
+}
+
+/// A circular stand-in "photo": white ring, tinted disc and a soft person silhouette.
+pub fn photo_disc(x: f32, y: f32, r: f32, top: str, bottom: str, ring: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    if ring > 0.0 {
+        let halo = blood_motion.layer.circle(r + ring)
+        halo.move_to(x, y)
+        halo.fill(blood_motion.color.WHITE)
+        halo.add_fx(blood_motion.layer.shadow(0.0, 8.0, 22.0, 0.18))
+        out.push(halo)
+    }
+    let disc = blood_motion.layer.circle(r)
+    disc.move_to(x, y)
+    disc.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex(top), blood_motion.color.hex(bottom)).angle(140.0)))
+    out.push(disc)
+    let head = blood_motion.layer.circle(r * 0.30)
+    head.move_to(x, y - r * 0.16)
+    head.fill(blood_motion.color.hex("#2b2b33").with_alpha(0.72))
+    out.push(head)
+    let body = blood_motion.layer.ellipse(r * 0.52, r * 0.34)
+    body.move_to(x, y + r * 0.52)
+    body.fill(blood_motion.color.hex("#2b2b33").with_alpha(0.72))
+    out.push(body)
+    out
+}
+
+/// The Muse mascot inside a white circular avatar (used by the hub and the split screen).
+pub fn mascot_avatar(x: f32, y: f32, r: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let halo = blood_motion.layer.circle(r + 12.0)
+    halo.move_to(x, y)
+    halo.fill(blood_motion.color.WHITE)
+    halo.add_fx(blood_motion.layer.shadow(0.0, 12.0, 26.0, 0.18))
+    out.push(halo)
+    let disc = blood_motion.layer.circle(r)
+    disc.move_to(x, y)
+    disc.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#eef2fb"), blood_motion.color.hex("#cfd8ef")).angle(150.0)))
+    out.push(disc)
+    let m = effects.icons.mascot.mascot(r * 1.62, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"))
+    m.move_to(x, y + r * 0.04)
+    out.push(m)
+    out
+}
+
+/// A white circular app token with a curated app mark, as one group.
+pub fn token(mark_name: str, size: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let disc = blood_motion.layer.circle(size * 0.5)
+    disc.fill(blood_motion.color.WHITE)
+    disc.add_fx(blood_motion.layer.shadow(0.0, 6.0, 14.0, 0.16))
+    kids.push(disc)
+    let m = effects.icons.marks.mark_palette_for(mark_name, size * 0.62) ?? blood_motion.layer.circle(1.0)
+    kids.push(m)
+    blood_motion.layer.group(kids)
+}
+
+/// A tiny 4-point sparkle star.
+pub fn sparkle(x: f32, y: f32, r: f32, c: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let s = blood_motion.layer.star(4u64, r, r * 0.26)
+    s.move_to(x, y)
+    s.fill(c)
+    s
+}
+
+/// A deterministic label row of placeholder bars (mockup body copy).
+pub fn placeholder_rows(x: f32, y: f32, w: f32, count: u64, gap: f32, c: blood_motion.color.Rgba) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(count)
+    for i in 0..count {
+        let frac = 0.55 + 0.4 * effects.backgrounds.common.hash01(7u64 + i, i * 3u64 + 1u64)
+        let row = blood_motion.layer.round_rect(w * frac, 7.0, 3.5)
+        row.move_to(x, y + i.to_f32() * gap)
+        row.fill(c)
+        out.push(row)
+    }
+    out
+}
+
+/// Deterministic group scale helper: a Layer list wrapped in one group at (x, y).
+pub fn wrap(kids: Vec<blood_motion.layer.Layer>, x: f32, y: f32) -> blood_motion.layer.Layer {
+    let g = blood_motion.layer.group(kids)
+    g.move_to(x, y)
+    g
+}

@@ -1,0 +1,612 @@
+/// Shots S01–S07 of the Muse rebuild: opening title, card waterfall, selection-box type morph,
+/// split-screen Meet Muse, Connections card, social hub, white dot-bullet.
+namespace examples.muse.shots_a
+
+fn ink() -> blood_motion.color.Rgba { examples.muse.common.ink() }
+fn white() -> blood_motion.color.Rgba { examples.muse.common.white() }
+
+fn out_cubic() -> blood_motion.ease.Ease { blood_motion.ease.OUT_CUBIC }
+fn out_expo() -> blood_motion.ease.Ease { blood_motion.ease.OUT_EXPO }
+fn out_back() -> blood_motion.ease.Ease { blood_motion.ease.OUT_BACK }
+
+// ---------------------------------------------------------------------------------------------
+// S01 — 0.00–1.33 — "Introducing Meta ai" on the lavender dot field, slow scale-up.
+
+pub fn s01() -> blood_motion.scene.Scene {
+    let dur = 1.33
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.field(mut sc, 3u64, 0.85, 0.9, 0.7)
+
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let a = blood_motion.layer.text("Introducing", 28.0, "regular")
+    a.move_to(-50.0, 0.0)
+    a.fill(ink())
+    kids.push(a)
+
+    let b = blood_motion.layer.text("Meta", 28.0, "regular")
+    b.move_to(69.0, 0.0)
+    b.fill(ink())
+    b.start_at(0.73)
+    b.enter_fade(0.16)
+    b.enter_slide_y(8.0, 0.2, out_cubic())
+    kids.push(b)
+
+    let c = blood_motion.layer.text("ai", 28.0, "regular")
+    c.move_to(122.0, 0.0)
+    c.fill(ink())
+    c.start_at(0.85)
+    c.enter_fade(0.14)
+    c.enter_slide_y(8.0, 0.18, out_cubic())
+    kids.push(c)
+
+    let word = blood_motion.layer.group(kids)
+    word.move_to(640.0, 355.0)
+    word.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.95),
+        blood_motion.track.k(dur, 1.32)
+    ]))
+    sc.add(word)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.018))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S02 — 1.33–2.90 — Card waterfall + split title "Introducing / Meta ai" (blue gradient wipe).
+
+fn mini_card(kind: str, size: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let bg = blood_motion.layer.round_rect(size, size, size * 0.2)
+    bg.fill(white())
+    bg.add_fx(blood_motion.layer.shadow(0.0, 10.0, 20.0, 0.16))
+    if kind == "m" {
+        bg.fill(blood_motion.color.hex("#2f6bff"))
+        kids.push(bg)
+        let m = effects.icons.squiggle.logo_m(size * 0.62, blood_motion.color.WHITE, effects.icons.squiggle.weight_for(size * 0.62))
+        kids.push(m)
+    } else if kind == "mascot" {
+        kids.push(bg)
+        let m = effects.icons.mascot.mascot(size * 0.74, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"))
+        kids.push(m)
+    } else if kind == "avatar" {
+        kids.push(bg)
+        let head = blood_motion.layer.circle(size * 0.17)
+        head.move_to(0.0, -size * 0.1)
+        head.fill(blood_motion.color.hex("#c98b6b"))
+        kids.push(head)
+        let body = blood_motion.layer.ellipse(size * 0.28, size * 0.19)
+        body.move_to(0.0, size * 0.28)
+        body.fill(blood_motion.color.hex("#3c5fb8"))
+        kids.push(body)
+    } else if kind == "chat" {
+        kids.push(bg)
+        let r1 = blood_motion.layer.round_rect(size * 0.6, size * 0.09, size * 0.05)
+        r1.move_to(0.0, -size * 0.16)
+        r1.fill(blood_motion.color.hex("#d6dae6"))
+        kids.push(r1)
+        let r2 = blood_motion.layer.round_rect(size * 0.44, size * 0.09, size * 0.05)
+        r2.move_to(-size * 0.08, 0.0)
+        r2.fill(blood_motion.color.hex("#d6dae6"))
+        kids.push(r2)
+        let r3 = blood_motion.layer.round_rect(size * 0.36, size * 0.2, size * 0.1)
+        r3.move_to(size * 0.1, size * 0.22)
+        r3.fill(blood_motion.color.hex("#2f6bff"))
+        kids.push(r3)
+    } else {
+        kids.push(bg)
+        let band = blood_motion.layer.round_rect(size * 0.7, size * 0.16, size * 0.06)
+        band.move_to(0.0, -size * 0.24)
+        band.fill(blood_motion.color.hex("#2f6bff"))
+        kids.push(band)
+        for i in 0..3u64 {
+            for j in 0..2u64 {
+                let d = blood_motion.layer.circle(size * 0.05)
+                d.move_to((i.to_f32() - 1.0) * size * 0.2, (j.to_f32() - 0.35) * size * 0.22)
+                d.fill(blood_motion.color.hex("#b9c2d8"))
+                kids.push(d)
+            }
+        }
+    }
+    blood_motion.layer.group(kids)
+}
+
+pub fn s02() -> blood_motion.scene.Scene {
+    let dur = 1.57
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.field(mut sc, 5u64, 0.8, 0.85, 0.8)
+
+    // Card waterfall: 14 mini cards pour from top-centre and fan into a loose cluster.
+    let xs: Vec<f32> = [800.0, 960.0, 1120.0, 330.0, 180.0, 1000.0, 600.0, 430.0, 760.0, 1180.0, 120.0, 850.0, 540.0, 280.0]
+    let ys: Vec<f32> = [150.0, 300.0, 210.0, 230.0, 470.0, 560.0, 92.0, 560.0, 420.0, 420.0, 140.0, 620.0, 610.0, 380.0]
+    let rots: Vec<f32> = [-9.0, 7.0, -12.0, 8.0, -6.0, 11.0, 5.0, -10.0, 9.0, -7.0, 12.0, -5.0, 6.0, -11.0]
+    let kinds: Vec<str> = ["m", "mascot", "avatar", "chat", "cal", "m", "mascot", "chat", "m", "avatar", "cal", "mascot", "chat", "m"]
+    for i in 0..14u64 {
+        let size = 66.0 + 26.0 * effects.backgrounds.common.hash01(11u64, i)
+        let c = mini_card(kinds[i], size)
+        c.move_to(xs[i], ys[i])
+        c.start_at(i.to_f32() * 0.035)
+        c.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 720.0 + (i.to_f32() - 6.5) * 14.0),
+            blood_motion.track.ke(0.55, xs[i], out_cubic())
+        ]))
+        c.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, -140.0),
+            blood_motion.track.ke(0.55, ys[i], out_back())
+        ]))
+        c.animate(.Rotate, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, -rots[i] * 2.2),
+            blood_motion.track.ke(0.55, rots[i], out_back())
+        ]))
+        c.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.55),
+            blood_motion.track.ke(0.4, 1.0, out_back())
+        ]))
+        sc.add(c)
+    }
+
+    // Split title: "Introducing" drifts left, "Meta ai" drifts right and down, blue gradient wipes on.
+    let words: Vec<str> = ["Introducing", "Meta ai"]
+    let sizes: Vec<f32> = [84.0, 76.0]
+    let x0: Vec<f32> = [540.0, 760.0]
+    let x1: Vec<f32> = [480.0, 928.0]
+    let y0: Vec<f32> = [355.0, 355.0]
+    let y1: Vec<f32> = [358.0, 460.0]
+    for i in 0..2u64 {
+        let base = blood_motion.layer.text(words[i], sizes[i], "bold")
+        base.move_to(x0[i], y0[i])
+        base.fill(ink())
+        base.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, x0[i]), blood_motion.track.ke(0.55, x1[i], out_cubic())]))
+        base.animate(.Y, blood_motion.track.Track.of([blood_motion.track.k(0.0, y0[i]), blood_motion.track.ke(0.55, y1[i], out_cubic())]))
+        base.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.82), blood_motion.track.ke(0.55, 1.0, out_cubic())]))
+        sc.add(base)
+
+        let grad = blood_motion.layer.text(words[i], sizes[i], "bold")
+        grad.move_to(x0[i], y0[i])
+        grad.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+            blood_motion.color.hex("#97b7f7"), blood_motion.color.hex("#2f6bff")).angle(0.0)))
+        grad.animate(.X, blood_motion.track.Track.of([blood_motion.track.k(0.0, x0[i]), blood_motion.track.ke(0.55, x1[i], out_cubic())]))
+        grad.animate(.Y, blood_motion.track.Track.of([blood_motion.track.k(0.0, y0[i]), blood_motion.track.ke(0.55, y1[i], out_cubic())]))
+        grad.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.82), blood_motion.track.ke(0.55, 1.0, out_cubic())]))
+        grad.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.74, 0.0),
+            blood_motion.track.ke(1.0, 1.0, out_cubic())
+        ]))
+        sc.add(grad)
+    }
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.015))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S03 — 2.90–5.13 — "Do more then just answer" with an 8-handle selection frame and cursor.
+
+fn frame_with_handles(w: f32, h: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let box = blood_motion.layer.round_rect(w, h, 4.0)
+    box.stroke(blood_motion.color.hex("#7f97d8"), 1.6)
+    kids.push(box)
+    for hd in examples.muse.common.handles(w, h, 12.0).view_of() { kids.push(hd.clone()) }
+    blood_motion.layer.group(kids)
+}
+
+pub fn s03() -> blood_motion.scene.Scene {
+    let dur = 2.23
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.clean_field(mut sc, 12u64)
+
+    // Stage 1: tiny "Do more"
+    let t1 = blood_motion.layer.text("Do more", 26.0, "regular")
+    t1.move_to(548.0, 360.0)
+    t1.fill(ink())
+    t1.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.86), blood_motion.track.ke(0.5, 1.02, out_cubic())]))
+    t1.exit_fade(0.53, 0.07, out_cubic())
+    sc.add(t1)
+
+    // Stage 2: "Do more then"
+    let t2 = blood_motion.layer.text("Do more then", 34.0, "regular")
+    t2.move_to(560.0, 360.0)
+    t2.fill(ink())
+    t2.start_at(0.55)
+    t2.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.9), blood_motion.track.ke(0.25, 1.0, out_back())]))
+    t2.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.08, 1.0, out_cubic()),
+        blood_motion.track.k(0.80, 1.0),
+        blood_motion.track.ke(0.87, 0.0, out_cubic())
+    ]))
+    sc.add(t2)
+
+    // Stage 3: "Do more then just answer"
+    let t3 = blood_motion.layer.text("Do more then just answer", 44.0, "regular")
+    t3.move_to(586.0, 360.0)
+    t3.fill(ink())
+    t3.start_at(1.42)
+    t3.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.88), blood_motion.track.ke(0.22, 1.0, out_back())]))
+    t3.enter_fade(0.14)
+    sc.add(t3)
+
+    // The selection frame resizes with each text stage and breathes.
+    let frame = frame_with_handles(680.0, 78.0)
+    frame.move_to(649.0, 360.0)
+    frame.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.38),
+        blood_motion.track.k(0.55, 0.38),
+        blood_motion.track.ke(0.68, 0.60, out_back()),
+        blood_motion.track.k(1.42, 0.60),
+        blood_motion.track.ke(1.58, 1.0, out_back())
+    ]))
+    frame.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 548.0), blood_motion.track.k(0.55, 548.0), blood_motion.track.ke(0.68, 560.0, out_cubic()),
+        blood_motion.track.k(1.42, 560.0), blood_motion.track.ke(1.58, 640.0, out_cubic())
+    ]))
+    frame.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.06, 1.0), blood_motion.track.k(1.42, 1.0),
+        blood_motion.track.k(1.56, 0.0)
+    ]))
+    sc.add(frame)
+
+    // Cursor arrow enters bottom-centre, glides to the words, gains its own bounding box.
+    let cur = examples.muse.common.arrow_cursor(1.3)
+    cur.move_to(250.0, 500.0)
+    cur.start_at(1.50)
+    cur.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 250.0),
+        blood_motion.track.ke(0.28, 700.0, out_cubic()),
+        blood_motion.track.k(0.73, 706.0)
+    ]))
+    cur.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 500.0),
+        blood_motion.track.ke(0.28, 398.0, out_cubic()),
+        blood_motion.track.k(0.73, 404.0)
+    ]))
+    cur.enter_fade(0.08)
+    sc.add(cur)
+
+    let cb = frame_with_handles(34.0, 44.0)
+    cb.move_to(708.0, 416.0)
+    cb.start_at(1.63)
+    cb.enter_fade(0.08)
+    cb.animate(.Scale, blood_motion.track.spring_track(0.0, 0.4, 1.0, blood_motion.ease.SNAPPY))
+    sc.add(cb)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.10))
+    sc.post(blood_motion.scene.PostFx.Grain(0.015))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S04 — 5.13–7.04 — Split screen "Meet Muse by Meta": left lavender copy, right mascot + wires.
+
+fn split_panels(mut sc: blood_motion.scene.Scene, seed: u64) {
+    let left = blood_motion.layer.rect(528.0, 720.0)
+    left.move_to(264.0, 360.0)
+    left.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#e4ecfc"), blood_motion.color.hex("#d6e1fa")).angle(160.0)))
+    sc.add(left)
+    let right = blood_motion.layer.rect(752.0, 720.0)
+    right.move_to(904.0, 360.0)
+    right.fill(blood_motion.color.hex("#f2f3f5"))
+    sc.add(right)
+    // sparse dot-matrix patch on the left panel only
+    let p = effects.backgrounds.common.Params {
+        w: 528.0, h: 720.0, palette: effects.backgrounds.palettes.LAVENDER,
+        density: 0.55, speed: 0.4, seed, intensity: 0.75
+    }
+    let ls = effects.backgrounds.dot_matrix.layers(p)
+    // drop the full-size wash (index 0) so the split panels keep their own fills
+    let i: u64 = 0u64
+    for l in ls.view_of() {
+        if i > 2u64 { sc.add(l.clone()) }
+        i += 1u64
+    }
+}
+
+fn wire(d: str, start: f32, dur: f32) -> blood_motion.layer.Layer {
+    let w = blood_motion.layer.path(d)
+    w.move_to(0.0, 0.0)
+    w.stroke(blood_motion.color.hex("#101012"), 2.6)
+    w.start_at(start)
+    w.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(dur, 1.0, out_cubic())
+    ]))
+    w
+}
+
+pub fn s04() -> blood_motion.scene.Scene {
+    let dur = 1.91
+    let sc = examples.muse.common.scene(dur)
+    split_panels(mut sc, 21u64)
+
+    let l1 = blood_motion.layer.text("Meet Muse", 50.0, "bold")
+    l1.move_to(36.0, 264.0)
+    l1.anchor(.TopLeft)
+    l1.fill(ink())
+    l1.set_text_anim(blood_motion.api.anim_words_rise(0.12, 0.34, 16.0))
+    l1.start_at(0.02)
+    sc.add(l1)
+
+    let l2 = blood_motion.layer.text("by Meta", 50.0, "bold")
+    l2.move_to(36.0, 334.0)
+    l2.anchor(.TopLeft)
+    l2.fill(ink())
+    l2.set_text_anim(blood_motion.api.anim_words_rise(0.14, 0.32, 16.0))
+    l2.start_at(0.50)
+    sc.add(l2)
+
+    // wires + labels behind the mascot halo
+    let w1 = wire("M 990 300 C 1080 250 1090 180 1010 148", 0.15, 0.5)
+    sc.add(w1)
+    let w2 = wire("M 990 415 C 1080 450 1080 468 1030 476", 0.22, 0.5)
+    sc.add(w2)
+    let w3 = wire("M 1280 240 C 1180 270 1170 300 1040 318", 0.3, 0.45)
+    sc.add(w3)
+
+    for raw in examples.muse.common.mascot_avatar(960.0, 360.0, 72.0).view_of() {
+        let l = raw.clone()
+        l.loop_float(-7.0, 2.6)
+        sc.add(l)
+    }
+
+    let mail = effects.icons.icons.icon_auto("mail", 22.0, ink()) ?? blood_motion.layer.circle(1.0)
+    mail.move_to(996.0, 132.0)
+    mail.enter_fade(0.2)
+    mail.start_at(0.35)
+    sc.add(mail)
+    let lab1 = blood_motion.layer.text("Email Instructions", 16.0, "bold")
+    lab1.move_to(1014.0, 122.0)
+    lab1.anchor(.TopLeft)
+    lab1.fill(ink())
+    lab1.enter_fade(0.25)
+    lab1.enter_slide_x(-10.0, 0.3, out_cubic())
+    lab1.start_at(0.36)
+    sc.add(lab1)
+
+    let bag = effects.icons.icons.icon_auto("bag", 20.0, ink()) ?? blood_motion.layer.circle(1.0)
+    bag.move_to(1044.0, 478.0)
+    bag.enter_fade(0.2)
+    bag.start_at(0.42)
+    sc.add(bag)
+    let lab2 = blood_motion.layer.text("Shopping Instructions", 16.0, "bold")
+    lab2.move_to(1062.0, 468.0)
+    lab2.anchor(.TopLeft)
+    lab2.fill(ink())
+    lab2.enter_fade(0.25)
+    lab2.enter_slide_x(-10.0, 0.3, out_cubic())
+    lab2.start_at(0.43)
+    sc.add(lab2)
+
+    // dark instruction cards sliding in from the right edge
+    let c1 = examples.muse.common.card(420.0, 148.0, 16.0, blood_motion.color.hex("#111111"), 0.25)
+    c1.move_to(1124.0, 34.0)
+    c1.start_at(0.10)
+    c1.enter_slide_x(200.0, 0.42, out_cubic())
+    c1.enter_fade(0.3)
+    sc.add(c1)
+    let c1t = blood_motion.layer.text("Sort incoming email and summarise it.\nDo not promise dates or commitments.\nApproval: always draft the reply first and\nwait for my approval before sending it.", 10.5, "regular")
+    c1t.move_to(938.0, 44.0)
+    c1t.anchor(.TopLeft)
+    c1t.leading(1.42)
+    c1t.fill(blood_motion.color.hex("#cfcfcf"))
+    c1t.start_at(0.10)
+    c1t.enter_slide_x(200.0, 0.42, out_cubic())
+    c1t.enter_fade(0.3)
+    sc.add(c1t)
+
+    let c2 = examples.muse.common.card(430.0, 132.0, 16.0, blood_motion.color.hex("#111111"), 0.25)
+    c2.move_to(1130.0, 668.0)
+    c2.start_at(0.18)
+    c2.enter_slide_x(200.0, 0.42, out_cubic())
+    c2.enter_fade(0.3)
+    sc.add(c2)
+    let c2t = blood_motion.layer.text("When shopping for food or groceries,\nprioritise vegetarian products only and\nkeep the weekly budget under $80.", 10.5, "regular")
+    c2t.move_to(942.0, 628.0)
+    c2t.anchor(.TopLeft)
+    c2t.leading(1.42)
+    c2t.fill(blood_motion.color.hex("#cfcfcf"))
+    c2t.start_at(0.18)
+    c2t.enter_slide_x(200.0, 0.42, out_cubic())
+    c2t.enter_fade(0.3)
+    sc.add(c2t)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.08))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S05 — 7.04–8.57 — "Your personal AI agent" + Connections card (zoom-blur out at 8.20).
+
+pub fn s05() -> blood_motion.scene.Scene {
+    let dur = 1.53
+    let sc = examples.muse.common.scene(dur)
+    split_panels(mut sc, 27u64)
+
+    let l1 = blood_motion.layer.text("Your personal", 46.0, "bold")
+    l1.move_to(22.0, 270.0)
+    l1.anchor(.TopLeft)
+    l1.fill(ink())
+    l1.set_text_anim(blood_motion.api.anim_words_rise(0.58, 0.34, 16.0))
+    l1.start_at(0.02)
+    sc.add(l1)
+
+    let l2 = blood_motion.layer.text("AI agent", 46.0, "bold")
+    l2.move_to(22.0, 338.0)
+    l2.anchor(.TopLeft)
+    l2.fill(ink())
+    l2.set_text_anim(blood_motion.api.anim_words_rise(0.10, 0.32, 16.0))
+    l2.start_at(0.62)
+    sc.add(l2)
+
+    // Connections card
+    let card = examples.muse.common.card(600.0, 280.0, 32.0, blood_motion.color.hex("#f8f8fb"), 0.16)
+    card.move_to(900.0, 395.0)
+    card.start_at(0.02)
+    card.enter_slide_x(150.0, 0.36, out_expo())
+    card.enter_fade(0.3)
+    sc.add(card)
+
+    let wash = blood_motion.layer.round_rect(560.0, 64.0, 22.0)
+    wash.move_to(900.0, 500.0)
+    wash.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(
+        blood_motion.color.hex("#b9cdfa").with_alpha(0.0), blood_motion.color.hex("#a8c3fb").with_alpha(0.85)).angle(90.0)))
+    wash.start_at(0.02)
+    wash.enter_slide_x(150.0, 0.36, out_expo())
+    wash.enter_fade(0.35)
+    sc.add(wash)
+
+    let title = blood_motion.layer.text("Connections", 36.0, "regular")
+    title.move_to(636.0, 286.0)
+    title.anchor(.TopLeft)
+    title.fill(blood_motion.color.hex("#aeb2c0"))
+    title.start_at(0.04)
+    title.enter_slide_x(150.0, 0.36, out_expo())
+    title.enter_fade(0.3)
+    sc.add(title)
+
+    let tray = examples.muse.common.card(324.0, 62.0, 16.0, white(), 0.12)
+    tray.move_to(782.0, 454.0)
+    tray.start_at(0.06)
+    tray.enter_slide_x(150.0, 0.36, out_expo())
+    tray.enter_fade(0.28)
+    sc.add(tray)
+
+    let marks: Vec<str> = ["gmail", "docs", "keep", "slides", "hash", "ai"]
+    for i in 0..6u64 {
+        let m = effects.icons.marks.mark_palette_for(marks[i], 40.0) ?? blood_motion.layer.circle(1.0)
+        m.move_to(646.0 + i.to_f32() * 54.0, 454.0)
+        m.start_at(0.16 + i.to_f32() * 0.05)
+        m.enter_pop(0.2, blood_motion.ease.BOUNCY)
+        m.enter_fade(0.1)
+        sc.add(m)
+    }
+
+    let more = blood_motion.layer.text("10+ more", 15.0, "regular")
+    more.move_to(990.0, 446.0)
+    more.anchor(.TopLeft)
+    more.fill(examples.muse.common.muted())
+    more.start_at(0.5)
+    more.enter_fade(0.25)
+    sc.add(more)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.08))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S06 — 8.20–9.47 — Muse social hub: mascot, chat pills, orbiting app tokens (collapses to dot).
+
+pub fn s06() -> blood_motion.scene.Scene {
+    let dur = 1.27
+    let sc = examples.muse.common.scene(dur)
+    examples.muse.common.field(mut sc, 9u64, 0.8, 0.85, 0.8)
+    examples.muse.common.glow(mut sc, 720.0, 380.0, 330.0, "#6e96ff", 0.13, 12u64)
+
+    // "Muse" script wordmark, blue gradient
+    let wm = effects.typeanim.gradient_text.gradient_text("Muse", 96.0, "bold",
+        blood_motion.color.hex("#2f6bff"), blood_motion.color.hex("#6f9bff"), 18.0)
+    wm.move_to(450.0, 125.0)
+    wm.rotate_to(-4.0)
+    wm.start_at(0.0)
+    wm.enter_pop(0.5, blood_motion.ease.BOUNCY)
+    wm.enter_fade(0.1)
+    sc.add(wm)
+
+    for raw in examples.muse.common.mascot_avatar(720.0, 370.0, 100.0).view_of() {
+        let l = raw.clone()
+        l.start_at(0.0)
+        l.enter_pop(0.6, blood_motion.ease.BOUNCY)
+        l.enter_fade(0.1)
+        l.loop_float(-6.0, 2.4)
+        sc.add(l)
+    }
+
+    // chat pills
+    let p1 = examples.muse.common.pill("Analysing cart", 18.0, 240.0, 56.0, white(), ink(), "bold")
+    p1.move_to(632.0, 372.0)
+    p1.start_at(0.02)
+    p1.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    p1.enter_fade(0.1)
+    p1.loop_float(-5.0, 2.2)
+    sc.add(p1)
+
+    let p2 = examples.muse.common.pill("Book it please!", 15.0, 196.0, 40.0, examples.muse.common.blue_bright(), white(), "bold")
+    p2.move_to(1040.0, 176.0)
+    p2.start_at(0.10)
+    p2.enter_pop(0.2, blood_motion.ease.BOUNCY)
+    p2.enter_fade(0.08)
+    p2.loop_float(-5.0, 2.6)
+    sc.add(p2)
+
+    let p3 = examples.muse.common.pill("Yeah thats sound great.", 15.0, 236.0, 40.0, examples.muse.common.blue_bright(), white(), "bold")
+    p3.move_to(886.0, 476.0)
+    p3.start_at(0.16)
+    p3.enter_pop(0.2, blood_motion.ease.BOUNCY)
+    p3.enter_fade(0.08)
+    p3.loop_float(-5.0, 2.1)
+    sc.add(p3)
+
+    // orbiting app tokens
+    let tk_names: Vec<str> = ["meta", "hash", "dropbox", "google", "mail"]
+    let tk_x: Vec<f32> = [720.0, 1040.0, 548.0, 442.0, 900.0]
+    let tk_y: Vec<f32> = [68.0, 420.0, 552.0, 420.0, 630.0]
+    for i in 0..5u64 {
+        let t = examples.muse.common.token(tk_names[i], 98.0)
+        t.move_to(tk_x[i], tk_y[i])
+        t.start_at(0.04 + i.to_f32() * 0.05)
+        t.enter_pop(0.2, blood_motion.ease.BOUNCY)
+        t.enter_fade(0.08)
+        t.loop_float(-7.0, 2.0 + i.to_f32() * 0.25)
+        sc.add(t)
+    }
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.08))
+    sc.post(blood_motion.scene.PostFx.Grain(0.012))
+    sc
+}
+
+// ---------------------------------------------------------------------------------------------
+// S07 — 9.40–10.68 — White field, black dot becomes a bullet, "Get things done." types on.
+
+pub fn s07() -> blood_motion.scene.Scene {
+    let dur = 1.28
+    let sc = examples.muse.common.scene(dur)
+    sc.background(blood_motion.color.hex("#fdfdfd"))
+
+    let dot = blood_motion.layer.circle(12.0)
+    dot.move_to(640.0, 360.0)
+    dot.fill(ink())
+    dot.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 1.25),
+        blood_motion.track.ke(0.30, 0.95, out_cubic()),
+        blood_motion.track.k(0.58, 0.95),
+        blood_motion.track.ke(0.74, 0.82, out_expo())
+    ]))
+    dot.animate(.X, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 640.0),
+        blood_motion.track.k(0.58, 640.0),
+        blood_motion.track.ke(0.74, 462.0, out_expo())
+    ]))
+    dot.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 360.0),
+        blood_motion.track.k(0.58, 360.0),
+        blood_motion.track.ke(0.74, 366.0, out_expo())
+    ]))
+    sc.add(dot)
+
+    let txt = blood_motion.layer.text("Get things done.", 40.0, "regular")
+    txt.move_to(488.0, 384.0)
+    txt.anchor(.TopLeft)
+    txt.fill(ink())
+    txt.set_text_anim(blood_motion.api.anim_typewriter(0.021))
+    txt.start_at(0.60)
+    sc.add(txt)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.07))
+    sc
+}

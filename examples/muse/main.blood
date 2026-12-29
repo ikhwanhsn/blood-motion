@@ -1,0 +1,82 @@
+/// Muse — a shot-by-shot Blood Motion rebuild of the 34.4 s Meta "Muse" product film.
+/// 23 shots at 1280x720 @ 60 fps on the 123 BPM beat grid, with the reference's hard cuts and
+/// bespoke transitions (zoom-blur 8.20-8.57, collapse-to-dot 9.40-9.47, blur-white dissolve
+/// 25.27-25.60, white bloom 33.10-33.18, fade to black 33.58-33.95).
+namespace examples.muse
+
+fn hard_cut() -> blood_motion.timeline.Transition {
+    effects.transitions.cut.hard_cut()
+}
+
+fn named(name: str, dur: f32) -> blood_motion.timeline.Transition {
+    effects.transitions.registry.by_name(name, dur) ?? effects.transitions.cut.hard_cut()
+}
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    fb
+}
+
+pub fn timeline() -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 60u64)
+
+    tl.add(examples.muse.shots_a.s01())            // 0.00–1.33
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_a.s02())            // 1.33–2.90
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_a.s03())            // 2.90–5.13
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_a.s04())            // 5.13–7.04
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_a.s05())            // 7.04–8.57
+    tl.link(named("zoom-blur-out", 0.37))          // 8.20–8.57
+    tl.add(examples.muse.shots_a.s06())            // 8.20–9.47
+    tl.link(named("collapse-to-dot", 0.07))        // 9.40–9.47
+    tl.add(examples.muse.shots_a.s07())            // 9.40–10.68
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s08())            // 10.68–12.17
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s09())            // 12.17–13.30
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s10())            // 13.30–14.13
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s11())            // 14.13–15.70
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s12())            // 15.70–17.60
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s13())            // 17.60–18.67
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s14())            // 18.67–20.00
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_b.s15())            // 20.00–22.00
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_c.s16())            // 22.00–22.68
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_c.s17())            // 22.68–24.03
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_c.s18())            // 24.03–25.60
+    tl.link(named("blur-white-dissolve", 0.33))    // 25.27–25.60
+    tl.add(examples.muse.shots_c.s19())            // 25.27–27.00
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_c.s20())            // 27.00–30.53
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_c.s21())            // 30.53–32.10
+    tl.link(hard_cut())
+    tl.add(examples.muse.shots_c.s22())            // 32.10–33.18
+    tl.link(named("white-bloom", 0.08))            // 33.10–33.18
+    tl.add(examples.muse.shots_c.s23())            // 33.10–34.40
+    tl.set_audio(examples.muse.audio.plan())
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, timeline(), fonts)? }
+}
