@@ -1,0 +1,35 @@
+/// `gradient_text` / `gradient_wipe`: gradient-filled display text, and a wipe that fills a flat
+/// pre-colour from left to right with the gradient. `gradient_wipe`'s mask is in frame
+/// coordinates, so pass `(cx, cy)`.
+namespace effects.typeanim.gradient_text
+
+pub fn gradient_text(content: str, px: f32, font: str, from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, angle: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(from, to).angle(angle)))
+    l
+}
+
+pub fn gradient_wipe(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, pre: blood_motion.color.Rgba, from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, angle: f32, cx: f32, cy: f32, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let tw = effects.typeanim.common.text_width(fonts.clone(), font.clone(), content.clone(), px, 0.0)
+    let mw = tw + px * 0.6
+    let mh = px * 1.5
+    let base = blood_motion.layer.text(content.clone(), px, font.clone())
+    base.move_to(cx, cy)
+    base.fill(pre)
+    base.start_at(at)
+    out.push(base)
+    let grad = gradient_text(content, px, font, from, to, angle)
+    grad.move_to(cx, cy)
+    grad.start_at(at)
+    let m = blood_motion.layer.mask(blood_motion.shapes.rect(mw, mh, 0.0))
+    m.x = cx - mw
+    m.y = cy
+    m.anims = [blood_motion.layer.anim(.X, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, cx - mw, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(dur, cx),
+    ]))]
+    grad.set_mask(m)
+    out.push(grad)
+    out
+}

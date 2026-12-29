@@ -1,0 +1,14 @@
+namespace effects.typeanim.registry_tests
+
+test "registry names all 32 typeanim entries and resolves animators by name" {
+    let all = effects.typeanim.registry.names()
+    assert all.len() == 32u64
+    assert effects.typeanim.registry.has("Split Flap")
+    assert effects.typeanim.registry.has("karaoke-captions")
+    assert !effects.typeanim.registry.has("not_a_real_effect")
+    assert effects.typeanim.registry.animators().len() == 6u64
+    let ta = effects.typeanim.registry.animator_by_name("anim-elastic", 0.05) ?? blood_motion.layer.TextAnim { unit: .Char, stagger: 0.0 }
+    assert ta.unit is .Char
+    let none = effects.typeanim.registry.animator_by_name("nope", 0.05)
+    assert none is .None
+}

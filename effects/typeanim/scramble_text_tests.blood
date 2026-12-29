@@ -1,0 +1,14 @@
+namespace effects.typeanim.scramble_text_tests
+
+test "scramble produces steps+1 slots, deterministic order, ending on the real text" {
+    let fb = blood_motion.layer.FontBook.new()
+    let a = effects.typeanim.scramble_text.scramble_text(fb, "BLOOD", 64.0, "bold", blood_motion.color.WHITE, 0.0, 0.5, 6u64, 7u64)
+    assert a.len() == 7u64
+    assert a[0u64].anims[0u64].track.sample(0.0) > 0.9
+    assert a[0u64].anims[0u64].track.sample(0.5) < 0.1
+    assert a[6u64].anims[0u64].track.sample(0.5) > 0.9
+    assert a[6u64].anims[0u64].track.sample(0.1) < 0.1
+    let o = a[3u64].anims[0u64].track
+    assert o.sample(0.25) > 0.9
+    assert o.sample(0.1) < 0.1
+}

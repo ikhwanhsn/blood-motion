@@ -1,0 +1,23 @@
+/// `anim_back_out`: per-character entrance with a back-out scale overshoot and rise.
+namespace effects.typeanim.anim_back_out
+
+pub fn anim_back_out(stagger: f32, dy: f32, dur: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, dy, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(dur, 0.0),
+        ])),
+        scale: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.55, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(dur, 1.0),
+        ])),
+        rotate: .None,
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(dur * 0.4, 1.0),
+        ])),
+    }
+}

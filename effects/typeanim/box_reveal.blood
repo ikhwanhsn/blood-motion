@@ -1,0 +1,51 @@
+/// `box_reveal`: per-word outline box reveal — a rounded box pops around each word in turn
+/// while the word fades up. Returns the word and box layers.
+namespace effects.typeanim.box_reveal
+
+pub fn box_reveal(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, stroke: blood_motion.color.Rgba, width: f32, stagger: f32, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(16)
+    let words = effects.typeanim.common.split_words(content)
+    let nw = words.len()
+    if nw == 0u64 { return out }
+    let gap = px * 0.34
+    let total: f32 = 0.0
+    let i: u64 = 0u64
+    while i < nw {
+        total += effects.typeanim.common.text_width(fonts.clone(), font.clone(), words[i].clone(), px, 0.0)
+        if i + 1u64 < nw { total += gap }
+        i += 1u64
+    }
+    let cursor = -total * 0.5
+    i = 0u64
+    while i < nw {
+        let w = words[i].clone()
+        let ww = effects.typeanim.common.text_width(fonts.clone(), font.clone(), w.clone(), px, 0.0)
+        let cx = cursor + ww * 0.5
+        let box = blood_motion.layer.round_rect(ww + px * 0.5, px * 1.34, px * 0.22)
+        box.move_to(cx, 0.0)
+        box.fill_paint(blood_motion.color.Paint.None)
+        box.stroke(stroke, width)
+        box.start_at(at + i.to_f32() * stagger)
+        box.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.6, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(0.4, 1.0),
+        ]))
+        box.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.12, 1.0),
+        ]))
+        out.push(box)
+        let l = blood_motion.layer.text(w.clone(), px, font.clone())
+        l.move_to(cx, 0.0)
+        l.fill(fill)
+        l.start_at(at + i.to_f32() * stagger + 0.12)
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.ke(0.3, 1.0, blood_motion.ease.OUT_CUBIC),
+        ]))
+        out.push(l)
+        cursor += ww + gap
+        i += 1u64
+    }
+    out
+}

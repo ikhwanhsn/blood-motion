@@ -1,0 +1,14 @@
+namespace effects.typeanim.arc_text_tests
+
+fn squared(x: f32) -> f32 { x * x }
+
+test "arc text places glyphs on a circle and staggers them in" {
+    let fb = blood_motion.layer.FontBook.new()
+    let layers = effects.typeanim.arc_text.arc_text(fb, "ARC", 40.0, "bold", 160.0, 140.0, blood_motion.color.WHITE, 0.04)
+    assert layers.len() == 3u64
+    let a = layers[0u64]
+    let b = layers[2u64]
+    assert a.rotate < 0.0
+    assert b.rotate > 0.0
+    assert b.from > 0.0
+}

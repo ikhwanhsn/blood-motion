@@ -1,0 +1,26 @@
+/// `long_shadow_text`: flat long-shadow text — a diagonal stack of copies behind a front face
+/// that slides in from the left.
+namespace effects.typeanim.long_shadow_text
+
+pub fn long_shadow_text(content: str, px: f32, font: str, face: blood_motion.color.Rgba, shadow: blood_motion.color.Rgba, copies: u64, dx: f32, dy: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(copies + 2u64)
+    let n = std.num.max(1u64, copies)
+    let i = n
+    while i > 0u64 {
+        let l = blood_motion.layer.text(content.clone(), px, font.clone())
+        l.move_to(dx * i.to_f32(), dy * i.to_f32())
+        l.fill(shadow)
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.ke(0.2, 1.0, blood_motion.ease.OUT_CUBIC),
+        ]))
+        out.push(l)
+        i -= 1u64
+    }
+    let top = blood_motion.layer.text(content, px, font)
+    top.move_to(0.0, 0.0)
+    top.fill(face)
+    top.enter_slide_x(-220.0, 0.7, blood_motion.ease.OUT_EXPO)
+    out.push(top)
+    out
+}

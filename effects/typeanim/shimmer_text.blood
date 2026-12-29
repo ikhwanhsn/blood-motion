@@ -1,0 +1,47 @@
+/// `shimmer_text`: a slanted light band sweeps across the glyphs on a loop (gradient-sheen
+/// text). The sheen is a second text layer clipped by a moving parallelogram mask in frame
+/// coordinates, so pass absolute `(cx, cy)`.
+namespace effects.typeanim.shimmer_text
+
+pub fn shimmer_text(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, base: blood_motion.color.Rgba, sheen: blood_motion.color.Rgba, cx: f32, cy: f32, at: f32, period: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let tw = effects.typeanim.common.text_width(fonts.clone(), font.clone(), content.clone(), px, 0.0)
+    let bw = px * 0.9
+    let bh = px * 2.4
+    let skew = px * 0.4
+    let coords: Vec<f32> = Vec.with_capacity<f32>(8)
+    coords.push(-bw * 0.5 + skew); coords.push(-bh * 0.5)
+    coords.push(bw * 0.5 + skew); coords.push(-bh * 0.5)
+    coords.push(bw * 0.5 - skew); coords.push(bh * 0.5)
+    coords.push(-bw * 0.5 - skew); coords.push(bh * 0.5)
+    let lo = cx - tw * 0.5 - bw
+    let hi = cx + tw * 0.5 + bw
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(32)
+    keys.push(blood_motion.track.k(0.0, lo))
+    let p = std.num.max(0.2, period)
+    let cyc = 3u64
+    let c: u64 = 0u64
+    while c < cyc {
+        let t0 = c.to_f32() * p
+        keys.push(blood_motion.track.ke(t0, lo, blood_motion.ease.IN_OUT_SINE))
+        keys.push(blood_motion.track.ke(t0 + p * 0.45, hi, blood_motion.ease.HOLD))
+        keys.push(blood_motion.track.k(t0 + p, lo))
+        c += 1u64
+    }
+    let text_a = blood_motion.layer.text(content.clone(), px, font.clone())
+    text_a.move_to(cx, cy)
+    text_a.fill(base)
+    text_a.start_at(at)
+    out.push(text_a)
+    let glint = blood_motion.layer.text(content, px, font)
+    glint.move_to(cx, cy)
+    glint.fill(sheen)
+    glint.start_at(at)
+    let m = blood_motion.layer.mask(blood_motion.shapes.polygon(coords))
+    m.x = lo
+    m.y = cy
+    m.anims = [blood_motion.layer.anim(.X, blood_motion.track.Track { keys: keys })]
+    glint.set_mask(m)
+    out.push(glint)
+    out
+}

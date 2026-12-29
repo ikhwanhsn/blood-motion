@@ -1,0 +1,14 @@
+namespace effects.typeanim.gradient_text_tests
+
+test "gradient text uses a gradient paint and gradient wipe reveals it with a moving mask" {
+    let g = effects.typeanim.gradient_text.gradient_text("MOVE", 80.0, "black", blood_motion.color.hex("#4f46e5"), blood_motion.color.hex("#ec4899"), 20.0)
+    assert g.fill is .Gradient
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.gradient_text.gradient_wipe(fb, "MOVE", 80.0, "black", blood_motion.color.hex("#94a3b8"), blood_motion.color.hex("#4f46e5"), blood_motion.color.hex("#ec4899"), 20.0, 640.0, 360.0, 0.1, 0.5)
+    assert lay.len() == 2u64
+    assert lay[0u64].fill is .Solid
+    let m = lay[1u64].mask ?? blood_motion.layer.mask(blood_motion.shapes.rect(1.0, 1.0, 0.0))
+    let xt = m.anims[0u64].track
+    assert xt.sample(0.0) < 450.0
+    assert std.f32.abs(xt.sample(0.5) - 640.0) < 0.01
+}

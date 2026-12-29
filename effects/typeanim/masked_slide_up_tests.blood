@@ -1,0 +1,14 @@
+namespace effects.typeanim.masked_slide_up_tests
+
+test "masked slide-up keeps each word in a window at its final centre and starts below it" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.masked_slide_up.masked_slide_up(fb, "two words", 48.0, "bold", blood_motion.color.WHITE, 640.0, 360.0, 0.0, 0.1, 0.6)
+    assert lay.len() == 2u64
+    let first = lay[0u64]
+    let yt = first.anims[0u64].track
+    assert yt.sample(0.0) > 380.0
+    assert std.f32.abs(yt.sample(0.6) - 360.0) < 0.01
+    let m = first.mask ?? blood_motion.layer.mask(blood_motion.shapes.rect(1.0, 1.0, 0.0))
+    assert std.f32.abs(m.x - first.x) < 0.01
+    assert lay[1u64].from > 0.05
+}

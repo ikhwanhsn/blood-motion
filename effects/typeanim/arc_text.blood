@@ -1,0 +1,42 @@
+/// `arc_text`: words set along a circular arc (sweep 360 = a full circle, smaller = an arch).
+/// Returns one text layer per glyph, centred around the origin.
+namespace effects.typeanim.arc_text
+
+pub fn arc_text(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, radius: f32, sweep_deg: f32, fill: blood_motion.color.Rgba, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(content.len())
+    let n = effects.typeanim.common.char_count(content)
+    if n == 0u64 || radius <= 0.0 { return out }
+    let total = effects.typeanim.common.text_width(fonts.clone(), font.clone(), content, px, 0.0)
+    let sweep = sweep_deg * 0.017453292
+    let full = std.f32.abs(sweep) >= 6.2831853
+    let cum: f32 = 0.0
+    let i: u64 = 0u64
+    while i < n {
+        let cs = effects.typeanim.common.pick(content, i)
+        let adv = effects.typeanim.common.text_width(fonts.clone(), font.clone(), cs.clone(), px, 0.0)
+        let mid = cum + adv * 0.5 - total * 0.5
+        let frac = if total > 0.001 { mid / total } else { 0.0 }
+        let ang = frac * sweep
+        let lx = std.f32.sin(ang) * radius
+        let ly = if full { -std.f32.cos(ang) * radius } else { radius - std.f32.cos(ang) * radius }
+        if cs != " " {
+            let l = blood_motion.layer.text(cs.clone(), px, font.clone())
+            l.move_to(lx, ly)
+            l.rotate_to(ang * 57.29578)
+            l.fill(fill)
+            l.start_at(i.to_f32() * stagger)
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.ke(0.28, 1.0, blood_motion.ease.OUT_CUBIC),
+            ]))
+            l.animate(.Scale, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.4, blood_motion.ease.OUT_BACK),
+                blood_motion.track.k(0.3, 1.0),
+            ]))
+            out.push(l)
+        }
+        cum += adv
+        i += 1u64
+    }
+    out
+}

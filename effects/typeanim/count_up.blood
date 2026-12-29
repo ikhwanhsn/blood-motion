@@ -1,0 +1,41 @@
+/// `count_up`: deterministic count-up numerals from `from` to `to` with prefix/suffix, using
+/// Hold-keyed discrete frames eased with OUT_CUBIC (no wall-clock, no RNG).
+namespace effects.typeanim.count_up
+
+pub fn count_up(prefix: str, suffix: str, from: f32, to: f32, px: f32, font: str, fill: blood_motion.color.Rgba, at: f32, dur: f32, steps: u64) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(steps + 2u64)
+    let st = std.num.max(1u64, steps)
+    let d = std.num.max(0.05, dur)
+    let dt = d / st.to_f32()
+    let k: u64 = 0u64
+    while k <= st {
+        let p = blood_motion.ease.apply(blood_motion.ease.OUT_CUBIC, k.to_f32() / st.to_f32())
+        let v = from + (to - from) * p
+        let label = "${prefix}${v.to_i64()}${suffix}"
+        let l = blood_motion.layer.text(label, px, font.clone())
+        l.fill(fill)
+        l.start_at(at)
+        if k >= st {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(d, 1.0),
+            ]))
+            l.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.0, 0.8, blood_motion.ease.BOUNCY))
+        } else if k == 0u64 {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(dt, 0.0),
+            ]))
+        } else {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(k.to_f32() * dt, 1.0),
+                blood_motion.track.ke(k.to_f32() * dt, 1.0, blood_motion.ease.HOLD),
+                blood_motion.track.k((k + 1u64).to_f32() * dt, 0.0),
+            ]))
+        }
+        out.push(l)
+        k += 1u64
+    }
+    out
+}

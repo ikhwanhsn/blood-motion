@@ -1,0 +1,13 @@
+namespace effects.typeanim.word_colors_tests
+
+test "word colors positions each word and cycles the palette" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.word_colors.word_colors(fb, "make it move", 48.0, "bold", blood_motion.color.hex("#111111"), blood_motion.color.hex("#4f46e5"), blood_motion.color.hex("#ec4899"), 0.1, 0.2)
+    assert lay.len() == 3u64
+    assert lay[0u64].x < lay[1u64].x
+    assert lay[1u64].x < lay[2u64].x
+    assert lay[1u64].from > lay[0u64].from
+    let ta = lay[0u64].anims[0u64].track
+    assert ta.sample(0.0) < 0.01
+    assert ta.sample(0.4) > 0.9
+}

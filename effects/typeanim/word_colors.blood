@@ -1,0 +1,41 @@
+/// `word_colors`: word-by-word colour reveal — each word gets a palette colour and rises in
+/// on a stagger. Returns one text layer per word, centred around the origin.
+namespace effects.typeanim.word_colors
+
+pub fn word_colors(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, c0: blood_motion.color.Rgba, c1: blood_motion.color.Rgba, c2: blood_motion.color.Rgba, stagger: f32, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let words = effects.typeanim.common.split_words(content)
+    let nw = words.len()
+    if nw == 0u64 { return out }
+    let gap = px * 0.26
+    let total: f32 = 0.0
+    let i: u64 = 0u64
+    while i < nw {
+        total += effects.typeanim.common.text_width(fonts.clone(), font.clone(), words[i].clone(), px, 0.0)
+        if i + 1u64 < nw { total += gap }
+        i += 1u64
+    }
+    let cursor = -total * 0.5
+    i = 0u64
+    while i < nw {
+        let w = words[i].clone()
+        let ww = effects.typeanim.common.text_width(fonts.clone(), font.clone(), w.clone(), px, 0.0)
+        let col = if i == 0u64 { c0 } else if i % 3u64 == 1u64 { c1 } else if i % 3u64 == 2u64 { c2 } else { c0 }
+        let l = blood_motion.layer.text(w.clone(), px, font.clone())
+        l.move_to(cursor + ww * 0.5, 0.0)
+        l.fill(col)
+        l.start_at(at + i.to_f32() * stagger)
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.ke(0.32, 1.0, blood_motion.ease.OUT_CUBIC),
+        ]))
+        l.animate(.Y, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, px * 0.45, blood_motion.ease.OUT_EXPO),
+            blood_motion.track.k(0.45, 0.0),
+        ]))
+        out.push(l)
+        cursor += ww + gap
+        i += 1u64
+    }
+    out
+}

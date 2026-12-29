@@ -1,0 +1,13 @@
+namespace effects.typeanim.underline_reveal_tests
+
+test "underline bars draw in per word after a delay" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.underline_reveal.underline_reveal(fb, "two words", 40.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#4f46e5"), 0.12, 0.0)
+    assert lay.len() == 4u64
+    let bar = lay[1u64]
+    let st = bar.anims[0u64].track
+    assert st.sample(0.0) < 0.1
+    assert st.sample(0.1) < 0.1
+    assert std.f32.abs(st.sample(0.8) - 1.0) < 0.01
+    assert bar.y > lay[0u64].y
+}

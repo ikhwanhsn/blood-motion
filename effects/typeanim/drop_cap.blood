@@ -1,0 +1,46 @@
+/// `drop_cap`: editorial drop-cap lockup — the first character is enlarged in the accent colour
+/// beside a multiline body block; the cap pops in and the body rises after it.
+namespace effects.typeanim.drop_cap
+
+pub fn drop_cap(fonts: blood_motion.layer.FontBook, content: str, body_px: f32, font: str, big_px: f32, fill: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    if content.len() == 0u64 { return out }
+    let cap_char = effects.typeanim.common.pick(content, 0u64)
+    let mut_body = content[1u64..content.len()].clone()
+    if mut_body.len() > 0u64 && mut_body[0u64..1u64] == " " { mut_body = mut_body[1u64..mut_body.len()].clone() }
+    let lines = std.text.lines(mut_body.clone())
+    let body_h = body_px * 1.32 * lines.len().to_f32()
+    let cap_w = effects.typeanim.common.text_width(fonts.clone(), font.clone(), cap_char.clone(), big_px, 0.0)
+    let body_w = effects.typeanim.common.text_width(fonts.clone(), font.clone(), mut_body.clone(), body_px, 0.0)
+    let gap = body_px * 0.45
+    let total_w = cap_w + gap + body_w
+    let x0 = -total_w * 0.5
+    let y0 = -body_h * 0.5
+    let cap = blood_motion.layer.text(cap_char, big_px, font.clone())
+    cap.move_to(x0, y0 - (big_px - body_px) * 0.12)
+    cap.anchor(.TopLeft)
+    cap.fill(accent)
+    cap.start_at(at)
+    cap.animate(.Scale, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, 0.4, blood_motion.ease.OUT_BACK),
+        blood_motion.track.k(0.55, 1.0),
+    ]))
+    cap.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.15, 1.0)]))
+    out.push(cap)
+    let body = blood_motion.layer.text(mut_body, body_px, font)
+    body.move_to(x0 + cap_w + gap, y0)
+    body.anchor(.TopLeft)
+    body.leading(1.32)
+    body.fill(fill)
+    body.start_at(at + 0.15)
+    body.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.35, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    body.animate(.Y, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, y0 + body_px * 0.5, blood_motion.ease.OUT_EXPO),
+        blood_motion.track.k(0.45, y0),
+    ]))
+    out.push(body)
+    out
+}

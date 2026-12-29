@@ -1,0 +1,26 @@
+/// `anim_ripple`: looping per-character sine ripple; each char trails the previous by `stagger`.
+namespace effects.typeanim.anim_ripple
+
+pub fn anim_ripple(stagger: f32, amp: f32, period: f32, duration: f32) -> blood_motion.layer.TextAnim {
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(16)
+    let p = std.num.max(0.08, period)
+    let n = (duration / p).to_u64() + 2u64
+    keys.push(blood_motion.track.k(0.0, 0.0))
+    let i: u64 = 0u64
+    while i < n {
+        let t0 = i.to_f32() * p
+        keys.push(blood_motion.track.ke(t0 + p * 0.25, -amp, blood_motion.ease.IN_OUT_SINE))
+        keys.push(blood_motion.track.ke(t0 + p * 0.75, amp, blood_motion.ease.IN_OUT_SINE))
+        keys.push(blood_motion.track.ke(t0 + p, 0.0, blood_motion.ease.IN_OUT_SINE))
+        i += 1u64
+    }
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track { keys: keys }),
+        scale: .None,
+        rotate: .None,
+        opacity: .None,
+    }
+}

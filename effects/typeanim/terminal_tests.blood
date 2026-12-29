@@ -1,0 +1,13 @@
+namespace effects.typeanim.terminal_tests
+
+test "terminal builds panel, dots, prompt, typed command, caret and delayed output" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.terminal.terminal(fb, "blood build", "ok 24 modules", 32.0, "regular", 640.0, 320.0, blood_motion.color.hex("#0f172a"), blood_motion.color.hex("#e2e8f0"), blood_motion.color.hex("#22c55e"), 0.0, 12.0)
+    assert lay.len() == 9u64
+    let cmd = lay[6u64]
+    assert cmd.text_anim is .Some
+    let res = lay[8u64]
+    assert res.from > 0.7
+    let caret = lay[7u64]
+    assert caret.anims.len() == 1u64
+}

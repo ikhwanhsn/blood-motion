@@ -1,0 +1,12 @@
+namespace effects.typeanim.box_reveal_tests
+
+test "box reveal returns boxes and words with staggered timing" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.box_reveal.box_reveal(fb, "box it", 40.0, "bold", blood_motion.color.BLACK, blood_motion.color.hex("#4f46e5"), 3.0, 0.15, 0.0)
+    assert lay.len() == 4u64
+    assert lay[0u64].from == 0.0
+    assert lay[2u64].from > 0.1
+    let st = lay[0u64].anims[0u64].track
+    assert st.sample(0.0) < 0.7
+    assert std.f32.abs(st.sample(0.5) - 1.0) < 0.01
+}

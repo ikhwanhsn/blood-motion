@@ -1,0 +1,33 @@
+/// `vertical_text`: glyphs stacked top-to-bottom (vertical typography), each sliding in with a
+/// stagger. Returns one text layer per glyph centred around the origin.
+namespace effects.typeanim.vertical_text
+
+pub fn vertical_text(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, fill: blood_motion.color.Rgba, gap: f32, stagger: f32) -> Vec<blood_motion.layer.Layer> {
+    let _ = fonts
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(content.len())
+    let n = effects.typeanim.common.char_count(content)
+    if n == 0u64 { return out }
+    let step = px + gap
+    let total = step * n.to_f32()
+    let i: u64 = 0u64
+    while i < n {
+        let cs = effects.typeanim.common.pick(content, i)
+        if cs != " " {
+            let l = blood_motion.layer.text(cs, px, font.clone())
+            l.move_to(0.0, -total * 0.5 + step * i.to_f32() + step * 0.5)
+            l.fill(fill)
+            l.start_at(i.to_f32() * stagger)
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.ke(0.35, 1.0, blood_motion.ease.OUT_CUBIC),
+            ]))
+            l.animate(.Y, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, l.y - px * 0.6, blood_motion.ease.OUT_EXPO),
+                blood_motion.track.k(0.4, l.y),
+            ]))
+            out.push(l)
+        }
+        i += 1u64
+    }
+    out
+}

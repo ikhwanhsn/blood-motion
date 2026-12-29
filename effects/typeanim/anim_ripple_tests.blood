@@ -1,0 +1,11 @@
+namespace effects.typeanim.anim_ripple_tests
+
+test "ripple oscillates forever around zero" {
+    let ta = effects.typeanim.anim_ripple.anim_ripple(0.03, 10.0, 0.6, 2.0)
+    let y = ta.y ?? blood_motion.track.still(0.0)
+    assert y.sample(0.15) < -5.0
+    assert y.sample(0.45) > 5.0
+    assert std.f32.abs(y.sample(0.6)) < 0.5
+    assert std.f32.abs(y.sample(1.2)) < 0.5
+    assert y.sample(0.75) < -5.0
+}
