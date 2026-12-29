@@ -1,0 +1,60 @@
+/// Testimonial / quote card: quote typography, avatar, star rating and brand mark on a soft field.
+/// Props: title (author name), subtitle (the quote), bullets (0 = role/company, 1 = short proof),
+///        brand, accent, palette, duration, logo.
+namespace effects.templates.testimonial
+
+pub fn testimonial(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "aurora", 11u64)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.64)
+
+    let eb = effects.templates.common.eyebrow("CUSTOMER STORY", p.brand, blood_motion.color.WHITE, 640.0, 86.0)
+    for l in eb.view_of() { sc.add(effects.templates.common.enter_pop(l.clone(), 0.0, 0.6, blood_motion.ease.BOUNCY)) }
+
+    let mark = effects.icons.squiggle.logo_m_gradient(64.0, p.brand, p.accent, 8.0)
+    mark.move_to(1152.0, 86.0)
+    sc.add(effects.templates.common.enter_pop(mark, 0.1, 0.4, blood_motion.ease.BOUNCY))
+
+    let card = blood_motion.layer.round_rect(940.0, 360.0, 40.0)
+    card.move_to(640.0, 344.0)
+    card.fill(blood_motion.color.WHITE.with_alpha(0.92))
+    card.add_fx(effects.uikit.theme.shadow_card())
+    sc.add(effects.templates.common.enter_pop(card, 0.15, 0.88, blood_motion.ease.SNAPPY))
+
+    let qm = effects.templates.common.txt("\u{201C}".clone(), 176.0, "black", p.brand.with_alpha(0.22), 236.0, 196.0)
+    sc.add(effects.templates.common.enter_up(qm, 0.28, 24.0, 0.5))
+
+    let quote = effects.templates.common.txt(p.subtitle.clone(), 27.0, "bold", ink, 640.0, 330.0)
+    quote.set_text_anim(effects.typeanim.anim_word_pop.anim_word_pop(0.05, 0.6, blood_motion.ease.SNAPPY))
+    quote.start_at(0.32)
+    sc.add(quote)
+
+    let author = effects.templates.common.txt(p.title.clone(), 23.0, "black", ink, 0.0, 0.0)
+    author.anchor(.TopLeft)
+    author.move_to(406.0, 456.0)
+    sc.add(effects.templates.common.enter_up(author, 0.72, 18.0, 0.45))
+    let role = effects.templates.common.bullet(p, 0u64, "Head of Design, Northwind")
+    let role_t = effects.templates.common.txt(role, 18.0, "regular", soft, 0.0, 0.0)
+    role_t.anchor(.TopLeft)
+    role_t.move_to(406.0, 490.0)
+    sc.add(effects.templates.common.enter_up(role_t, 0.8, 16.0, 0.45))
+
+    let av = effects.uikit.avatars.avatar(effects.uikit.avatars.AvatarOpts {
+        size: 76.0, label: "MC", fill: p.brand, fill2: p.accent, ring: true, ring_color: blood_motion.color.WHITE
+    })
+    sc.add(effects.templates.common.pop_group(av, 350.0, 484.0, 0.55, 0.3, blood_motion.ease.BOUNCY))
+
+    let stars = effects.uikit.dashboard.rating_stars(effects.uikit.dashboard.RatingOpts {
+        rating: 5.0, stars: 5u64, size: 24.0, fill: effects.uikit.theme.AMBER, count: effects.templates.common.bullet(p, 1u64, "5.0 from 2,000 teams"), show_count: true
+    })
+    let stars_g = effects.uikit.theme.group_scaled(stars, 1.15, 640.0, 588.0)
+    sc.add(effects.templates.common.enter_up(stars_g, 0.95, 20.0, 0.5))
+
+    let foot = effects.templates.common.txt("Trusted by teams at ${p.logo}", 17.0, "regular", soft, 640.0, 648.0)
+    sc.add(effects.templates.common.enter_up(foot, 1.1, 16.0, 0.45))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.14))
+    sc.post(blood_motion.scene.PostFx.Grain(0.014))
+    sc.set_audio(effects.templates.common.soundtrack(p, 100.0))
+    sc
+}

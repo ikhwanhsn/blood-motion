@@ -1,0 +1,158 @@
+/// Shared plumbing for the template library: the typed `Props` struct every template takes,
+/// canvas/background helpers, entrance shortcuts and a deterministic beat soundtrack.
+namespace effects.templates.common
+
+pub struct Props {
+    pub title: str = "Aurora"
+    pub subtitle: str = "The calm workspace for fast teams"
+    pub bullets: Vec<str> = ["Instant sync", "Smart search", "Team views"]
+    pub brand: blood_motion.color.Rgba = blood_motion.color.hex("#2f6bfa")
+    pub accent: blood_motion.color.Rgba = blood_motion.color.hex("#8b5cf6")
+    pub palette: str = "lavender"
+    pub duration: f32 = 3.2
+    pub fps: u64 = 30u64
+    pub cta: str = "Start free"
+    pub logo: str = "Muse"
+    pub tagline: str = "Make it move"
+}
+
+pub fn Props.new() -> Props { Props {} }
+
+/// Canvas size shared by the landscape templates.
+pub const W: f32 = 1280.0
+pub const H: f32 = 720.0
+
+pub fn pal(p: Props) -> effects.backgrounds.palettes.Palette {
+    effects.backgrounds.palettes.by_name(p.palette)
+}
+
+pub fn ink(p: Props) -> blood_motion.color.Rgba { pal(p).ink }
+
+/// A new scene with the palette ground and one background generator layered in.
+pub fn base(p: Props, bg_name: str, seed: u64) -> blood_motion.scene.Scene {
+    base_custom(p, W, H, bg_name, seed, 1.0)
+}
+
+pub fn base_custom(p: Props, w: f32, h: f32, bg_name: str, seed: u64, density: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(w.to_f64().to_u64(), h.to_f64().to_u64(), p.fps, p.duration)
+    let pl = pal(p)
+    sc.background(pl.bg)
+    let params = effects.backgrounds.common.Params {
+        w: w, h: h, palette: pl, density: density, speed: 1.0, seed: seed, intensity: 1.0
+    }
+    let layers = effects.backgrounds.registry.build(bg_name, params) ?? Vec.with_capacity<blood_motion.layer.Layer>(0)
+    for l in layers.view_of() { sc.add(l.clone()) }
+    sc
+}
+
+pub fn with_duration(sc: blood_motion.scene.Scene, d: f32) -> blood_motion.scene.Scene {
+    let out = sc.clone()
+    out.duration = d
+    out
+}
+
+/// Centred text layer.
+pub fn txt(content: str, px: f32, font: str, color: blood_motion.color.Rgba, x: f32, y: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.move_to(x, y)
+    l.fill(color)
+    l
+}
+
+/// Filled rounded rect centred at (x, y).
+pub fn box(w: f32, h: f32, rx: f32, fill: blood_motion.color.Rgba, x: f32, y: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.round_rect(w, h, rx)
+    l.move_to(x, y)
+    l.fill(fill)
+    l
+}
+
+/// Fade + rise entrance in layer-local time.
+pub fn enter_up(l: blood_motion.layer.Layer, delay: f32, dy: f32, dur: f32) -> blood_motion.layer.Layer {
+    let c = l.clone()
+    c.start_at(delay)
+    c.enter_fade(dur)
+    c.enter_rise(dy, dur, blood_motion.ease.OUT_EXPO)
+    c
+}
+
+/// Fade + slide entrance from the right.
+pub fn enter_left(l: blood_motion.layer.Layer, delay: f32, dx: f32, dur: f32) -> blood_motion.layer.Layer {
+    let c = l.clone()
+    c.start_at(delay)
+    c.enter_fade(dur)
+    c.enter_slide_x(dx, dur, blood_motion.ease.OUT_EXPO)
+    c
+}
+
+/// Spring pop entrance.
+pub fn enter_pop(l: blood_motion.layer.Layer, delay: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.Layer {
+    let c = l.clone()
+    c.start_at(delay)
+    c.enter_pop(from_scale, sp)
+    c.enter_fade(0.16)
+    c
+}
+
+/// Wraps a uikit layer list in a group at (x, y) and pops it in after `delay`.
+pub fn pop_group(layers: Vec<blood_motion.layer.Layer>, x: f32, y: f32, delay: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.Layer {
+    effects.uikit.motion.pop_box(layers, x, y, delay, from_scale, sp)
+}
+
+/// Wraps a uikit layer list in a group at (x, y) and slides it in from (dx, dy).
+pub fn slide_group(layers: Vec<blood_motion.layer.Layer>, x: f32, y: f32, delay: f32, dx: f32, dy: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.layer.Layer {
+    effects.uikit.motion.slide_box(layers, x, y, delay, dx, dy, dur, e)
+}
+
+pub fn tr_fade(color: blood_motion.color.Rgba, a: f32) -> blood_motion.color.Rgba {
+    color.with_alpha(a)
+}
+
+/// Deterministic beat-grid soundtrack for a template: a soft bed, an impact on each bar,
+/// off-beat ticks, a riser into the midpoint and a final downbeat.
+pub fn soundtrack(p: Props, bpm: f32) -> blood_motion.audio.AudioPlan {
+    let plan = blood_motion.audio.AudioPlan.new()
+    let beat = 60.0 / bpm
+    let total = p.duration
+    plan.bed(55.0, -34.0)
+    let n = (total / beat).to_u64()
+    for i in 0..n {
+        let t = i.to_f32() * beat
+        if i % 4u64 == 0u64 {
+            plan.impact(t, 0.9, -11.0)
+        } else {
+            let freq: f32 = if i % 2u64 == 0u64 { 660.0 } else { 990.0 }
+            let pan: f32 = if i % 2u64 == 0u64 { -0.3 } else { 0.3 }
+            plan.tick(t, freq, pan, -19.0)
+        }
+    }
+    plan.tick(total - beat * 0.5, 880.0, 0.0, -16.0)
+    plan
+}
+
+/// A small uppercase eyebrow pill with a brand dot, centred at (x, y).
+pub fn eyebrow(text: str, color: blood_motion.color.Rgba, fg: blood_motion.color.Rgba, x: f32, y: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let w = text.len().to_f32() * 15.0 * 0.78 + 74.0
+    let bg = box(w, 38.0, 19.0, color, x, y)
+    out.push(bg)
+    let dot = blood_motion.layer.circle(5.0)
+    dot.move_to(x - w * 0.5 + 24.0, y)
+    dot.fill(fg)
+    out.push(dot)
+    let t = txt(text, 15.0, "bold", fg, x + 12.0, y)
+    out.push(t)
+    out
+}
+
+/// Safe indexed pick from `Props.bullets`.
+pub fn bullet(p: Props, i: u64, fallback: str) -> str {
+    if i < p.bullets.len() { p.bullets[i].clone() } else { fallback }
+}
+
+/// Same props with a shorter/longer duration.
+pub fn with_props_duration(p: Props, d: f32) -> Props {
+    let o = p.clone()
+    o.duration = d
+    o
+}

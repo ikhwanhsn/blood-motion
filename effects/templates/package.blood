@@ -1,0 +1,15 @@
+Package {
+    name: "effects.templates"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood_motion" },
+        Dep { name: "effects.uikit" },
+        Dep { name: "effects.typeanim" },
+        Dep { name: "effects.backgrounds" },
+        Dep { name: "effects.icons" },
+        Dep { name: "effects.transitions" },
+        Dep { name: "effects.pixel" },
+        Dep { name: "effects.sound" }
+    ]
+    caps: []
+}

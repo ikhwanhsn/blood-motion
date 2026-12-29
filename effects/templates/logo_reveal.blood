@@ -1,0 +1,84 @@
+/// Logo reveal / end card: a squiggle mark and tagline bloom through white into a full end card.
+/// `logo_reveal` returns a two-shot Timeline; `logo_reveal_scene` returns the end-card still scene
+/// used by the contact sheet and single-template renderers.
+/// Props: title (brand name), subtitle, tagline, brand, accent, palette, duration, cta.
+namespace effects.templates.logo_reveal
+
+fn reveal_shot(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "meshGradient", 19u64)
+    let ink = effects.templates.common.ink(p)
+
+    let ring = blood_motion.layer.circle(238.0)
+    ring.move_to(640.0, 330.0)
+    ring.stroke(p.brand.with_alpha(0.28), 6.0)
+    ring.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.9, 1.0, blood_motion.ease.OUT_EXPO)
+    ]))
+    sc.add(ring)
+
+    let mark = effects.icons.squiggle.logo_m_gradient(300.0, p.brand, p.accent, 34.0)
+    mark.move_to(640.0, 326.0)
+    mark.start_at(0.1)
+    mark.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    mark.enter_fade(0.18)
+    mark.loop_float(8.0, 2.4)
+    sc.add(mark)
+
+    let tag = effects.templates.common.txt(p.tagline.clone(), 34.0, "bold", ink, 640.0, 548.0)
+    tag.set_text_anim(effects.typeanim.anim_swing_in.anim_swing_in(0.03, 42.0, 0.6))
+    tag.start_at(0.42)
+    sc.add(tag)
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.16))
+    sc.post(blood_motion.scene.PostFx.Grain(0.014))
+    sc
+}
+
+/// End-card still: logo badge, wordmark, tagline and CTA on the brand field.
+pub fn logo_reveal_scene(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "dotMatrix", 19u64)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.66)
+
+    let mark = effects.icons.squiggle.logo_badge(132.0, p.brand, blood_motion.color.WHITE)
+    mark.move_to(640.0, 228.0)
+    sc.add(effects.templates.common.enter_pop(mark, 0.05, 0.3, blood_motion.ease.BOUNCY))
+
+    let word = effects.typeanim.gradient_text.gradient_text(p.title.clone(), 92.0, "black", p.brand, p.accent, 0.0)
+    word.move_to(640.0, 390.0)
+    word.set_text_anim(effects.typeanim.anim_back_out.anim_back_out(0.03, 30.0, 0.65))
+    word.start_at(0.2)
+    sc.add(word)
+
+    let tag = effects.templates.common.txt(p.tagline.clone(), 28.0, "regular", soft, 640.0, 466.0)
+    sc.add(effects.templates.common.enter_up(tag, 0.58, 20.0, 0.5))
+
+    let cta = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts {
+        label: p.cta.clone(), w: 270.0, h: 60.0, from: p.brand, to: p.accent
+    })
+    sc.add(effects.templates.common.pop_group(cta, 640.0, 566.0, 0.95, 0.5, blood_motion.ease.BOUNCY))
+
+    let url = effects.templates.common.txt("${p.logo}.app", 17.0, "bold", soft, 640.0, 646.0)
+    url.tracking(1.6)
+    sc.add(effects.templates.common.enter_up(url, 1.15, 14.0, 0.45))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.16))
+    sc.post(blood_motion.scene.PostFx.Grain(0.014))
+    sc.set_audio(effects.templates.common.soundtrack(p, 100.0))
+    sc
+}
+
+pub fn logo_reveal(p: effects.templates.common.Props) -> blood_motion.timeline.Timeline {
+    let half = p.duration * 0.5
+    let pa = effects.templates.common.with_props_duration(p, half)
+    let a = reveal_shot(pa)
+    let pb = effects.templates.common.with_props_duration(p, p.duration - half + 0.3)
+    let b = logo_reveal_scene(pb)
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, p.fps)
+    tl.add_for(a, half)
+    tl.link(effects.transitions.white_bloom.white_bloom(0.38))
+    tl.add_for(b, p.duration - half + 0.3)
+    tl.set_audio(effects.templates.common.soundtrack(p, 100.0))
+    tl
+}

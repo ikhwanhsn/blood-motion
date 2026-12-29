@@ -1,0 +1,49 @@
+/// Feature highlight: three feature cards staggered in, each with an icon tile and an
+/// underline that draws left-to-right.
+/// Props: title, subtitle, bullets (three card titles), brand, accent, palette, duration.
+namespace effects.templates.feature_highlight
+
+pub fn feature_highlight(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "blueprintGrid", 9u64)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.66)
+
+    let eb = effects.templates.common.eyebrow("FEATURES", p.brand, blood_motion.color.WHITE, 640.0, 96.0)
+    for l in eb.view_of() { sc.add(effects.templates.common.enter_pop(l.clone(), 0.0, 0.6, blood_motion.ease.BOUNCY)) }
+
+    let head = effects.typeanim.gradient_text.gradient_text(p.title.clone(), 60.0, "black", ink, p.brand, 0.0)
+    head.move_to(640.0, 176.0)
+    head.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.022, 0.4, blood_motion.ease.BOUNCY))
+    head.start_at(0.08)
+    sc.add(head)
+
+    let sub = effects.templates.common.txt(p.subtitle.clone(), 23.0, "regular", soft, 640.0, 244.0)
+    sc.add(effects.templates.common.enter_up(sub, 0.36, 20.0, 0.55))
+
+    let glyphs: Vec<str> = ["star", "heart", "sparkle"]
+    for i in 0..3u64 {
+        let label = effects.templates.common.bullet(p, i, "Built to delight")
+        let col = if i == 0u64 { p.brand } else if i == 1u64 { p.accent } else { effects.templates.common.pal(p).a }
+        let card = effects.uikit.cards.feature_card(effects.uikit.cards.FeatureOpts {
+            w: 320.0, h: 210.0, title: label.clone(),
+            body: "One less thing to think about, every single day.", glyph: glyphs[i].clone(), accent: col
+        })
+        let x = 240.0 + i.to_f32() * 400.0
+        let delay = 0.48 + i.to_f32() * 0.2
+        sc.add(effects.templates.common.pop_group(card, x, 420.0, delay, 0.35, blood_motion.ease.BOUNCY))
+        let ul = effects.transitions.reveals.underline(x - 92.0, 520.0, 184.0, 6.0, col, delay + 0.25, 0.5)
+        sc.add(ul)
+        let num = effects.templates.common.txt("0${i + 1u64}", 15.0, "bold", col, x, 572.0)
+        sc.add(effects.templates.common.enter_up(num, delay + 0.35, 14.0, 0.4))
+    }
+
+    let cta = effects.uikit.buttons.pill_button(effects.uikit.buttons.PillOpts {
+        label: p.cta.clone(), w: 220.0, h: 54.0, fill: ink, fg: blood_motion.color.WHITE, icon_right: "arrow-right"
+    })
+    sc.add(effects.templates.common.pop_group(cta, 640.0, 646.0, 1.35, 0.5, blood_motion.ease.BOUNCY))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.14))
+    sc.post(blood_motion.scene.PostFx.Grain(0.014))
+    sc.set_audio(effects.templates.common.soundtrack(p, 120.0))
+    sc
+}

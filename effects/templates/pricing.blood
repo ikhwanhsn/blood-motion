@@ -1,0 +1,58 @@
+/// Pricing / plans table: three tiers pop in, the middle tier is highlighted with a badge, CTA below.
+/// Props: title, subtitle, bullets (three plan names), brand, accent, palette, duration, cta.
+namespace effects.templates.pricing
+
+pub fn pricing(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "dotGrid", 13u64)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.66)
+
+    let eb = effects.templates.common.eyebrow("PRICING", p.brand, blood_motion.color.WHITE, 640.0, 82.0)
+    for l in eb.view_of() { sc.add(effects.templates.common.enter_pop(l.clone(), 0.0, 0.6, blood_motion.ease.BOUNCY)) }
+
+    let head = effects.typeanim.gradient_text.gradient_text(p.title.clone(), 56.0, "black", ink, p.brand, 0.0)
+    head.move_to(640.0, 152.0)
+    head.set_text_anim(effects.typeanim.anim_back_out.anim_back_out(0.024, 26.0, 0.6))
+    head.start_at(0.06)
+    sc.add(head)
+    let sub = effects.templates.common.txt(p.subtitle.clone(), 21.0, "regular", soft, 640.0, 214.0)
+    sc.add(effects.templates.common.enter_up(sub, 0.32, 18.0, 0.5))
+
+    let prices: Vec<str> = ["$0", "$24", "$48"]
+    let periods: Vec<str> = ["/mo", "/mo", "/mo"]
+    let feats: Vec<str> = ["3 projects", "Unlimited projects", "Everything in Pro"]
+    let feats2: Vec<str> = ["Community support", "Priority support", "Dedicated manager"]
+    let feats3: Vec<str> = ["Core templates", "Team analytics", "Custom onboarding"]
+    for i in 0..3u64 {
+        let plan = effects.templates.common.bullet(p, i, if i == 0u64 { "Starter" } else if i == 1u64 { "Pro" } else { "Studio" })
+        let fl = Vec.with_capacity<str>(3)
+        fl.push(feats[i].clone())
+        fl.push(feats2[i].clone())
+        fl.push(feats3[i].clone())
+        let card = effects.uikit.cards.pricing_card(effects.uikit.cards.PricingOpts {
+            w: 320.0, h: 420.0, plan: plan, price: prices[i].clone(), period: periods[i].clone(),
+            features: fl, cta: p.cta.clone(), highlight: i == 1u64, accent: if i == 2u64 { p.accent } else { p.brand }
+        })
+        let x = 240.0 + i.to_f32() * 400.0
+        let delay = 0.38 + i.to_f32() * 0.16
+        if i == 1u64 {
+            let g = effects.uikit.theme.group_scaled(card, 1.06, x, 412.0)
+            sc.add(effects.templates.common.enter_pop(g, delay, 0.4, blood_motion.ease.BOUNCY))
+        } else {
+            sc.add(effects.templates.common.pop_group(card, x, 418.0, delay, 0.4, blood_motion.ease.BOUNCY))
+        }
+    }
+
+    let badge = effects.uikit.feedback.badge(effects.uikit.feedback.BadgeOpts {
+        label: "MOST POPULAR".clone(), fill: ink, fg: blood_motion.color.WHITE, px: 13.0, h: 28.0, dot: true
+    })
+    sc.add(effects.templates.common.pop_group(badge, 640.0, 186.0, 0.92, 0.4, blood_motion.ease.BOUNCY))
+
+    let note = effects.templates.common.txt("Cancel anytime  ·  No credit card required", 17.0, "regular", soft, 640.0, 666.0)
+    sc.add(effects.templates.common.enter_up(note, 1.15, 14.0, 0.45))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.14))
+    sc.post(blood_motion.scene.PostFx.Grain(0.014))
+    sc.set_audio(effects.templates.common.soundtrack(p, 120.0))
+    sc
+}
