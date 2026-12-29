@@ -1,0 +1,120 @@
+/// Beat-grid import and scheduling: parses the `beats[]` list out of a reference
+/// `timeline.json` (BLMO-2 shape: `{"beats": [{"t": 0.093, "bar": 1, "beat_in_bar": 1}, ...]}`),
+/// builds a BPM grid, snaps times to the nearest beat, and schedules cues on the beat.
+namespace effects.sound.beatgrid
+
+@derive(std.Json)
+struct TimelineBeat {
+    t: f32 = 0.0
+    bar: u64 = 0u64
+    beat_in_bar: u64 = 0u64
+}
+
+@derive(std.Json)
+struct TimelineBeatsDoc {
+    beats: Vec<TimelineBeat> = []
+}
+
+/// An imported beat grid: beat times in seconds plus the average BPM.
+pub struct BeatGrid {
+    pub times: Vec<f32> = []
+    pub bpm: f32 = 120.0
+    pub offset: f32 = 0.0
+}
+
+/// Extracts the beat times (seconds) from a timeline.json document. Returns an empty list when
+/// the JSON is invalid or has no beats.
+pub fn beat_times_from_json(json: str) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity<f32>(64)
+    let doc = try { std.json.decode<TimelineBeatsDoc>(json)? } catch { std.json.Bad { .. } => { return out } }
+    for b in doc.beats.view_of() {
+        out.push(b.t)
+    }
+    out
+}
+
+/// Builds a `BeatGrid` from explicit beat times, estimating BPM from the mean interval.
+pub fn from_times(times: [f32]) -> BeatGrid {
+    let out: Vec<f32> = Vec.with_capacity<f32>(times.len())
+    for t in times { out.push(t) }
+    let n = out.len()
+    if n < 2u64 {
+        let off: f32 = if n == 1u64 { out[0u64] } else { 0.0 }
+        return BeatGrid { times: out, bpm: 120.0, offset: off }
+    }
+    let span = out[n - 1u64] - out[0u64]
+    let avg = span / (n - 1u64).to_f32()
+    let bpm: f32 = if avg > 0.0001 { 60.0 / avg } else { 120.0 }
+    let first = out[0u64]
+    BeatGrid { times: out, bpm, offset: first }
+}
+
+/// Imports a `BeatGrid` straight from a timeline.json string; `.None` when the document is
+/// invalid or contains no beats.
+pub fn from_timeline_json(json: str) -> Option<BeatGrid> {
+    let times = beat_times_from_json(json)
+    if times.len() == 0u64 { return .None }
+    .Some(from_times(times.view_of()))
+}
+
+/// Nearest beat time to `t_s` (clamped to the first/last beat).
+pub fn snap(grid: BeatGrid, t_s: f32) -> f32 {
+    let n = grid.times.len()
+    if n == 0u64 { return t_s }
+    let mut_best = grid.times[0u64]
+    let mut_dist = std.f32.abs(t_s - mut_best)
+    for t in grid.times.view_of() {
+        let d = std.f32.abs(t_s - t)
+        if d < mut_dist { mut_dist = d; mut_best = t }
+    }
+    mut_best
+}
+
+/// Beat times in the half-open range `[t0, t1)`.
+pub fn beats_between(grid: BeatGrid, t0: f32, t1: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity<f32>(grid.times.len())
+    for t in grid.times.view_of() {
+        if t >= t0 && t < t1 { out.push(t) }
+    }
+    out
+}
+
+/// Time of a 1-based `(bar, beat_in_bar)` position in an imported grid; falls back to the
+/// analytic grid if the exact position is not present.
+pub fn time_at_bar(grid: BeatGrid, bar: u64, beat_in_bar: u64) -> f32 {
+    let want = (bar - 1u64) * 4u64 + (beat_in_bar - 1u64)
+    let beat_len = 60.0 / audio.clamp_f64(grid.bpm.to_f64(), 30.0, 300.0).to_f32()
+    grid.offset + want.to_f32() * beat_len
+}
+
+/// Schedules `cue_name` on every beat in the grid (optionally every `stride`-th beat starting
+/// at `from_index`), returning how many beats were scheduled.
+pub fn schedule_on_beats(mut tr: audio.sfx.Track, grid: BeatGrid, cue_name: str, from_index: u64, stride: u64, gain_db: f32) -> u64 {
+    let n = grid.times.len()
+    if n == 0u64 { return 0u64 }
+    let st = std.num.max(1u64, stride)
+    let mut_count: u64 = 0u64
+    for i in from_index..n {
+        if (i - from_index) % st != 0u64 { continue }
+        if effects.sound.registry.play(mut tr, cue_name, grid.times[i], gain_db) {
+            mut_count = mut_count + 1u64
+        }
+    }
+    mut_count
+}
+
+/// Schedules `cue_name` on an explicit beat-time list, returning the scheduled count.
+pub fn schedule_on_times(mut tr: audio.sfx.Track, times: [f32], cue_name: str, gain_db: f32) -> u64 {
+    let mut_count: u64 = 0u64
+    for t in times {
+        if effects.sound.registry.play(mut tr, cue_name, t, gain_db) {
+            mut_count = mut_count + 1u64
+        }
+    }
+    mut_count
+}
+
+/// Schedules `cue_name` at time `t_s` snapped to the nearest grid beat.
+pub fn schedule_snapped(mut tr: audio.sfx.Track, grid: BeatGrid, t_s: f32, cue_name: str, gain_db: f32) -> bool {
+    effects.sound.registry.play(mut tr, cue_name, snap(grid, t_s), gain_db)
+}

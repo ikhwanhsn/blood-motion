@@ -1,0 +1,89 @@
+namespace effects.sound.music_tests
+
+priv fn peak(tr: audio.sfx.Track) -> f64 {
+    let pk: f64 = 0.0
+    for i in 0..tr.samples.len() {
+        let v = tr.samples[i].to_f64().abs()
+        if v > pk { pk = v }
+    }
+    pk
+}
+
+test "beat grid maths matches BPM" {
+    assert std.f32.abs(effects.sound.music.beat_sec(120.0) - 0.5) < 0.0001
+    assert std.f32.abs(effects.sound.music.bar_sec(120.0) - 2.0) < 0.0001
+    assert std.f32.abs(effects.sound.music.beat_time(120.0, 1.0, 4u64) - 3.0) < 0.0001
+    assert std.f32.abs(effects.sound.music.drum_loop_seconds(2u64, 120.0) - 4.0) < 0.0001
+    // 123 BPM matches the reference ad's beat interval (~0.4877 s).
+    assert std.f32.abs(effects.sound.music.beat_sec(123.0) - 0.4878) < 0.001
+}
+
+test "drum loop, chord pad and arpeggio are audible and deterministic" {
+    let a = audio.sfx.Track.new(audio.ms_to_ns(4200.0), audio.SR)
+    effects.sound.music.drum_loop(mut a, 0.01, 2u64, 120.0, -6.0)
+    assert peak(a) > 0.01
+    // The loop must sound in both bars, across the first and last halves.
+    let total = a.frames()
+    let mut_first_pk: f64 = 0.0
+    let mut_second_pk: f64 = 0.0
+    for f in 0..total / 2u64 {
+        let v = a.samples[f * 2u64].to_f64().abs()
+        if v > mut_first_pk { mut_first_pk = v }
+    }
+    for f in total / 2u64..total {
+        let v = a.samples[f * 2u64].to_f64().abs()
+        if v > mut_second_pk { mut_second_pk = v }
+    }
+    assert mut_first_pk > 0.01 && mut_second_pk > 0.01
+
+    let p1 = audio.sfx.Track.new(audio.ms_to_ns(2200.0), audio.SR)
+    let p2 = audio.sfx.Track.new(audio.ms_to_ns(2200.0), audio.SR)
+    effects.sound.music.chord_pad(mut p1, 0.01, 2.0, 220.0, true, -6.0)
+    effects.sound.music.chord_pad(mut p2, 0.01, 2.0, 220.0, true, -6.0)
+    assert peak(p1) > 0.005
+    let mut_same = true
+    for i in 0..p1.samples.len() {
+        if p1.samples[i] != p2.samples[i] { mut_same = false }
+    }
+    assert mut_same
+
+    let arp = audio.sfx.Track.new(audio.ms_to_ns(2400.0), audio.SR)
+    effects.sound.music.arpeggio(mut arp, 0.01, 1u64, 120.0, 220.0, false, -6.0)
+    assert peak(arp) > 0.005
+}
+
+test "mini_track returns a Wave-1 AudioPlan that renders non-silent audio" {
+    let plan = effects.sound.music.mini_track(120.0, 1u64)
+    assert plan.cues.len() > 12u64
+    let dur = effects.sound.music.mini_track_seconds(120.0, 1u64)
+    assert std.f32.abs(dur - 8.0) < 0.001
+    // Every section is populated: bed + impacts + ticks + risers.
+    let wav = blood_motion.audio.plan_wav(plan, dur)
+    let .Some(bytes) = wav else { assert false; return }
+    assert bytes.len() > 44u64
+    let an = blood_motion.audio.analyze(bytes.view_of(), 30u64)
+    assert an.frames > 100u64
+    let mut_energy = false
+    for f in 0..an.frames {
+        if an.waveform[f] > 0.01 { mut_energy = true }
+    }
+    assert mut_energy
+}
+
+test "mini_track_audio renders all four sections in sequence" {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(8500.0), audio.SR)
+    effects.sound.music.mini_track_audio(mut tr, 0.01, 120.0, 1u64, -8.0)
+    assert peak(tr) > 0.01
+    let sr = 48000u64;
+    let mut_sections = 0u64
+    for s in 0..4u64 {
+        let a = (s * 2u64) * sr;
+        let b = (s * 2u64 + 2u64) * sr;
+        let mut_hit = false
+        for f in a..std.num.min(b, tr.frames()) {
+            if tr.samples[f * 2u64].to_f64().abs() > 0.002 { mut_hit = true }
+        }
+        if mut_hit { mut_sections = mut_sections + 1u64 }
+    }
+    assert mut_sections == 4u64
+}

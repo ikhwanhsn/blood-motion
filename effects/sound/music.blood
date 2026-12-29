@@ -1,0 +1,221 @@
+/// Music generators: beat grid maths, a BPM-locked drum loop (kick, snare, hat, bass pluck),
+/// chord pad, arpeggio, a structured intro/build/drop/outro mini-track that returns a Wave-1
+/// `AudioPlan`, and a richer rendered mini-track built from the mood generators.
+namespace effects.sound.music
+
+/// Seconds per beat at `bpm` (clamped to 30..300).
+pub fn beat_sec(bpm: f32) -> f32 {
+    let b = audio.clamp_f64(bpm.to_f64(), 30.0, 300.0)
+    (60.0 / b).to_f32()
+}
+
+/// Seconds per 4/4 bar at `bpm`.
+pub fn bar_sec(bpm: f32) -> f32 {
+    beat_sec(bpm) * 4.0
+}
+
+/// Time in seconds of beat index `beat` (0-based) starting at `offset_s`.
+pub fn beat_time(bpm: f32, offset_s: f32, beat: u64) -> f32 {
+    offset_s + beat.to_f32() * beat_sec(bpm)
+}
+
+/// Total length of a 16-step/bar drum loop in seconds.
+pub fn drum_loop_seconds(bars: u64, bpm: f32) -> f32 {
+    bars.to_f32() * bar_sec(bpm)
+}
+
+/// A BPM-locked 4/4 drum loop: four-on-the-floor kick, snare on 2 and 4, accented 8th hats
+/// with open hats, ghost 16ths, and a root/fifth bass pluck line. `bars` bars from `at_s`.
+pub fn drum_loop(mut tr: audio.sfx.Track, at_s: f32, bars: u64, bpm: f32, gain_db: f32) {
+    let bar = bar_sec(bpm)
+    let step = audio.clamp_f64(beat_sec(bpm).to_f64() / 4.0, 0.02, 1.0)
+    let mut_bars = std.num.max(1u64, std.num.min(bars, 64u64))
+    for b in 0..mut_bars {
+        for s in 0..16u64 {
+            let t = at_s + (b.to_f64() * bar.to_f64() + s.to_f64() * step).to_f32()
+            if s % 4u64 == 0u64 {
+                effects.sound.cues.kick(mut tr, t, gain_db - 1.0)
+            }
+            if s == 4u64 || s == 12u64 {
+                effects.sound.cues.snare(mut tr, t, gain_db - 3.0)
+            }
+            if s % 2u64 == 0u64 {
+                let accent = if s % 4u64 == 2u64 { gain_db - 5.0 } else { gain_db - 10.0 }
+                let open = (s == 14u64 && b % 2u64 == 1u64)
+                effects.sound.cues.hat(mut tr, t, open, accent)
+            } else if b > 0u64 && s % 4u64 == 3u64 {
+                effects.sound.cues.hat(mut tr, t, false, gain_db - 17.0)
+            }
+            let is_bass = s == 0u64 || s == 6u64 || s == 8u64 || s == 14u64
+            if is_bass {
+                let freq: f32 = if s == 6u64 || s == 14u64 { 82.41 } else { 55.0 }
+                effects.sound.cues.pluck(mut tr, t, freq, 0.0, gain_db - 9.0)
+            }
+        }
+    }
+}
+
+/// Warm detuned additive chord pad over `dur_s` from `root_hz`, with slow attack and release.
+/// `minor` picks the third (minor 3rd vs major 3rd); a soft octave completes the chord.
+pub fn chord_pad(mut tr: audio.sfx.Track, at_s: f32, dur_s: f32, root_hz: f32, minor: bool, gain_db: f32) {
+    let gg = effects.sound.synth.db_lin(gain_db)
+    if !(gg > 0.0) { return }
+    let start = effects.sound.synth.sec_frame(tr, at_s)
+    let n = effects.sound.synth.dur_frames(tr, dur_s)
+    if n < 64u64 { return }
+    let sr = tr.sample_rate.to_f64()
+    let root = audio.clamp_f64(root_hz.to_f64(), 40.0, 1200.0)
+    let third: f64 = if minor { 1.189207 } else { 1.259921 }
+    let ratios: [f64; 4] = [1.0, third, 1.498307, 2.0]
+    let pans: [f32; 4] = [-0.45, 0.3, -0.15, 0.45]
+    let att_s = std.num.min(0.35, dur_s.to_f64() * 0.25)
+    let rel_s = std.num.min(0.5, dur_s.to_f64() * 0.35)
+    let inv_n = 1.0 / n.to_f64()
+    for v in 0..4u64 {
+        let (pl, pr) = effects.sound.synth.pan_gains(pans[v])
+        let voices: u64 = 2u64
+        for d in 0..voices {
+            let detune: f64 = if d == 0u64 { 0.997 } else { 1.003 }
+            let f = root * ratios[v] * detune
+            if f >= sr * 0.42 { continue }
+            let mut_phase: f64 = 0.0
+            let mut_lfo: f64 = 0.0
+            let amp = gg * 0.16
+            for i in 0..n {
+                let t = i.to_f64() / sr
+                let rem = 1.0 - i.to_f64() * inv_n
+                let env_att = std.num.min(1.0, t / att_s)
+                let env_rel = std.num.min(1.0, (rem * dur_s.to_f64()) / rel_s)
+                let env = effects.sound.synth.smoothstep(env_att) * effects.sound.synth.smoothstep(env_rel)
+                mut_lfo = mut_lfo + std.f64.TAU * 0.13 / sr
+                mut_phase = mut_phase + std.f64.TAU * f / sr
+                let trem = 0.82 + 0.18 * std.f64.sin(mut_lfo + v.to_f64())
+                let wave = std.f64.sin(mut_phase) + 0.28 * std.f64.sin(mut_phase * 2.0) + 0.12 * std.f64.sin(mut_phase * 3.0)
+                let s = wave * env * trem * amp
+                effects.sound.synth.mix_frame(mut tr, start + i, s * pl, s * pr)
+            }
+        }
+    }
+}
+
+/// 8th-note arpeggio through root / third / fifth / octave using the `pluck` voice for
+/// `bars` bars at `bpm`. `minor` selects a minor third.
+pub fn arpeggio(mut tr: audio.sfx.Track, at_s: f32, bars: u64, bpm: f32, root_hz: f32, minor: bool, gain_db: f32) {
+    let root = audio.clamp_f64(root_hz.to_f64(), 40.0, 1200.0)
+    let third: f64 = if minor { 1.189207 } else { 1.259921 }
+    let fif: f64 = 1.498307
+    let notes: [f64; 5] = [root, root * third, root * fif, root * 2.0, root * third * 2.0]
+    let pattern: [u64; 8] = [0u64, 1u64, 2u64, 3u64, 2u64, 1u64, 4u64, 2u64]
+    let step = beat_sec(bpm) * 0.5
+    let mut_bars = std.num.max(1u64, std.num.min(bars, 64u64))
+    let steps = mut_bars * 8u64
+    for s in 0..steps {
+        let idx = pattern[s % 8u64]
+        let t = at_s + s.to_f32() * step
+        let pan: f32 = if s % 2u64 == 0u64 { -0.22 } else { 0.22 }
+        let accent: f32 = if s % 4u64 == 0u64 { gain_db } else { gain_db - 4.0 }
+        effects.sound.cues.pluck(mut tr, t, notes[idx].to_f32(), pan, accent)
+    }
+}
+
+// ── Structured mini-track (intro / build / drop / outro) ────────────────────────────────────────
+
+pub const SECTION_COUNT: u64 = 4u64
+
+/// Duration in seconds of a mini-track with `bars_per_section` bars per section at `bpm`.
+pub fn mini_track_seconds(bpm: f32, bars_per_section: u64) -> f32 {
+    let bars = std.num.max(1u64, std.num.min(bars_per_section, 16u64))
+    (bars * SECTION_COUNT).to_f32() * bar_sec(bpm)
+}
+
+/// Structured mini-track builder returning a Wave-1 `AudioPlan`: intro (bed + sparse notes),
+/// build (rising ticks + riser into the drop), drop (impacts on each bar + offbeat ticks +
+/// riser into the outro), outro (landing impact + falling ticks). Renders through
+/// `blood_motion.audio.plan_wav(plan, mini_track_seconds(bpm, bars))`.
+pub fn mini_track(bpm: f32, bars_per_section: u64) -> blood_motion.audio.AudioPlan {
+    let bars = std.num.max(1u64, std.num.min(bars_per_section, 16u64))
+    let beat = beat_sec(bpm)
+    let bar = bar_sec(bpm)
+    let sec_len = bars.to_f32() * bar
+    let build_start = sec_len
+    let drop_start = 2.0 * sec_len
+    let outro_start = 3.0 * sec_len
+    let end = 4.0 * sec_len
+    let plan = blood_motion.audio.AudioPlan.new()
+    plan.bed(55.0, -33.0)
+
+    // Intro: a soft D5/A5 motif on every 2 beats.
+    for k in 0..(bars * 2u64) {
+        let t = k.to_f32() * beat * 2.0
+        let freq: f32 = if k % 2u64 == 0u64 { 587.33 } else { 880.0 }
+        let pan: f32 = if k % 2u64 == 0u64 { -0.28 } else { 0.28 }
+        plan.tick(t, freq, pan, -23.0)
+        let _ = beat
+    }
+    // Build: 8th-note ticks climbing and a riser that peaks on the drop.
+    let build_steps = bars * 8u64
+    for k in 0..build_steps {
+        let t = build_start + k.to_f32() * beat * 0.5
+        let step = k % 5u64
+        let freq: f32 = audio.sfx.harmonic_tick_hz(step + 2u64).to_f32()
+        let lvl: f32 = -25.0 + 6.0 * (k.to_f32() / build_steps.to_f32())
+        plan.tick(t, freq, if k % 2u64 == 0u64 { -0.2 } else { 0.2 }, lvl)
+    }
+    plan.riser(drop_start, std.num.min(sec_len, 2.0), -15.0)
+
+    // Drop: impact on every bar downbeat, offbeat hats/ticks, pad-root ticks.
+    for b in 0..bars {
+        let t = drop_start + b.to_f32() * bar
+        plan.impact(t, 0.9, -8.0)
+        for q in 0..4u64 {
+            let tt = t + (q.to_f32() + 0.5) * beat
+            plan.tick(tt, 1040.0, if q % 2u64 == 0u64 { -0.35 } else { 0.35 }, -17.0)
+        }
+    }
+    plan.riser(outro_start, std.num.min(sec_len, 1.5), -17.0)
+
+    // Outro: landing impact, sparse falling ticks, final punctuation.
+    plan.impact(outro_start, 0.8, -9.0)
+    for k in 0..bars {
+        let t = outro_start + k.to_f32() * bar + beat
+        let lvl: f32 = -20.0 - 4.0 * (k.to_f32() / bars.to_f32())
+        plan.tick(t, if k % 2u64 == 0u64 { 660.0 } else { 440.0 }, 0.0, lvl)
+    }
+    plan.tick(end - 0.16, 587.33, 0.0, -16.0)
+    plan
+}
+
+/// Renders a Wave-1 mini-track `AudioPlan` to mastered stereo WAV bytes (48 kHz / 16-bit).
+pub fn mini_track_wav(bpm: f32, bars_per_section: u64) -> Vec<u8> {
+    let plan = mini_track(bpm, bars_per_section)
+    let dur = mini_track_seconds(bpm, bars_per_section)
+    blood_motion.audio.plan_wav(plan, dur) ?? Vec.with_capacity<u8>(0)
+}
+
+/// Adds the rendered (non-plan) intro/build/drop/outro arrangement to `tr` at `at_s`:
+/// intro pad + arp, build pad + arp + hats, drop drum loop + pad + arp, outro pad + arp.
+pub fn mini_track_audio(mut tr: audio.sfx.Track, at_s: f32, bpm: f32, bars_per_section: u64, gain_db: f32) {
+    let bars = std.num.max(1u64, std.num.min(bars_per_section, 16u64))
+    let bar = bar_sec(bpm)
+    let sec = bars.to_f32() * bar
+    let build_s = at_s + sec
+    let drop_s = at_s + sec * 2.0
+    let outro_s = at_s + sec * 3.0
+    // Intro: pad and a soft arpeggio.
+    chord_pad(mut tr, at_s, sec, 110.0, true, gain_db - 8.0)
+    arpeggio(mut tr, at_s, bars, bpm, 220.0, true, gain_db - 12.0)
+    // Build: pad continues, arp up an octave, hats join.
+    chord_pad(mut tr, build_s, sec, 110.0, true, gain_db - 7.0)
+    arpeggio(mut tr, build_s, bars, bpm, 330.0, true, gain_db - 10.0)
+    let hat_step = beat_sec(bpm) * 0.5
+    for k in 0..(bars * 8u64) {
+        effects.sound.cues.hat(mut tr, build_s + k.to_f32() * hat_step, false, gain_db - 16.0)
+    }
+    // Drop: full drum loop, pad and arp.
+    drum_loop(mut tr, drop_s, bars, bpm, gain_db - 4.0)
+    chord_pad(mut tr, drop_s, sec, 110.0, true, gain_db - 8.0)
+    arpeggio(mut tr, drop_s, bars, bpm, 220.0, true, gain_db - 11.0)
+    // Outro: pad and arp ring out.
+    chord_pad(mut tr, outro_s, sec, 110.0, true, gain_db - 8.0)
+    arpeggio(mut tr, outro_s, bars, bpm, 165.0, true, gain_db - 13.0)
+}

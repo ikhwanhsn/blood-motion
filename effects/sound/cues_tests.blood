@@ -1,0 +1,119 @@
+namespace effects.sound.cues_tests
+
+priv fn peak(tr: audio.sfx.Track) -> f64 {
+    let pk: f64 = 0.0
+    for i in 0..tr.samples.len() {
+        let v = tr.samples[i].to_f64().abs()
+        if v > pk { pk = v }
+    }
+    pk
+}
+
+priv fn rms_span(tr: audio.sfx.Track, f0: u64, f1: u64) -> f64 {
+    let total = tr.frames()
+    let a = std.num.min(f0, total)
+    let b = std.num.min(f1, total)
+    if b <= a { return 0.0 }
+    let sum: f64 = 0.0
+    for f in a..b {
+        let l = tr.samples[f * 2u64].to_f64()
+        let r = tr.samples[f * 2u64 + 1u64].to_f64()
+        sum = sum + l * l + r * r
+    }
+    std.f64.sqrt(sum / ((b - a) * 2u64).to_f64())
+}
+
+priv fn render_named(name: str, dur: f32, gain_db: f32) -> audio.sfx.Track {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns((dur * 1000.0).to_f64() + 20.0), audio.SR)
+    effects.sound.registry.play(mut tr, name, 0.0, gain_db)
+    tr
+}
+
+test "registry lists at least 30 named cues with durations and descriptions" {
+    let names = effects.sound.registry.names()
+    assert names.len() >= 30u64
+    for n in names.view_of() {
+        assert effects.sound.registry.duration(n) > 0.0
+        assert effects.sound.registry.description(n).len() > 4u64
+        assert effects.sound.registry.has(n)
+    }
+    assert !effects.sound.registry.has("not-a-cue")
+    let empty_tr = audio.sfx.Track.new(audio.ms_to_ns(100.0), audio.SR)
+    assert !effects.sound.registry.play(mut empty_tr, "nope", 0.0, 0.0)
+}
+
+test "every named cue is audible, deterministic and fits its declared duration" {
+    for name in effects.sound.registry.names().view_of() {
+        let dur = effects.sound.registry.duration(name)
+        let a = render_named(name, dur, 0.0)
+        let b = render_named(name, dur, 0.0)
+        assert a.frames() == b.frames()
+        assert peak(a) > 0.0005
+        let mut_same = true
+        for i in 0..a.samples.len() {
+            if a.samples[i] != b.samples[i] { mut_same = false }
+        }
+        assert mut_same
+        // Nothing rings past the declared tail: the 10 ms after `duration` stays silent.
+        let tail_start = a.frames() - 960u64
+        let mut_tail_pk: f64 = 0.0
+        for f in tail_start..a.frames() {
+            let l = a.samples[f * 2u64].to_f64().abs()
+            let r = a.samples[f * 2u64 + 1u64].to_f64().abs()
+            if l > mut_tail_pk { mut_tail_pk = l }
+            if r > mut_tail_pk { mut_tail_pk = r }
+        }
+        assert mut_tail_pk < 0.01
+    }
+}
+
+test "reverse whoosh builds into its cut while tape stop collapses" {
+    let rev = render_named("whoosh_reverse", 0.8, 0.0)
+    let n = rev.frames()
+    let early = rms_span(rev, 0u64, n / 4u64)
+    let late = rms_span(rev, n * 3u64 / 4u64, n)
+    assert late > early * 2.0
+
+    let tape = render_named("tape_stop", 0.5, 0.0)
+    let m = tape.frames()
+    let head = rms_span(tape, 0u64, m / 4u64)
+    let tail = rms_span(tape, m * 3u64 / 4u64, m)
+    assert head > tail * 3.0
+}
+
+test "riser 2s peaks at its hit and stays silent after" {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(2300.0), audio.SR)
+    effects.sound.cues.riser_2s(mut tr, 0.05, 0.0)
+    let start_f = (0.05_f32 * 48000.0).to_u64()
+    let hit_f = start_f + 96000u64
+    let low = rms_span(tr, start_f, start_f + 4800u64)
+    let high = rms_span(tr, hit_f - 9600u64, hit_f - 240u64)
+    let after = rms_span(tr, hit_f + 2400u64, hit_f + 9600u64)
+    assert high > low * 4.0
+    assert after < 0.0001
+}
+
+test "panning pushes energy to the requested side" {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(300.0), audio.SR)
+    effects.sound.cues.tick(mut tr, 0.01, 800.0, 0.9, 0.0)
+    let mut_l: f64 = 0.0
+    let mut_r: f64 = 0.0
+    for f in 0..tr.frames() {
+        mut_l = mut_l + tr.samples[f * 2u64].to_f64().abs()
+        mut_r = mut_r + tr.samples[f * 2u64 + 1u64].to_f64().abs()
+    }
+    assert mut_r > mut_l * 1.5
+}
+
+test "shuffle and glitch cues are seeded and repeat identically" {
+    let a = audio.sfx.Track.new(audio.ms_to_ns(700.0), audio.SR)
+    let b = audio.sfx.Track.new(audio.ms_to_ns(700.0), audio.SR)
+    effects.sound.cues.shuffle(mut a, 0.01, 0.5, 0.0)
+    effects.sound.cues.shuffle(mut b, 0.01, 0.5, 0.0)
+    let mut_diff = 0u64
+    for i in 0..a.samples.len() {
+        if a.samples[i] != b.samples[i] { mut_diff = mut_diff + 1u64 }
+    }
+    assert mut_diff == 0u64
+    assert peak(a) > 0.001
+}

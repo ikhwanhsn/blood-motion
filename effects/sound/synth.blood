@@ -1,0 +1,216 @@
+/// Shared deterministic synthesis helpers for the sound pack: dB and equal-power pan
+/// conversions, sample-accurate stereo accumulation into an `audio.sfx.Track`, a seeded
+/// xorshift noise stream, and reusable filtered-noise / swept-tone render loops.
+namespace effects.sound.synth
+
+pub const SEED_A: u64 = 0x2545F4914F6CDD1Du64
+pub const SEED_B: u64 = 0x9E3779B97F4A7C15u64
+
+/// Linear gain for a dBFS level (silence at or below -120 dB, capped at +24 dB).
+pub fn db_lin(db: f32) -> f64 {
+    if !std.f32.is_finite(db) || db <= -120.0 { return 0.0 }
+    let capped: f32 = if db > 24.0 { 24.0 } else { db }
+    audio.db_to_lin(capped).to_f64()
+}
+
+/// Constant-power stereo pan gains for `pan` in -1..1.
+pub fn pan_gains(pan: f32) -> (f64, f64) {
+    let p = audio.clamp_f64(pan.to_f64(), -1.0, 1.0)
+    let ang = (p + 1.0) * 0.25 * std.f64.PI
+    (std.f64.cos(ang), std.f64.sin(ang))
+}
+
+/// Track frame index for a start time in seconds (clamped to 0).
+pub fn sec_frame(tr: audio.sfx.Track, at_s: f32) -> u64 {
+    let sr = tr.sample_rate.to_f64()
+    let t = if std.f32.is_finite(at_s) && at_s > 0.0 { at_s.to_f64() } else { 0.0 }
+    (t * sr + 0.5).to_u64()
+}
+
+/// Frame count for a duration in seconds (0 for invalid or non-positive durations).
+pub fn dur_frames(tr: audio.sfx.Track, dur_s: f32) -> u64 {
+    let sr = tr.sample_rate.to_f64()
+    if !std.f32.is_finite(dur_s) || !(dur_s > 0.0) { return 0u64 }
+    let frames = dur_s.to_f64() * sr + 0.5
+    if !(frames > 0.0) { return 0u64 }
+    frames.to_u64()
+}
+
+/// Adds one stereo sample into `tr` at `frame`, keeping every write finite and bounded.
+pub fn mix_frame(mut tr: audio.sfx.Track, frame: u64, l: f64, r: f64) {
+    let total = tr.samples.len() / 2u64
+    if frame >= total { return }
+    let i = frame * 2u64
+    let fl = if std.f64.is_finite(l) { l } else { 0.0 }
+    let fr = if std.f64.is_finite(r) { r } else { 0.0 }
+    let sl = audio.clamp_f64(tr.samples[i].to_f64() + fl, -1000.0, 1000.0)
+    let sr = audio.clamp_f64(tr.samples[i + 1u64].to_f64() + fr, -1000.0, 1000.0)
+    tr.samples[i] = sl.to_f32()
+    tr.samples[i + 1u64] = sr.to_f32()
+}
+
+/// xorshift64 step returning the next state and a uniform bipolar sample in [-1, 1).
+pub fn rng_step(state: u64) -> (u64, f64) {
+    let x0 = if state == 0u64 { SEED_A } else { state }
+    let x1 = x0 ^ (x0 << 13u64)
+    let x2 = x1 ^ (x1 >> 7u64)
+    let x3 = x2 ^ (x2 << 17u64)
+    let u: f64 = (x3 >> 11u64).to_f64() / 9007199254740992.0
+    (x3, u * 2.0 - 1.0)
+}
+
+/// Smoothstep clamped to 0..1.
+pub fn smoothstep(u: f64) -> f64 {
+    let x = audio.clamp_f64(u, 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Band-passed noise sweep across `f0 -> f1` Hz with a shaped envelope.
+/// `shape`: 0 = smooth whoosh (sin^1.5 bell), 1 = reverse swell into a sharp cut,
+/// 2 = fast airy swoosh (quick attack then exponential decay), 3 = slow breath in/out.
+pub fn noise_sweep(
+    mut tr: audio.sfx.Track,
+    at_s: f32,
+    dur_s: f32,
+    f0: f32,
+    f1: f32,
+    q: f32,
+    pan0: f32,
+    pan1: f32,
+    gain_db: f32,
+    shape: u64,
+) {
+    let g = db_lin(gain_db)
+    if !(g > 0.0) { return }
+    let start = sec_frame(tr, at_s)
+    let n = dur_frames(tr, dur_s)
+    if n < 8u64 { return }
+    let sr = tr.sample_rate.to_f64()
+    let inv = 1.0 / n.to_f64()
+    let lo = audio.clamp_f64(f0.to_f64(), 20.0, sr * 0.44)
+    let hi = audio.clamp_f64(f1.to_f64(), 20.0, sr * 0.44)
+    let ratio = hi / lo
+    let damp = 1.0 / audio.clamp_f64(q.to_f64(), 0.3, 30.0)
+    let (gl0, gr0) = pan_gains(pan0)
+    let (gl1, gr1) = pan_gains(pan1)
+    let mut_lp_l: f64 = 0.0
+    let mut_bp_l: f64 = 0.0
+    let mut_lp_r: f64 = 0.0
+    let mut_bp_r: f64 = 0.0
+    let mut_state_l: u64 = SEED_A
+    let mut_state_r: u64 = SEED_B
+    for i in 0..n {
+        let u = i.to_f64() * inv
+        let env = match shape {
+            0u64 => { let s = std.f64.sin(std.f64.PI * u); s * std.f64.sqrt(s) }
+            1u64 => { let body = u * u * u; let tail = if u > 0.965 { (1.0 - u) / 0.035 } else { 1.0 }; body * tail }
+            2u64 => { let att = if u < 0.12 { u / 0.12 } else { 1.0 }; att * std.f64.exp(-3.2 * std.num.max(0.0, u - 0.12)) }
+            _ => { let s = std.f64.sin(std.f64.PI * u); s * s }
+        }
+        let fc = lo * std.f64.pow(ratio, u)
+        let fcoef = 2.0 * std.f64.sin(std.f64.PI * audio.clamp_f64(fc, 20.0, sr * 0.22) / sr)
+        let (ns_l, nl) = rng_step(mut_state_l)
+        mut_state_l = ns_l
+        let (ns_r, nr) = rng_step(mut_state_r)
+        mut_state_r = ns_r
+        let hp_l = nl - mut_lp_l - damp * mut_bp_l
+        mut_bp_l = mut_bp_l + fcoef * hp_l
+        mut_lp_l = mut_lp_l + fcoef * mut_bp_l
+        let hp_r = nr - mut_lp_r - damp * mut_bp_r
+        mut_bp_r = mut_bp_r + fcoef * hp_r
+        mut_lp_r = mut_lp_r + fcoef * mut_bp_r
+        let gl = gl0 + (gl1 - gl0) * u
+        let gr = gr0 + (gr1 - gr0) * u
+        let amp = env * g
+        mix_frame(mut tr, start + i, mut_bp_l * amp * gl, mut_bp_r * amp * gr)
+    }
+}
+
+/// Short band-passed noise burst with an exponential decay envelope (hats, snare bodies,
+/// mechanical shutter air).
+pub fn noise_burst(
+    mut tr: audio.sfx.Track,
+    at_s: f32,
+    dur_s: f32,
+    f_hz: f32,
+    q: f32,
+    pan: f32,
+    gain_db: f32,
+    decay: f64,
+) {
+    let g = db_lin(gain_db)
+    if !(g > 0.0) { return }
+    let start = sec_frame(tr, at_s)
+    let n = dur_frames(tr, dur_s)
+    if n < 4u64 { return }
+    let sr = tr.sample_rate.to_f64()
+    let inv = 1.0 / n.to_f64()
+    let fc = audio.clamp_f64(f_hz.to_f64(), 20.0, sr * 0.44)
+    let fcoef = 2.0 * std.f64.sin(std.f64.PI * audio.clamp_f64(fc, 20.0, sr * 0.22) / sr)
+    let damp = 1.0 / audio.clamp_f64(q.to_f64(), 0.3, 30.0)
+    let (gl, gr) = pan_gains(pan)
+    let mut_lp: f64 = 0.0
+    let mut_bp: f64 = 0.0
+    let mut_state: u64 = SEED_A
+    let att_n = std.num.max(1.0, 0.0015 * sr)
+    for i in 0..n {
+        let u = i.to_f64() * inv
+        let (ns, x) = rng_step(mut_state)
+        mut_state = ns
+        let hp = x - mut_lp - damp * mut_bp
+        mut_bp = mut_bp + fcoef * hp
+        mut_lp = mut_lp + fcoef * mut_bp
+        let att = std.num.min(1.0, i.to_f64() / att_n)
+        let env = att * std.f64.exp(-decay * u) * (1.0 - u)
+        let s = mut_bp * env * g
+        mix_frame(mut tr, start + i, s * gl, s * gr)
+    }
+}
+
+/// Swept tone with two harmonics (fundamental + `harm2` octave) and a shaped envelope.
+/// `shape`: 0 = percussive decay, 1 = rising swell into a cut, 2 = pluck, 3 = sin bell.
+pub fn swept_tone(
+    mut tr: audio.sfx.Track,
+    at_s: f32,
+    dur_s: f32,
+    f0: f32,
+    f1: f32,
+    harm2: f64,
+    pan0: f32,
+    pan1: f32,
+    gain_db: f32,
+    shape: u64,
+) {
+    let g = db_lin(gain_db)
+    if !(g > 0.0) { return }
+    let start = sec_frame(tr, at_s)
+    let n = dur_frames(tr, dur_s)
+    if n < 4u64 { return }
+    let sr = tr.sample_rate.to_f64()
+    let inv = 1.0 / n.to_f64()
+    let lo = audio.clamp_f64(f0.to_f64(), 18.0, sr * 0.42)
+    let hi = audio.clamp_f64(f1.to_f64(), 18.0, sr * 0.42)
+    let ratio = hi / lo
+    let h2 = if std.f64.is_finite(harm2) { harm2 } else { 0.0 }
+    let (gl0, gr0) = pan_gains(pan0)
+    let (gl1, gr1) = pan_gains(pan1)
+    let att_n = std.num.max(1.0, 0.004 * sr)
+    let mut_phase: f64 = 0.0
+    for i in 0..n {
+        let u = i.to_f64() * inv
+        let fc = lo * std.f64.pow(ratio, u)
+        mut_phase = mut_phase + std.f64.TAU * fc / sr
+        let att = std.num.min(1.0, i.to_f64() / att_n)
+        let env = match shape {
+            0u64 => att * (1.0 - u) * (1.0 - u),
+            1u64 => { let tail = if u > 0.96 { (1.0 - u) / 0.04 } else { 1.0 }; u * u * tail },
+            2u64 => att * std.f64.exp(-5.0 * u) * (1.0 - u),
+            _ => { let s = std.f64.sin(std.f64.PI * u); s * s }
+        }
+        let wave = std.f64.sin(mut_phase) + h2 * std.f64.sin(mut_phase * 2.0)
+        let gl = gl0 + (gl1 - gl0) * u
+        let gr = gr0 + (gr1 - gr0) * u
+        let s = wave * env * g
+        mix_frame(mut tr, start + i, s * gl, s * gr)
+    }
+}

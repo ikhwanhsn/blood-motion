@@ -1,0 +1,210 @@
+/// Sound-reel example: renders every named `effects.sound` cue in sequence to a mastered WAV,
+/// a labelled waveform contact-sheet scene (PNG via `still`), and a full mini-track render.
+///
+///   blood run examples.sound_reel.main -- wav      -> demos/sound-reel.wav
+///   blood run examples.sound_reel.main -- mini     -> demos/mini-track.wav
+///   blood run examples.sound_reel.main -- still --out demos/sound-reel-sheet.png
+namespace examples.sound_reel
+
+struct Slot {
+    name: str
+    start: f32
+    dur: f32
+}
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    fb
+}
+
+fn schedule() -> Vec<Slot> {
+    let out: Vec<Slot> = Vec.with_capacity<Slot>(64)
+    let cursor: f32 = 0.0
+    for name in effects.sound.registry.names().view_of() {
+        let d = effects.sound.registry.duration(name)
+        out.push(Slot { name: name.clone(), start: cursor, dur: d })
+        cursor = cursor + d + 0.15
+    }
+    out
+}
+
+fn total_seconds(slots: Vec<Slot>) -> f32 {
+    let t: f32 = 0.0
+    for s in slots.view_of() {
+        let end = s.start + s.dur + 0.15
+        if end > t { t = end }
+    }
+    t
+}
+
+fn build_reel(slots: Vec<Slot>, total: f32) -> audio.sfx.Track {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns((total * 1000.0).to_f64() + 60.0), audio.SR)
+    for s in slots.view_of() {
+        let _ = effects.sound.registry.play(mut tr, s.name, s.start, 0.0)
+    }
+    tr
+}
+
+fn peak(tr: audio.sfx.Track) -> f64 {
+    let pk: f64 = 0.0
+    for i in 0..tr.samples.len() {
+        let v = tr.samples[i].to_f64().abs()
+        if v > pk { pk = v }
+    }
+    pk
+}
+
+fn write_wav(path: str, move tr: audio.sfx.Track) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let mastered: audio.Buffer = tr.master_clean(-16.0, -1.5)
+    let wav: Vec<u8> = audio.encode_wav_i16(mastered) ?? Vec.with_capacity<u8>(0)
+    std.sys.Fs.write(path, wav)?
+    std.sys.Stdio.write_out("wrote ${path} (${wav.len()} bytes)\n")?
+}
+
+fn cue_waveform(name: str, dur: f32, buckets: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity<f32>(buckets)
+    let tr = audio.sfx.Track.new(audio.ms_to_ns((dur * 1000.0).to_f64() + 20.0), audio.SR)
+    let _ = effects.sound.registry.play(mut tr, name, 0.005, 0.0)
+    let n = tr.frames()
+    let span = if n > buckets * 16u64 { (n - 8u64) / buckets } else { 16u64 }
+    let mut_peak: f64 = 0.0001
+    for b in 0..buckets {
+        let a = b * span
+        let e = std.num.min(n, a + span)
+        let sum: f64 = 0.0
+        for f in a..e {
+            let l = tr.samples[f * 2u64].to_f64()
+            let r = tr.samples[f * 2u64 + 1u64].to_f64()
+            sum = sum + l * l + r * r
+        }
+        let cnt = if e > a { (e - a) * 2u64 } else { 1u64 }
+        let rms = std.f64.sqrt(sum / cnt.to_f64())
+        out.push(rms.to_f32())
+        if rms > mut_peak { mut_peak = rms }
+    }
+    for i in 0..out.len() {
+        out[i] = std.num.max(0.0, std.num.min(1.0, out[i] / mut_peak.to_f32()))
+    }
+    out
+}
+
+fn contact_sheet() -> blood_motion.scene.Scene {
+    let w: u64 = 1600u64
+    let h: u64 = 1000u64
+    let sc = blood_motion.scene.scene(w, h, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#0b0a22"))
+    let slots = schedule()
+    let cols: u64 = 5u64
+    let rows: u64 = (slots.len() + cols - 1u64) / cols
+    let tile_w: f32 = 300.0
+    let tile_h: f32 = 100.0
+    let gap_x: f32 = 12.0
+    let gap_y: f32 = 10.0
+    let margin_x: f32 = 26.0
+    let margin_y: f32 = 76.0
+
+    let title = blood_motion.layer.text("Blood Motion · Sound Pack · 40 procedural cues", 30.0, "black")
+    title.move_to(margin_x, 38.0)
+    title.anchor(.TopLeft)
+    title.fill(blood_motion.color.hex("#e0e7ff"))
+    sc.add(title)
+
+    let sub = blood_motion.layer.text("effects.sound — each card shows one cue's real RMS envelope; the WAV plays them in row order.", 16.0, "regular")
+    sub.move_to(margin_x, 62.0)
+    sub.anchor(.TopLeft)
+    sub.fill(blood_motion.color.hex("#818cf8"))
+    sc.add(sub)
+
+    for i in 0..slots.len() {
+        let s = slots[i]
+        let col = i % cols
+        let row = i / cols
+        let x = margin_x + col.to_f32() * (tile_w + gap_x)
+        let y = margin_y + row.to_f32() * (tile_h + gap_y)
+        let card = blood_motion.layer.round_rect(tile_w, tile_h, 14.0)
+        card.move_to(x + tile_w * 0.5, y + tile_h * 0.5)
+        card.fill(blood_motion.color.hex("#17143a"))
+        sc.add(card)
+        let num = blood_motion.layer.round_rect(26.0, 26.0, 8.0)
+        num.move_to(x + 24.0, y + 24.0)
+        num.fill(blood_motion.color.hex("#4338ca"))
+        sc.add(num)
+        let idx_txt = blood_motion.layer.text("${i + 1u64}", 14.0, "bold")
+        idx_txt.move_to(x + 24.0, y + 24.0)
+        idx_txt.fill(blood_motion.color.hex("#e0e7ff"))
+        sc.add(idx_txt)
+        let label = blood_motion.layer.text(s.name, 18.0, "bold")
+        label.move_to(x + 44.0, y + 24.0)
+        label.anchor(.TopLeft)
+        label.fill(blood_motion.color.hex("#f8fafc"))
+        sc.add(label)
+        let meta = blood_motion.layer.text("${s.dur} s", 11.0, "regular")
+        meta.move_to(x + 250.0, y + 26.0)
+        meta.anchor(.TopLeft)
+        meta.fill(blood_motion.color.hex("#a5b4fc"))
+        sc.add(meta)
+
+        let bars = cue_waveform(s.name, s.dur, 36u64)
+        let bar_w: f32 = 6.0
+        let bar_gap: f32 = 1.5
+        let base_y = y + tile_h - 10.0
+        for b in 0..bars.len() {
+            let amp = bars[b]
+            let bh = 4.0 + amp * 28.0
+            let bar = blood_motion.layer.round_rect(bar_w, bh, 2.0)
+            bar.move_to(x + 14.0 + b.to_f32() * (bar_w + bar_gap) + bar_w * 0.5, base_y - bh * 0.5)
+            bar.fill(blood_motion.color.hex(if amp > 0.55 { "#818cf8" } else { "#4f46e5" }))
+            sc.add(bar)
+        }
+    }
+    let _ = (rows, tile_h)
+    sc.post(blood_motion.scene.PostFx.Grain(0.02))
+    sc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() > 0u64 && args[0u64] == "wav" {
+        let slots = schedule()
+        let total = total_seconds(slots)
+        let tr = build_reel(slots, total)
+        std.sys.Stdio.write_out("reel duration ${total}s, peak ${peak(tr)}\n")?
+        write_wav("demos/sound-reel.wav", move tr)?
+        return ()
+    }
+    if args.len() > 0u64 && args[0u64] == "mini" {
+        let tr = audio.sfx.Track.new(audio.ms_to_ns(8300.0), audio.SR)
+        effects.sound.music.mini_track_audio(mut tr, 0.01, 120.0, 1u64, -4.0)
+        write_wav("demos/mini-track.wav", move tr)?
+        return ()
+    }
+    if args.len() > 0u64 && args[0u64] == "probe" {
+        for name in effects.sound.registry.names().view_of() {
+            let dur = effects.sound.registry.duration(name)
+            let tr = audio.sfx.Track.new(audio.ms_to_ns((dur * 1000.0).to_f64() + 20.0), audio.SR)
+            let _ = effects.sound.registry.play(mut tr, name, 0.005, 0.0)
+            let total = tr.frames()
+            let tail_start = total - 960u64
+            let mut_tail_pk: f64 = 0.0
+            for f in tail_start..total {
+                let l = tr.samples[f * 2u64].to_f64().abs()
+                let r = tr.samples[f * 2u64 + 1u64].to_f64().abs()
+                if l > mut_tail_pk { mut_tail_pk = l }
+                if r > mut_tail_pk { mut_tail_pk = r }
+            }
+            if mut_tail_pk >= 0.01 {
+                std.sys.Stdio.write_out("TAIL ${name} dur=${dur} peak_tail=${mut_tail_pk}\n")?
+            }
+        }
+        return ()
+    }
+    let fonts = load_fonts()?
+    let sc = contact_sheet()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, sc, fonts)? }
+}

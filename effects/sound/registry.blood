@@ -1,0 +1,168 @@
+/// The sound-pack registry: every named cue with a default duration, a one-line description,
+/// and a `play(tr, name, at_s, gain_db)` resolver so scenes can trigger cues by name
+/// (names are matched case/separator-insensitively, like `blood_motion.registry`).
+namespace effects.sound.registry
+
+/// All cue names shipped by `effects.sound` (40 named cues).
+pub fn names() -> Vec<str> {
+    [
+        "whoosh_short", "whoosh_long", "whoosh_reverse", "whoosh_filtered", "swoosh",
+        "transition_swish", "pop", "click", "tick", "type_key", "cursor_blip", "ui_hover",
+        "hit_soft", "hit_hard", "sub_boom", "impact", "riser", "riser_2s", "riser_4s",
+        "downlifter", "zip", "shuffle", "sparkle_chime", "bell", "ding", "notification_ping",
+        "success_chord", "error_buzz", "camera_shutter", "unlock_open", "glitch_blip",
+        "vinyl_crackle", "breath_room_tone", "tape_stop", "kick", "snare", "hat", "pluck",
+        "pad", "arp",
+    ]
+}
+
+/// Default rendered length in seconds for a named cue (the cue's natural tail).
+pub fn duration(name: str) -> f32 {
+    match blood_motion.textutil.normalize(name) {
+        "whooshshort" => 0.32
+        "whooshlong" => 1.5
+        "whooshreverse" => 0.8
+        "whooshfiltered" => 0.6
+        "swoosh" => 0.22
+        "transitionswish" => 0.55
+        "pop" => 0.10
+        "click" => 0.07
+        "tick" => 0.04
+        "typekey" => 0.04
+        "cursorblip" => 0.08
+        "uihover" => 0.05
+        "hitsoft" => 0.18
+        "hithard" => 0.24
+        "subboom" => 0.95
+        "impact" => 0.45
+        "riser" => 1.5
+        "riser2s" => 2.0
+        "riser4s" => 4.0
+        "downlifter" => 1.0
+        "zip" => 0.24
+        "shuffle" => 0.55
+        "sparklechime" => 0.8
+        "bell" => 0.85
+        "ding" => 0.35
+        "notificationping" => 0.75
+        "successchord" => 0.95
+        "errorbuzz" => 0.22
+        "camerashutter" => 0.12
+        "unlockopen" => 0.65
+        "glitchblip" => 0.15
+        "vinylcrackle" => 2.0
+        "breathroomtone" => 2.0
+        "tapestop" => 0.5
+        "kick" => 0.28
+        "snare" => 0.16
+        "hat" => 0.18
+        "pluck" => 0.36
+        "pad" => 2.0
+        "arp" => 2.25
+        _ => 0.0
+    }
+}
+
+/// One-line description of a named cue.
+pub fn description(name: str) -> str {
+    match blood_motion.textutil.normalize(name) {
+        "whooshshort" => "short air whoosh, 480->3400 Hz, 0.30 s"
+        "whooshlong" => "long two-layer travel whoosh, 1.5 s"
+        "whooshreverse" => "reverse pre-drop swell into a hard cut"
+        "whooshfiltered" => "band-passed noise sweep with explicit f0/f1/q"
+        "swoosh" => "fast bright swoosh with opposing shimmer layer"
+        "transitionswish" => "wide stereo scene-transition swish"
+        "pop" => "soft pitch-dropping sine pop with micro click"
+        "click" => "paired mouse-button down + up click"
+        "tick" => "short pitched UI tick"
+        "typekey" => "mechanical keyboard key press"
+        "cursorblip" => "tiny rising cursor blip"
+        "uihover" => "soft felt hover tick"
+        "hitsoft" => "115->55 Hz soft felt thump"
+        "hithard" => "150->42 Hz hard hit with wood + metal edge"
+        "subboom" => "78->28 Hz deep sub boom, ~0.95 s"
+        "impact" => "cinema impact (sub drop + felt/wood/metal)"
+        "riser" => "anticipation riser of custom length peaking at its end"
+        "riser2s" => "2 s anticipation riser peaking 2 s after start"
+        "riser4s" => "4 s anticipation riser peaking 4 s after start"
+        "downlifter" => "descending tone + air sweep after a drop"
+        "zip" => "fast tone glide + air sweep"
+        "shuffle" => "12-tick stereo shuffle"
+        "sparklechime" => "D-major pentatonic glass chime cluster"
+        "bell" => "modal bell strike with octave shimmer"
+        "ding" => "bright short glass ding"
+        "notificationping" => "two-note E6->B6 notification ping"
+        "successchord" => "rising C6-E6-G6 success chimes"
+        "errorbuzz" => "gated dual odd-harmonic error buzz"
+        "camerashutter" => "two-click mechanical camera shutter"
+        "unlockopen" => "latch click + rising glide + confirm chime"
+        "glitchblip" => "bit-crushed sample-and-hold glitch blip"
+        "vinylcrackle" => "seeded vinyl crackle and hiss bed"
+        "breathroomtone" => "soft airy breath / room-tone swell"
+        "tapestop" => "tape-stop pitch and envelope collapse"
+        "kick" => "synth kick (135->44 Hz sub + wood + click)"
+        "snare" => "synth snare (noise + 195 Hz tone)"
+        "hat" => "hi-hat tick (closed 45 ms)"
+        "pluck" => "additive bass pluck note"
+        "pad" => "2 s detuned major chord pad from A3"
+        "arp" => "1-bar 8th-note arpeggio at 120 BPM from A3"
+        _ => ""
+    }
+}
+
+/// True when `name` is a registered cue.
+pub fn has(name: str) -> bool {
+    let key = blood_motion.textutil.normalize(name)
+    for n in names().view_of() {
+        if blood_motion.textutil.normalize(n) == key { return true }
+    }
+    false
+}
+
+/// Schedules the named cue on `tr` at `at_s` seconds with the cue's default parameters and
+/// `gain_db` dBFS. Returns `true` when the name resolved.
+pub fn play(mut tr: audio.sfx.Track, name: str, at_s: f32, gain_db: f32) -> bool {
+    match blood_motion.textutil.normalize(name) {
+        "whooshshort" => { effects.sound.cues.whoosh_short(mut tr, at_s, -0.6, 0.6, gain_db); true }
+        "whooshlong" => { effects.sound.cues.whoosh_long(mut tr, at_s, 1.5, -0.7, 0.7, gain_db); true }
+        "whooshreverse" => { effects.sound.cues.whoosh_reverse(mut tr, at_s, 0.8, 0.7, -0.7, gain_db); true }
+        "whooshfiltered" => { effects.sound.cues.whoosh_filtered(mut tr, at_s, 0.6, 700.0, 2800.0, 2.5, -0.4, 0.4, gain_db); true }
+        "swoosh" => { effects.sound.cues.swoosh(mut tr, at_s, -0.5, 0.5, gain_db); true }
+        "transitionswish" => { effects.sound.cues.transition_swish(mut tr, at_s, 0.55, gain_db); true }
+        "pop" => { effects.sound.cues.pop(mut tr, at_s, 420.0, 0.0, gain_db); true }
+        "click" => { effects.sound.cues.click(mut tr, at_s, 0.0, gain_db); true }
+        "tick" => { effects.sound.cues.tick(mut tr, at_s, 660.0, 0.0, gain_db); true }
+        "typekey" => { effects.sound.cues.type_key(mut tr, at_s, 0.0, gain_db); true }
+        "cursorblip" => { effects.sound.cues.cursor_blip(mut tr, at_s, 0.0, gain_db); true }
+        "uihover" => { effects.sound.cues.ui_hover(mut tr, at_s, 0.0, gain_db); true }
+        "hitsoft" => { effects.sound.cues.hit_soft(mut tr, at_s, 0.0, gain_db); true }
+        "hithard" => { effects.sound.cues.hit_hard(mut tr, at_s, 0.0, gain_db); true }
+        "subboom" => { effects.sound.cues.sub_boom(mut tr, at_s, gain_db); true }
+        "impact" => { effects.sound.cues.impact(mut tr, at_s, 1.0, gain_db); true }
+        "riser" => { effects.sound.cues.riser(mut tr, at_s, 1.5, gain_db); true }
+        "riser2s" => { effects.sound.cues.riser_2s(mut tr, at_s, gain_db); true }
+        "riser4s" => { effects.sound.cues.riser_4s(mut tr, at_s, gain_db); true }
+        "downlifter" => { effects.sound.cues.downlifter(mut tr, at_s, 1.0, gain_db); true }
+        "zip" => { effects.sound.cues.zip(mut tr, at_s, 0.22, 700.0, 4200.0, -0.5, 0.5, gain_db); true }
+        "shuffle" => { effects.sound.cues.shuffle(mut tr, at_s, 0.5, gain_db); true }
+        "sparklechime" => { effects.sound.cues.sparkle_chime(mut tr, at_s, 7u64, 0.0, gain_db); true }
+        "bell" => { effects.sound.cues.bell(mut tr, at_s, 880.0, 0.0, gain_db); true }
+        "ding" => { effects.sound.cues.ding(mut tr, at_s, 1174.66, 0.0, gain_db); true }
+        "notificationping" => { effects.sound.cues.notification_ping(mut tr, at_s, 0.0, gain_db); true }
+        "successchord" => { effects.sound.cues.success_chord(mut tr, at_s, gain_db); true }
+        "errorbuzz" => { effects.sound.cues.error_buzz(mut tr, at_s, gain_db); true }
+        "camerashutter" => { effects.sound.cues.camera_shutter(mut tr, at_s, 0.0, gain_db); true }
+        "unlockopen" => { effects.sound.cues.unlock_open(mut tr, at_s, 0.0, gain_db); true }
+        "glitchblip" => { effects.sound.cues.glitch_blip(mut tr, at_s, 0.0, gain_db); true }
+        "vinylcrackle" => { effects.sound.cues.vinyl_crackle(mut tr, at_s, 2.0, gain_db); true }
+        "breathroomtone" => { effects.sound.cues.breath_room_tone(mut tr, at_s, 2.0, gain_db); true }
+        "tapestop" => { effects.sound.cues.tape_stop(mut tr, at_s, 0.5, gain_db); true }
+        "kick" => { effects.sound.cues.kick(mut tr, at_s, gain_db); true }
+        "snare" => { effects.sound.cues.snare(mut tr, at_s, gain_db); true }
+        "hat" => { effects.sound.cues.hat(mut tr, at_s, false, gain_db); true }
+        "pluck" => { effects.sound.cues.pluck(mut tr, at_s, 110.0, 0.0, gain_db); true }
+        "pad" => { effects.sound.music.chord_pad(mut tr, at_s, 2.0, 220.0, false, gain_db); true }
+        "arp" => { effects.sound.music.arpeggio(mut tr, at_s, 1u64, 120.0, 220.0, false, gain_db); true }
+        _ => false
+    }
+}
