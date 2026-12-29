@@ -1,0 +1,43 @@
+/// Aurora ribbons — broad translucent wave bands in the palette accents, each fading at the
+/// edges and drifting along its own phase, over a deep wash. Reads like a slow northern-lights
+/// curtain.
+namespace effects.backgrounds.aurora
+
+fn ribbon(p: effects.backgrounds.common.Params, idx: u64, col: blood_motion.color.Rgba, base_y: f32, amp: f32, thickness: f32, wavelength: f32) -> blood_motion.layer.Layer {
+    let seed = p.seed
+    let phase = effects.backgrounds.common.hash01(seed + 3u64, idx * 7u64) * 6.2831853
+    let d = effects.backgrounds.common.wave_band_path(-60.0, p.w + 60.0, 14.0, base_y, amp, wavelength, phase, thickness)
+    let l = blood_motion.layer.path(d)
+    let a = col.with_alpha(0.0)
+    let mid = col.with_alpha(std.num.min(0.75, 0.42 * p.intensity))
+    l.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(a, a).angle(0.0).stops_of([
+        blood_motion.color.stop(0.0, a),
+        blood_motion.color.stop(0.22, col.with_alpha(mid.a * 0.5)),
+        blood_motion.color.stop(0.55, mid),
+        blood_motion.color.stop(1.0, a)
+    ])))
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 6.0 + 1.4 * idx.to_f32())
+        l.animate(.X, effects.backgrounds.common.osc(0.0, 46.0 + 14.0 * idx.to_f32(), per, phase, 3u64))
+        l.animate(.Y, effects.backgrounds.common.osc(0.0, 12.0 + 4.0 * idx.to_f32(), per * 0.7, phase + 0.8, 3u64))
+    }
+    l
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    out.push(effects.backgrounds.common.wash(p, 90.0))
+    let pal = p.palette
+    let h = p.h
+    let cols = [pal.a, pal.c, pal.b, pal.a, pal.c, pal.b]
+    let n = effects.backgrounds.common.count_of(p, 5.0, 3u64, 6u64)
+    for i in 0..n {
+        let f = i.to_f32() / std.num.max(1.0, n.to_f32() - 1.0)
+        let base = h * (0.34 + 0.30 * f)
+        let col = cols[i % 6u64]
+        out.push(ribbon(p, i, col, base, 30.0 + 16.0 * f, h * (0.10 + 0.06 * effects.backgrounds.common.hash01(p.seed + 9u64, i)), p.w * (0.55 + 0.25 * effects.backgrounds.common.hash01(p.seed + 11u64, i))))
+    }
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.25, p.h * 0.65, std.num.min(p.w, p.h) * 0.5, pal.a, 0.18, 6)
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.8, p.h * 0.35, std.num.min(p.w, p.h) * 0.45, pal.b, 0.16, 6)
+    out
+}

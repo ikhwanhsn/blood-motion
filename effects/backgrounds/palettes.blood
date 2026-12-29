@@ -1,0 +1,113 @@
+/// Named colour palettes for the background library. Each palette carries a two-stop
+/// background wash (`bg` → `bg2`), an `ink` for silhouettes and text, and four accents
+/// (`a`..`d`) that generators pick from. `by_name` resolves a palette name at runtime.
+namespace effects.backgrounds.palettes
+
+@derive(Copy, Show)
+pub struct Palette {
+    pub bg: blood_motion.color.Rgba
+    pub bg2: blood_motion.color.Rgba
+    pub ink: blood_motion.color.Rgba
+    pub a: blood_motion.color.Rgba
+    pub b: blood_motion.color.Rgba
+    pub c: blood_motion.color.Rgba
+    pub d: blood_motion.color.Rgba
+}
+
+/// The Muse reference field: pale lavender wash, near-black ink, violet/blue accents.
+pub const LAVENDER: Palette = Palette {
+    bg: blood_motion.color.Rgba { r: 0.929, g: 0.925, b: 0.953, a: 1.0 },
+    bg2: blood_motion.color.Rgba { r: 0.847, g: 0.867, b: 0.937, a: 1.0 },
+    ink: blood_motion.color.Rgba { r: 0.082, g: 0.082, b: 0.122, a: 1.0 },
+    a: blood_motion.color.Rgba { r: 0.486, g: 0.420, b: 0.949, a: 1.0 },
+    b: blood_motion.color.Rgba { r: 0.310, g: 0.549, b: 1.0, a: 1.0 },
+    c: blood_motion.color.Rgba { r: 0.941, g: 0.671, b: 0.988, a: 1.0 },
+    d: blood_motion.color.Rgba { r: 0.780, g: 0.824, b: 0.996, a: 1.0 }
+}
+
+/// Deep navy night sky with electric blue, violet and cyan accents.
+pub const MIDNIGHT: Palette = Palette {
+    bg: blood_motion.color.Rgba { r: 0.027, g: 0.043, b: 0.122, a: 1.0 },
+    bg2: blood_motion.color.Rgba { r: 0.067, g: 0.102, b: 0.231, a: 1.0 },
+    ink: blood_motion.color.Rgba { r: 0.910, g: 0.925, b: 1.0, a: 1.0 },
+    a: blood_motion.color.Rgba { r: 0.310, g: 0.486, b: 1.0, a: 1.0 },
+    b: blood_motion.color.Rgba { r: 0.545, g: 0.361, b: 0.965, a: 1.0 },
+    c: blood_motion.color.Rgba { r: 0.133, g: 0.827, b: 0.933, a: 1.0 },
+    d: blood_motion.color.Rgba { r: 0.118, g: 0.165, b: 0.353, a: 1.0 }
+}
+
+/// Dusk plum ground with orange, amber and magenta light.
+pub const SUNSET: Palette = Palette {
+    bg: blood_motion.color.Rgba { r: 0.169, g: 0.039, b: 0.165, a: 1.0 },
+    bg2: blood_motion.color.Rgba { r: 0.357, g: 0.086, b: 0.314, a: 1.0 },
+    ink: blood_motion.color.Rgba { r: 1.0, g: 0.941, b: 0.878, a: 1.0 },
+    a: blood_motion.color.Rgba { r: 1.0, g: 0.478, b: 0.349, a: 1.0 },
+    b: blood_motion.color.Rgba { r: 1.0, g: 0.702, b: 0.278, a: 1.0 },
+    c: blood_motion.color.Rgba { r: 0.851, g: 0.275, b: 0.937, a: 1.0 },
+    d: blood_motion.color.Rgba { r: 0.486, g: 0.176, b: 0.361, a: 1.0 }
+}
+
+/// Soft daylight pastels on a cream wash.
+pub const PASTEL: Palette = Palette {
+    bg: blood_motion.color.Rgba { r: 0.992, g: 0.957, b: 1.0, a: 1.0 },
+    bg2: blood_motion.color.Rgba { r: 0.878, g: 0.949, b: 0.996, a: 1.0 },
+    ink: blood_motion.color.Rgba { r: 0.231, g: 0.208, b: 0.314, a: 1.0 },
+    a: blood_motion.color.Rgba { r: 0.976, g: 0.659, b: 0.831, a: 1.0 },
+    b: blood_motion.color.Rgba { r: 0.655, g: 0.953, b: 0.816, a: 1.0 },
+    c: blood_motion.color.Rgba { r: 0.749, g: 0.859, b: 0.996, a: 1.0 },
+    d: blood_motion.color.Rgba { r: 0.992, g: 0.902, b: 0.541, a: 1.0 }
+}
+
+/// Near-black monochrome for editorial and title cards.
+pub const MONO: Palette = Palette {
+    bg: blood_motion.color.Rgba { r: 0.043, g: 0.043, b: 0.051, a: 1.0 },
+    bg2: blood_motion.color.Rgba { r: 0.102, g: 0.102, b: 0.122, a: 1.0 },
+    ink: blood_motion.color.Rgba { r: 0.961, g: 0.961, b: 0.961, a: 1.0 },
+    a: blood_motion.color.Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+    b: blood_motion.color.Rgba { r: 0.702, g: 0.702, b: 0.702, a: 1.0 },
+    c: blood_motion.color.Rgba { r: 0.431, g: 0.431, b: 0.451, a: 1.0 },
+    d: blood_motion.color.Rgba { r: 0.173, g: 0.173, b: 0.192, a: 1.0 }
+}
+
+/// Blacklight: hot pink, cyan, violet and acid lime on near-black.
+pub const NEON: Palette = Palette {
+    bg: blood_motion.color.Rgba { r: 0.020, g: 0.004, b: 0.059, a: 1.0 },
+    bg2: blood_motion.color.Rgba { r: 0.082, g: 0.039, b: 0.180, a: 1.0 },
+    ink: blood_motion.color.Rgba { r: 0.949, g: 0.941, b: 1.0, a: 1.0 },
+    a: blood_motion.color.Rgba { r: 1.0, g: 0.176, b: 0.584, a: 1.0 },
+    b: blood_motion.color.Rgba { r: 0.0, g: 0.941, b: 1.0, a: 1.0 },
+    c: blood_motion.color.Rgba { r: 0.690, g: 0.149, b: 1.0, a: 1.0 },
+    d: blood_motion.color.Rgba { r: 0.831, g: 1.0, b: 0.0, a: 1.0 }
+}
+
+/// Palette names accepted by `by_name`.
+pub fn names() -> Vec<str> { ["lavender", "midnight", "sunset", "pastel", "mono", "neon"] }
+
+pub fn lavender() -> Palette { LAVENDER }
+pub fn midnight() -> Palette { MIDNIGHT }
+pub fn sunset() -> Palette { SUNSET }
+pub fn pastel() -> Palette { PASTEL }
+pub fn mono() -> Palette { MONO }
+pub fn neon() -> Palette { NEON }
+
+/// Resolves a palette by name (case/separator-insensitive); unknown names fall back to lavender.
+pub fn by_name(name: str) -> Palette {
+    match blood_motion.textutil.normalize(name) {
+        "midnight" => MIDNIGHT
+        "sunset" => SUNSET
+        "pastel" => PASTEL
+        "mono" => MONO
+        "neon" => NEON
+        _ => LAVENDER
+    }
+}
+
+/// The four accents of a palette as a list, for indexed picks.
+pub fn accents(p: Palette) -> Vec<blood_motion.color.Rgba> {
+    let out = Vec.with_capacity<blood_motion.color.Rgba>(4)
+    out.push(p.a)
+    out.push(p.b)
+    out.push(p.c)
+    out.push(p.d)
+    out
+}

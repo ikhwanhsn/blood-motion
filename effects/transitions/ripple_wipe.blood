@@ -1,0 +1,7 @@
+/// Ripple wipe: a radial wavefront with a wavy leading edge.
+namespace effects.transitions.ripple_wipe
+
+/// Seven-lobe ripple wavefront reveal.
+pub fn ripple_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.ripple_wipe(duration, 7.0, 0.05).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

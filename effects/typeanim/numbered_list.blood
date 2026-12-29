@@ -1,0 +1,58 @@
+/// `numbered_list`: numbered list reveal — each row has an accent number badge and item text,
+/// staggered in one after another. Pass items separated by newlines.
+namespace effects.typeanim.numbered_list
+
+pub fn numbered_list(fonts: blood_motion.layer.FontBook, items: str, px: f32, font: str, fill: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, stagger: f32, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    let rows = std.text.lines(items)
+    let n = rows.len()
+    if n == 0u64 { return out }
+    let maxw: f32 = 0.0
+    let i0: u64 = 0u64
+    while i0 < n {
+        let w = effects.typeanim.common.text_width(fonts.clone(), font.clone(), rows[i0].clone(), px, 0.0)
+        if w > maxw { maxw = w }
+        i0 += 1u64
+    }
+    let row_h = px * 1.7
+    let total_h = row_h * n.to_f32()
+    let badge_x = -maxw * 0.5
+    let text_x = -maxw * 0.5 + px * 1.05
+    let i: u64 = 0u64
+    while i < n {
+        let cy = -total_h * 0.5 + row_h * i.to_f32() + row_h * 0.5
+        let local_at = at + i.to_f32() * stagger
+        let badge = blood_motion.layer.circle(px * 0.56)
+        badge.move_to(badge_x, cy)
+        badge.fill(accent)
+        badge.start_at(local_at)
+        badge.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.3, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(0.4, 1.0),
+        ]))
+        badge.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.1, 1.0)]))
+        out.push(badge)
+        let num = blood_motion.layer.text("${i + 1u64}", px * 0.56, font.clone())
+        num.move_to(badge_x, cy)
+        num.fill(blood_motion.color.WHITE)
+        num.start_at(local_at)
+        num.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.12, 1.0)]))
+        out.push(num)
+        let t = blood_motion.layer.text(rows[i].clone(), px, font.clone())
+        t.move_to(text_x, cy - px * 0.56)
+        t.anchor(.TopLeft)
+        t.fill(fill)
+        t.start_at(local_at)
+        t.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.ke(0.35, 1.0, blood_motion.ease.OUT_CUBIC),
+        ]))
+        t.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, text_x - px * 0.6, blood_motion.ease.OUT_EXPO),
+            blood_motion.track.k(0.45, text_x),
+        ]))
+        out.push(t)
+        i += 1u64
+    }
+    out
+}

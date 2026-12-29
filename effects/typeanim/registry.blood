@@ -1,0 +1,40 @@
+/// Registration for the typeanim package: every public name, resolved case/separator-insensitively
+/// through `blood_motion.textutil.normalize`. Scenes call builders by module path and animators
+/// through `animator_by_name`.
+namespace effects.typeanim.registry
+
+pub fn names() -> Vec<str> {
+    [
+        "anim_elastic", "anim_back_out", "anim_drop_in", "anim_swing_in", "anim_ripple", "anim_word_pop",
+        "arc_text", "vertical_text", "tracking_in", "tracking_out", "word_colors",
+        "underline_reveal", "box_reveal", "extrude3d", "long_shadow_text", "font_swap",
+        "selection_sweep", "masked_slide_up", "gradient_text", "gradient_wipe", "shimmer_text",
+        "scramble_text", "outline_text", "text_mask", "typewriter_caret", "terminal",
+        "form_field", "karaoke_captions", "numbered_list", "count_up", "drop_cap", "split_flap"
+    ]
+}
+
+pub fn animators() -> Vec<str> {
+    ["anim_elastic", "anim_back_out", "anim_drop_in", "anim_swing_in", "anim_ripple", "anim_word_pop"]
+}
+
+pub fn has(name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in names().view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}
+
+/// Resolves a text-animator factory by name; `param` is the stagger.
+pub fn animator_by_name(name: str, param: f32) -> Option<blood_motion.layer.TextAnim> {
+    match blood_motion.textutil.normalize(name) {
+        "animelastic" => .Some(effects.typeanim.anim_elastic.anim_elastic(param, 0.2, blood_motion.ease.BOUNCY)),
+        "animbackout" => .Some(effects.typeanim.anim_back_out.anim_back_out(param, 32.0, 0.55)),
+        "animdropin" => .Some(effects.typeanim.anim_drop_in.anim_drop_in(param, 64.0, 0.8)),
+        "animswingin" => .Some(effects.typeanim.anim_swing_in.anim_swing_in(param, -70.0, 0.6)),
+        "animripple" => .Some(effects.typeanim.anim_ripple.anim_ripple(param, 9.0, 0.75, 4.0)),
+        "animwordpop" => .Some(effects.typeanim.anim_word_pop.anim_word_pop(param, 0.3, blood_motion.ease.BOUNCY)),
+        _ => .None
+    }
+}

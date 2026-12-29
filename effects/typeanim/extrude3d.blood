@@ -1,0 +1,29 @@
+/// `extrude3d`: pseudo-3D text — stacked offset copies form a shaded extrusion under a spring
+/// pop-in front face. `depth` copies, each stepped by `(dx, dy)`.
+namespace effects.typeanim.extrude3d
+
+pub fn extrude3d(content: str, px: f32, font: str, depth: u64, dx: f32, dy: f32, face: blood_motion.color.Rgba, side: blood_motion.color.Rgba, at: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(depth + 2u64)
+    let n = std.num.max(1u64, depth)
+    let i = n
+    while i > 0u64 {
+        let f = i.to_f32() / n.to_f32()
+        let l = blood_motion.layer.text(content.clone(), px, font.clone())
+        l.move_to(dx * i.to_f32(), dy * i.to_f32())
+        l.fill(blood_motion.color.mix(side, blood_motion.color.BLACK, f * 0.45))
+        l.start_at(at)
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.ke(0.3, 1.0, blood_motion.ease.OUT_CUBIC),
+        ]))
+        out.push(l)
+        i -= 1u64
+    }
+    let top = blood_motion.layer.text(content, px, font)
+    top.move_to(0.0, 0.0)
+    top.fill(face)
+    top.start_at(at)
+    effects.typeanim.common.enter_pop_at(mut top, 0.0, 0.75, blood_motion.ease.BOUNCY)
+    out.push(top)
+    out
+}

@@ -1,0 +1,14 @@
+namespace effects.typeanim.font_swap_tests
+
+test "font swap alternates visibility per interval and ends on the second face" {
+    let lay = effects.typeanim.font_swap.font_swap("answer", 64.0, "bold", "bold", blood_motion.color.BLACK, 0.0, 0.12, 4u64)
+    assert lay.len() == 5u64
+    let a = lay[0u64].anims[0u64].track
+    let b = lay[1u64].anims[0u64].track
+    assert a.sample(0.05) > 0.9
+    assert a.sample(0.15) < 0.1
+    assert b.sample(0.05) < 0.1
+    assert b.sample(0.15) > 0.9
+    let last = lay[4u64].anims[0u64].track
+    assert last.sample(0.9) > 0.9
+}

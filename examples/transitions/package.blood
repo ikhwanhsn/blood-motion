@@ -1,0 +1,10 @@
+Package {
+    name: "examples.transitions"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood_motion" },
+        Dep { name: "blood_motion_cli", caps: [.Fs, .Process, .Stdio, .Clock, .Env, .Scheduler] },
+        Dep { name: "effects.transitions" }
+    ]
+    caps: [.Fs, .Process, .Stdio, .Clock, .Env, .Scheduler]
+}

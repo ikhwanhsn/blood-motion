@@ -1,0 +1,12 @@
+namespace effects.typeanim.drop_cap_tests
+
+test "drop cap splits the first glyph from the body and offsets the body to its right" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.drop_cap.drop_cap(fb, "Typography is the lead.", 32.0, "regular", 120.0, blood_motion.color.hex("#0f172a"), blood_motion.color.hex("#4f46e5"), 0.0)
+    assert lay.len() == 2u64
+    assert lay[1u64].x > lay[0u64].x
+    assert lay[1u64].from > 0.0
+    let st = lay[0u64].anims[0u64].track
+    assert st.sample(0.0) < 0.5
+    assert std.f32.abs(st.sample(0.8) - 1.0) < 0.03
+}

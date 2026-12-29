@@ -1,0 +1,19 @@
+/// Breathing pulse: scales a layer smoothly around its base scale by `amount` on a `period`
+/// second cycle — the calm "alive" idle for buttons, badges and icons.
+namespace effects.motion.breathing
+
+pub fn breathing_pulse(l: blood_motion.layer.Layer, amount: f32, period: f32, phase: f32, dur: f32) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let freq = 1.0 / std.num.max(0.05, period)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        let s = 1.0 + amount * std.f32.sin(6.2831853 * freq * t + phase)
+        ks.push(blood_motion.track.k(t, l.scale * s))
+        i += 1u64
+    }
+    out.animate(.Scale, blood_motion.track.Track.of(ks.view_of()))
+    out
+}

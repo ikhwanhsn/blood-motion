@@ -1,0 +1,74 @@
+/// Low-poly mountains — layered faceted terrain silhouettes under a glowing sun, with each
+/// ridge parallaxing at its own drift speed from far (slow) to near (fast).
+namespace effects.backgrounds.mountains
+
+fn ridge_path(seed: u64, idx: u64, base_y: f32, amp: f32, peaks: u64, w: f32, x0: f32) -> str {
+    let step = w / peaks.to_f32()
+    let d = "M ${blood_motion.doc.fmt(x0)} ${blood_motion.doc.fmt(base_y)} "
+    for k in 0..=peaks {
+        let px = x0 + k.to_f32() * step
+        let h = amp * (0.35 + 0.65 * effects.backgrounds.common.hash01(seed + idx * 37u64, k * 3u64))
+        let py = base_y - h
+        d.push("L ${blood_motion.doc.fmt(px)} ${blood_motion.doc.fmt(py)} ")
+    }
+    d.push("L ${blood_motion.doc.fmt(x0 + w)} 2000 L ${blood_motion.doc.fmt(x0)} 2000 Z")
+    d
+}
+
+fn facet_layer(seed: u64, idx: u64, base_y: f32, amp: f32, peaks: u64, w: f32, x0: f32, col: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let d = ""
+    let step = w / peaks.to_f32()
+    for k in 0..peaks {
+        let px = x0 + k.to_f32() * step
+        let h = amp * (0.35 + 0.65 * effects.backgrounds.common.hash01(seed + idx * 37u64, k * 3u64))
+        let py = base_y - h
+        // left lit face of each facet: peak → valley → base
+        let vx = px + step
+        let vh = amp * (0.35 + 0.65 * effects.backgrounds.common.hash01(seed + idx * 37u64, (k + 1u64) * 3u64))
+        let vy = base_y - vh
+        d.push("M ${blood_motion.doc.fmt(px)} ${blood_motion.doc.fmt(py)} L ${blood_motion.doc.fmt(vx)} ${blood_motion.doc.fmt(vy)} L ${blood_motion.doc.fmt(vx)} ${blood_motion.doc.fmt(base_y)} L ${blood_motion.doc.fmt(px)} ${blood_motion.doc.fmt(base_y)} Z ")
+    }
+    let l = blood_motion.layer.path(d)
+    l.fill(col.with_alpha(0.16))
+    l
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    out.push(effects.backgrounds.common.wash(p, 90.0))
+    let pal = p.palette
+    let sun_x = p.w * 0.72
+    let sun_y = p.h * 0.36
+    let sun_r = std.num.min(p.w, p.h) * 0.13
+    let sx = sun_x
+    let sy = sun_y
+    effects.backgrounds.common.push_blob(mut out, sx, sy, sun_r * 3.2, pal.b, 0.42 * p.intensity, 8u64)
+    let sun = blood_motion.layer.circle(sun_r)
+    sun.move_to(sx, sy)
+    sun.fill(pal.c.with_alpha(0.9))
+    if p.speed > 0.001 {
+        sun.animate(.Y, effects.backgrounds.common.osc(sy, 10.0, effects.backgrounds.common.period_of(p, 9.0), 0.0, 3u64))
+    }
+    out.push(sun)
+    let ridges = 3u64
+    let x0 = -80.0
+    let w = p.w + 160.0
+    for i in 0..ridges {
+        let f = i.to_f32() / (ridges - 1u64).to_f32()
+        let base_y = p.h * (0.68 + 0.28 * f)
+        let amp = p.h * (0.32 - 0.10 * f)
+        let peaks = 6u64 + i * 2u64
+        let col = if i == 0u64 { blood_motion.color.mix(pal.bg2, pal.d, 0.8) } else if i == 1u64 { pal.d } else { pal.ink }
+        let shape = blood_motion.layer.path(ridge_path(p.seed, i, base_y, amp, peaks, w, x0))
+        shape.fill(col.with_alpha(if i == 2u64 { 0.94 } else { 0.85 }))
+        let facet = facet_layer(p.seed, i, base_y, amp, peaks, w, x0, pal.c)
+        let g = blood_motion.layer.group([shape, facet])
+        g.move_to(0.0, 0.0)
+        if p.speed > 0.001 {
+            let per = effects.backgrounds.common.period_of(p, 13.0 - 3.0 * i.to_f32())
+            g.animate(.X, effects.backgrounds.common.osc(0.0, 10.0 + 18.0 * f, per, 0.6 * i.to_f32(), 3u64))
+        }
+        out.push(g)
+    }
+    out
+}

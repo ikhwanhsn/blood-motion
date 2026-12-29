@@ -1,0 +1,91 @@
+/// `karaoke_captions`: readable caption bar with word-synced karaoke highlight — each word
+/// lights up inside a moving highlight pill for `per_word` seconds, in turn.
+namespace effects.typeanim.karaoke_captions
+
+pub fn karaoke_captions(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, bar_w: f32, bar_h: f32, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba, hi: blood_motion.color.Rgba, hi_ink: blood_motion.color.Rgba, at: f32, per_word: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2 + 24u64)
+    let words = effects.typeanim.common.split_words(content)
+    let nw = words.len()
+    let bar = blood_motion.layer.round_rect(bar_w, bar_h, bar_h * 0.34)
+    bar.fill(bg)
+    bar.start_at(at)
+    bar.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.25, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    out.push(bar)
+    if nw == 0u64 { return out }
+    let gap = px * 0.26
+    let total: f32 = 0.0
+    let i0: u64 = 0u64
+    while i0 < nw {
+        total += effects.typeanim.common.text_width(fonts.clone(), font.clone(), words[i0].clone(), px, 0.0)
+        if i0 + 1u64 < nw { total += gap }
+        i0 += 1u64
+    }
+    let scale_fit = if total + px > bar_w { (bar_w - px) / total } else { 1.0 }
+    let xs: Vec<f32> = Vec.with_capacity<f32>(nw)
+    let ws: Vec<f32> = Vec.with_capacity<f32>(nw)
+    let cursor: f32 = -total * scale_fit * 0.5
+    let i: u64 = 0u64
+    while i < nw {
+        let ww = effects.typeanim.common.text_width(fonts.clone(), font.clone(), words[i].clone(), px, 0.0) * scale_fit
+        ws.push(ww)
+        xs.push(cursor + ww * 0.5)
+        cursor += ww + gap * scale_fit
+        i += 1u64
+    }
+    i = 0u64
+    while i < nw {
+        let base = blood_motion.layer.text(words[i].clone(), px * scale_fit, font.clone())
+        base.move_to(xs[i], 0.0)
+        base.fill(fg)
+        base.start_at(at)
+        base.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(0.2, 1.0),
+        ]))
+        out.push(base)
+        i += 1u64
+    }
+    i = 0u64
+    while i < nw {
+        let t0 = i.to_f32() * per_word
+        let t1 = (i + 1u64).to_f32() * per_word
+        let ww = ws[i]
+        let box = blood_motion.layer.round_rect(ww + px * 0.4, px * 1.36, px * 0.18)
+        box.move_to(xs[i], 0.0)
+        box.fill(hi)
+        box.start_at(at)
+        let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(6)
+        if i == 0u64 {
+            keys.push(blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD))
+            keys.push(blood_motion.track.k(t1, 0.0))
+        } else {
+            keys.push(blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD))
+            keys.push(blood_motion.track.k(t0, 1.0))
+            keys.push(blood_motion.track.ke(t0, 1.0, blood_motion.ease.HOLD))
+            keys.push(blood_motion.track.k(t1, 0.0))
+        }
+        box.animate(.Opacity, blood_motion.track.Track { keys: keys })
+        out.push(box)
+        let lit = blood_motion.layer.text(words[i].clone(), px * scale_fit, font.clone())
+        lit.move_to(xs[i], 0.0)
+        lit.fill(hi_ink)
+        lit.start_at(at)
+        let k2: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(6)
+        if i == 0u64 {
+            k2.push(blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD))
+            k2.push(blood_motion.track.k(t1, 0.0))
+        } else {
+            k2.push(blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD))
+            k2.push(blood_motion.track.k(t0, 1.0))
+            k2.push(blood_motion.track.ke(t0, 1.0, blood_motion.ease.HOLD))
+            k2.push(blood_motion.track.k(t1, 0.0))
+        }
+        lit.animate(.Opacity, blood_motion.track.Track { keys: k2 })
+        out.push(lit)
+        i += 1u64
+    }
+    out
+}

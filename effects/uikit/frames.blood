@@ -1,0 +1,275 @@
+/// Device and window chrome: browser window with an inbox mock, phone frame with a mini
+/// schedule screen, laptop frame and video-player chrome.
+namespace effects.uikit.frames
+
+pub struct BrowserOpts {
+    pub w: f32 = 760.0
+    pub h: f32 = 460.0
+    pub radius: f32 = 22.0
+    pub url: str = "bloodmotion.app/inbox"
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub chrome: blood_motion.color.Rgba = blood_motion.color.hex("#eef0f7")
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+    pub content: bool = true
+    pub title: str = "Inbox"
+}
+
+/// A browser-like window: rounded frame, traffic-light dots, address pill and an inbox
+/// mock with sidebar, item rows and avatars.
+pub fn browser_window(o: BrowserOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(24)
+    let chrome_h = 44.0
+    let frame = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    frame.fill(o.chrome)
+    if o.shadow { frame.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(frame)
+    let panel_h = o.h - chrome_h - 6.0
+    let panel = blood_motion.layer.round_rect(o.w - 8.0, panel_h, o.radius - 4.0)
+    panel.move_to(0.0, -o.h * 0.5 + chrome_h + 2.0 + panel_h * 0.5)
+    panel.fill(o.fill)
+    out.push(panel)
+    let dots: Vec<blood_motion.color.Rgba> = [effects.uikit.theme.ROSE, effects.uikit.theme.AMBER, effects.uikit.theme.GREEN]
+    for k in 0..3u64 {
+        let d = blood_motion.layer.circle(6.0)
+        d.move_to(-o.w * 0.5 + 24.0 + k.to_f32() * 20.0, -o.h * 0.5 + chrome_h * 0.5)
+        d.fill(dots[k])
+        out.push(d)
+    }
+    let aw = std.num.min(360.0, o.w * 0.44)
+    let bar = blood_motion.layer.round_rect(aw, 26.0, 13.0)
+    bar.move_to(0.0, -o.h * 0.5 + chrome_h * 0.5)
+    bar.fill(effects.uikit.theme.SURFACE)
+    out.push(bar)
+    let url_t = effects.uikit.theme.txt(o.url, 12.0, "regular", effects.uikit.theme.MUTED)
+    url_t.move_to(0.0, -o.h * 0.5 + chrome_h * 0.5)
+    out.push(url_t)
+    if !o.content { return out }
+    let cx0 = -o.w * 0.5 + 20.0
+    let cy0 = -o.h * 0.5 + chrome_h + 16.0
+    let cw = o.w - 40.0
+    let ch = o.h - chrome_h - 32.0
+    let sb = blood_motion.layer.round_rect(128.0, ch, 14.0)
+    sb.move_to(cx0 + 64.0, cy0 + ch * 0.5)
+    sb.fill(effects.uikit.theme.SURFACE_SOFT)
+    out.push(sb)
+    for k in 0..5u64 {
+        let bw: f32 = if k == 0u64 { 84.0 } else { 68.0 + (k % 3u64).to_f32() * 8.0 }
+        let r = blood_motion.layer.round_rect(bw, 10.0, 5.0)
+        r.move_to(cx0 + 18.0 + bw * 0.5, cy0 + 30.0 + k.to_f32() * 32.0)
+        r.fill(if k == 0u64 { o.accent } else { effects.uikit.theme.LINE })
+        out.push(r)
+    }
+    let mx = cx0 + 150.0
+    let mw = cw - 150.0
+    let head = effects.uikit.theme.txt_left(o.title, 20.0, "bold", effects.uikit.theme.INK)
+    head.move_to(mx, cy0 + 2.0)
+    out.push(head)
+    let pill = blood_motion.layer.round_rect(130.0, 28.0, 14.0)
+    pill.move_to(mx + mw - 65.0, cy0 + 18.0)
+    pill.fill(effects.uikit.theme.SURFACE_SOFT)
+    out.push(pill)
+    let names: Vec<str> = ["Autumn check in", "Design review notes", "Weekly digest", "Team standup"]
+    let times: Vec<str> = ["9:41", "10:15", "11:30", "1:00"]
+    for k in 0..3u64 {
+        let ry = cy0 + 52.0 + k.to_f32() * 64.0
+        let row = blood_motion.layer.round_rect(mw, 54.0, 14.0)
+        row.move_to(mx + mw * 0.5, ry + 27.0)
+        row.fill(effects.uikit.theme.SURFACE_SOFT)
+        out.push(row)
+        let av = blood_motion.layer.circle(15.0)
+        av.move_to(mx + 28.0, ry + 27.0)
+        av.fill(if k == 0u64 { o.accent } else if k == 1u64 { effects.uikit.theme.PINK } else { effects.uikit.theme.MINT })
+        out.push(av)
+        let nt = effects.uikit.theme.txt_left(names[k], 14.0, "bold", effects.uikit.theme.INK)
+        nt.move_to(mx + 54.0, ry + 10.0)
+        out.push(nt)
+        let sub = blood_motion.layer.round_rect(mw * 0.38, 7.0, 3.5)
+        sub.move_to(mx + 54.0 + mw * 0.19, ry + 37.0)
+        sub.fill(effects.uikit.theme.LINE)
+        out.push(sub)
+        let tt = effects.uikit.theme.txt_right(times[k], 11.0, "regular", effects.uikit.theme.MUTED)
+        tt.move_to(mx + mw - 16.0 - effects.uikit.theme.text_w(times[k], 11.0), ry + 13.0)
+        out.push(tt)
+    }
+    out
+}
+
+pub struct PhoneOpts {
+    pub w: f32 = 280.0
+    pub h: f32 = 560.0
+    pub radius: f32 = 46.0
+    pub bezel: blood_motion.color.Rgba = effects.uikit.theme.DARK
+    pub screen: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+    pub content: bool = true
+    pub title: str = "Tomorrow"
+    pub subtitle: str = "4 meetings"
+}
+
+/// A phone frame: dark bezel, inset screen, dynamic island, home indicator and a mini
+/// schedule screen inside.
+pub fn phone_frame(o: PhoneOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(20)
+    let body = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    body.fill(o.bezel)
+    if o.shadow { body.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(body)
+    let scr = blood_motion.layer.round_rect(o.w - 16.0, o.h - 16.0, o.radius - 8.0)
+    scr.fill(o.screen)
+    out.push(scr)
+    let island = blood_motion.layer.round_rect(84.0, 24.0, 12.0)
+    island.move_to(0.0, -o.h * 0.5 + 28.0)
+    island.fill(o.bezel)
+    out.push(island)
+    let home = blood_motion.layer.round_rect(96.0, 5.0, 2.5)
+    home.move_to(0.0, o.h * 0.5 - 18.0)
+    home.fill(effects.uikit.theme.INK.with_alpha(0.25))
+    out.push(home)
+    if !o.content { return out }
+    let time_t = effects.uikit.theme.txt_left("9:41", 13.0, "bold", effects.uikit.theme.INK)
+    time_t.move_to(-o.w * 0.5 + 30.0, -o.h * 0.5 + 32.0)
+    out.push(time_t)
+    let title_t = effects.uikit.theme.txt_left(o.title, 24.0, "bold", effects.uikit.theme.INK)
+    title_t.move_to(-o.w * 0.5 + 24.0, -o.h * 0.5 + 92.0)
+    out.push(title_t)
+    let sub_t = effects.uikit.theme.txt_left(o.subtitle, 13.0, "regular", effects.uikit.theme.MUTED)
+    sub_t.move_to(-o.w * 0.5 + 24.0, -o.h * 0.5 + 128.0)
+    out.push(sub_t)
+    let slots: Vec<str> = ["10:30 AM", "12:00 PM", "3:30 PM"]
+    let labels: Vec<str> = ["Design sync", "Lunch with Maya", "Product review"]
+    for k in 0..3u64 {
+        let ry = -o.h * 0.5 + 168.0 + k.to_f32() * 68.0
+        let row = blood_motion.layer.round_rect(o.w - 44.0, 56.0, 16.0)
+        row.move_to(0.0, ry + 28.0)
+        row.fill(if k == 0u64 { effects.uikit.theme.SELECTED } else { effects.uikit.theme.SURFACE_SOFT })
+        out.push(row)
+        let bar = blood_motion.layer.round_rect(4.0, 28.0, 2.0)
+        bar.move_to(-o.w * 0.5 + 30.0, ry + 28.0)
+        bar.fill(if k == 0u64 { o.accent } else { effects.uikit.theme.LINE })
+        out.push(bar)
+        let st = effects.uikit.theme.txt_left(slots[k], 13.0, "bold", effects.uikit.theme.INK)
+        st.move_to(-o.w * 0.5 + 44.0, ry + 10.0)
+        out.push(st)
+        let lt = effects.uikit.theme.txt_left(labels[k], 12.0, "regular", effects.uikit.theme.MUTED)
+        lt.move_to(-o.w * 0.5 + 44.0, ry + 30.0)
+        out.push(lt)
+    }
+    let nav = blood_motion.layer.round_rect(o.w - 60.0, 46.0, 23.0)
+    nav.move_to(0.0, o.h * 0.5 - 64.0)
+    nav.fill(o.bezel)
+    out.push(nav)
+    for k in 0..4u64 {
+        let dot = blood_motion.layer.circle(6.0)
+        dot.move_to(-69.0 + k.to_f32() * 46.0, o.h * 0.5 - 64.0)
+        dot.fill(if k == 0u64 { o.accent } else { blood_motion.color.WHITE.with_alpha(0.35) })
+        out.push(dot)
+    }
+    out
+}
+
+pub struct LaptopOpts {
+    pub w: f32 = 760.0
+    pub h: f32 = 440.0
+    pub radius: f32 = 20.0
+    pub bezel: blood_motion.color.Rgba = effects.uikit.theme.DARK
+    pub screen: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+    pub title: str = "Blood Motion"
+    pub subtitle: str = "make it move"
+}
+
+/// A laptop/desktop frame: dark lid with an inset screen, a centered title card and a wide
+/// base with a notch.
+pub fn laptop_frame(o: LaptopOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let lid = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    lid.fill(o.bezel)
+    if o.shadow { lid.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(lid)
+    let scr = blood_motion.layer.round_rect(o.w - 24.0, o.h - 24.0, o.radius - 8.0)
+    scr.fill(o.screen)
+    out.push(scr)
+    let canvas = blood_motion.layer.round_rect(o.w - 64.0, o.h - 64.0, 16.0)
+    canvas.fill_paint(effects.uikit.theme.grad(effects.uikit.theme.LAVENDER, effects.uikit.theme.SURFACE, 120.0))
+    out.push(canvas)
+    let title_t = effects.uikit.theme.txt(o.title, o.w * 0.085, "black", effects.uikit.theme.INK)
+    title_t.move_to(0.0, -8.0)
+    out.push(title_t)
+    let sub_t = effects.uikit.theme.txt(o.subtitle, 20.0, "regular", effects.uikit.theme.MUTED)
+    sub_t.move_to(0.0, o.h * 0.5 - 86.0)
+    out.push(sub_t)
+    let base = blood_motion.layer.round_rect(o.w + 84.0, 20.0, 10.0)
+    base.move_to(0.0, o.h * 0.5 + 12.0)
+    base.fill(blood_motion.color.hex("#cdd2e6"))
+    out.push(base)
+    let notch = blood_motion.layer.round_rect(110.0, 7.0, 3.5)
+    notch.move_to(0.0, o.h * 0.5 + 8.0)
+    notch.fill(effects.uikit.theme.MUTED.with_alpha(0.6))
+    out.push(notch)
+    out
+}
+
+pub struct VideoOpts {
+    pub w: f32 = 720.0
+    pub h: f32 = 405.0
+    pub radius: f32 = 20.0
+    pub progress: f32 = 0.42
+    pub time: str = "0:42 / 1:30"
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Video-player chrome: dark rounded frame, gradient stage, centered play button,
+/// progress track with knob, timecode and control glyphs.
+pub fn video_player(o: VideoOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(14)
+    let frame = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    frame.fill(effects.uikit.theme.DARK)
+    if o.shadow { frame.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(frame)
+    let stage = blood_motion.layer.round_rect(o.w - 8.0, o.h - 8.0, o.radius - 4.0)
+    stage.fill_paint(effects.uikit.theme.grad(blood_motion.color.hex("#1c1d3a"), blood_motion.color.hex("#2b2f6b"), 120.0))
+    out.push(stage)
+    let glow = blood_motion.layer.circle(o.h * 0.3)
+    glow.fill(o.accent.with_alpha(0.25))
+    glow.move_to(-o.w * 0.16, -o.h * 0.08)
+    out.push(glow)
+    let play = blood_motion.layer.circle(34.0)
+    play.move_to(0.0, -12.0)
+    play.fill(blood_motion.color.WHITE.with_alpha(0.94))
+    out.push(play)
+    let tri = effects.uikit.icons.icon("play", 30.0, effects.uikit.theme.INK, 0.0)
+    let placed = effects.uikit.theme.place(tri, 2.0, -12.0)
+    for l in placed.view_of() { out.push(l.clone()) }
+    let track_w = o.w - 64.0
+    let track_y = o.h * 0.5 - 34.0
+    let track = blood_motion.layer.round_rect(track_w, 5.0, 2.5)
+    track.move_to(0.0, track_y)
+    track.fill(blood_motion.color.WHITE.with_alpha(0.25))
+    out.push(track)
+    let p = std.num.max(0.0, std.num.min(1.0, o.progress))
+    let fill_w = track_w * p
+    if fill_w > 4.0 {
+        let fill = blood_motion.layer.round_rect(fill_w, 5.0, 2.5)
+        fill.move_to(-track_w * 0.5 + fill_w * 0.5, track_y)
+        fill.fill(o.accent)
+        out.push(fill)
+    }
+    let knob = blood_motion.layer.circle(7.0)
+    knob.move_to(-track_w * 0.5 + fill_w, track_y)
+    knob.fill(blood_motion.color.WHITE)
+    out.push(knob)
+    let time_t = effects.uikit.theme.txt_left(o.time, 12.0, "bold", blood_motion.color.WHITE.with_alpha(0.88))
+    time_t.move_to(-o.w * 0.5 + 32.0, o.h * 0.5 - 62.0)
+    out.push(time_t)
+    let vol = effects.uikit.icons.icon("volume", 18.0, blood_motion.color.WHITE.with_alpha(0.85), 0.0)
+    let pv = effects.uikit.theme.place(vol, o.w * 0.5 - 62.0, o.h * 0.5 - 27.0)
+    for l in pv.view_of() { out.push(l.clone()) }
+    let fs = effects.uikit.icons.icon("fullscreen", 18.0, blood_motion.color.WHITE.with_alpha(0.85), 0.0)
+    let pf = effects.uikit.theme.place(fs, o.w * 0.5 - 34.0, o.h * 0.5 - 27.0)
+    for l in pf.view_of() { out.push(l.clone()) }
+    out
+}

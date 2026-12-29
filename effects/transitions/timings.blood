@@ -1,0 +1,38 @@
+/// Reference-ad transition timings (from the BLMO-2 teardown of the Muse ad) and helpers to
+/// build those four bespoke transitions at their measured durations.
+namespace effects.transitions.timings
+
+/// One measured transition window in the reference ad.
+pub struct RefWindow {
+    pub name: str
+    pub start: f32
+    pub end: f32
+}
+
+/// The four bespoke transition windows plus the end fade, in seconds.
+pub fn reference_windows() -> Vec<RefWindow> {
+    [
+        RefWindow { name: "zoom-blur-out", start: 8.20, end: 8.57 },
+        RefWindow { name: "collapse-to-dot", start: 9.40, end: 9.47 },
+        RefWindow { name: "blur-white-dissolve", start: 25.27, end: 25.60 },
+        RefWindow { name: "white-bloom", start: 33.10, end: 33.18 },
+        RefWindow { name: "dip-black", start: 33.58, end: 33.95 },
+    ]
+}
+
+/// Measured duration of a reference transition, or 0.0 when unknown.
+pub fn reference_duration(name: str) -> f32 {
+    for w in reference_windows() {
+        if blood_motion.textutil.normalize(w.name) == blood_motion.textutil.normalize(name) {
+            return w.end - w.start
+        }
+    }
+    0.0
+}
+
+/// Builds the named transition at its measured reference duration; `None` when unknown.
+pub fn reference_transition(name: str) -> Option<blood_motion.timeline.Transition> {
+    let d = reference_duration(name)
+    if d <= 0.0 { return .None }
+    effects.transitions.registry.by_name(name, d)
+}

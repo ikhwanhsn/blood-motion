@@ -1,0 +1,12 @@
+namespace effects.typeanim.numbered_list_tests
+
+test "numbered list lays out one badge and text layer per row, staggered" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.numbered_list.numbered_list(fb, "Plan\nShoot\nShip", 36.0, "bold", blood_motion.color.hex("#0f172a"), blood_motion.color.hex("#4f46e5"), 0.15, 0.0)
+    assert lay.len() == 9u64
+    assert lay[0u64].y < lay[3u64].y
+    assert lay[6u64].from > lay[3u64].from
+    let st = lay[0u64].anims[0u64].track
+    assert st.sample(0.0) < 0.4
+    assert std.f32.abs(st.sample(0.6) - 1.0) < 0.01
+}

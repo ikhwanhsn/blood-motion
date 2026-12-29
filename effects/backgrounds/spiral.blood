@@ -1,0 +1,54 @@
+/// Spiral — multi-arm Archimedean spirals drawn as glowing gradient strokes, rotating slowly
+/// around the centre of the frame.
+namespace effects.backgrounds.spiral
+
+fn arm_path(cx: f32, cy: f32, r0: f32, r1: f32, turns: f32, offset: f32, steps: u64) -> str {
+    let d = ""
+    for i in 0..=steps {
+        let t = i.to_f32() / steps.to_f32()
+        let ang = offset + 6.2831853 * turns * t
+        let r = r0 + (r1 - r0) * t
+        let x = cx + r * std.f32.cos(ang)
+        let y = cy + r * std.f32.sin(ang)
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        d.push("${cmd} ${blood_motion.doc.fmt(x)} ${blood_motion.doc.fmt(y)} ")
+    }
+    d
+}
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    out.push(effects.backgrounds.common.wash(p, 140.0))
+    let pal = p.palette
+    let cx = p.w * 0.5
+    let cy = p.h * 0.5
+    let rmax = std.f32.sqrt(cx * cx + cy * cy) * 1.02
+    let arms = effects.backgrounds.common.count_of(p, 3.0, 1u64, 6u64)
+    let turns = 2.4 + 0.6 * effects.backgrounds.common.hash01(p.seed, 1u64)
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(arms * 4u64)
+    let cols = [pal.a, pal.b, pal.c, pal.a, pal.b, pal.c]
+    for a in 0..arms {
+        let off = 6.2831853 * a.to_f32() / arms.to_f32()
+        let d = arm_path(cx, cy, std.num.min(p.w, p.h) * 0.04, rmax, turns, off, 140u64)
+        let col = cols[a % 6u64]
+        // wide faint halo + crisp core for a glow feel without a blur pass
+        let halo = blood_motion.layer.path(d)
+        halo.stroke(col.with_alpha(0.10 * p.intensity), 16.0)
+        kids.push(halo)
+        let mid = blood_motion.layer.path(d)
+        mid.stroke(col.with_alpha(0.28 * p.intensity), 7.0)
+        kids.push(mid)
+        let core = blood_motion.layer.path(d)
+        core.stroke(col.with_alpha(0.85 * std.num.min(1.0, p.intensity)), 2.2)
+        kids.push(core)
+    }
+    let g = blood_motion.layer.group(kids)
+    g.move_to(cx, cy)
+    if p.speed > 0.001 {
+        g.animate(.Rotate, effects.backgrounds.common.spin_track(effects.backgrounds.common.period_of(p, 22.0), 6u64))
+    }
+    out.push(g)
+    effects.backgrounds.common.push_blob(mut out, cx, cy, std.num.min(p.w, p.h) * 0.35, pal.bg, 0.85, 9u64)
+    effects.backgrounds.common.push_blob(mut out, cx, cy, std.num.min(p.w, p.h) * 0.16, pal.c, 0.35, 7u64)
+    out
+}

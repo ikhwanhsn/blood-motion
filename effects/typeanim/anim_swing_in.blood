@@ -1,0 +1,20 @@
+/// `anim_swing_in`: per-character hinge swing from `deg` back to upright with a fade.
+namespace effects.typeanim.anim_swing_in
+
+pub fn anim_swing_in(stagger: f32, deg: f32, dur: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .None,
+        scale: .None,
+        rotate: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, deg, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(dur, 0.0),
+        ])),
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(dur * 0.35, 1.0),
+        ])),
+    }
+}

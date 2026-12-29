@@ -1,0 +1,9 @@
+namespace effects.typeanim.anim_word_pop_tests
+
+test "word-pop springs whole words" {
+    let ta = effects.typeanim.anim_word_pop.anim_word_pop(0.12, 0.3, blood_motion.ease.BOUNCY)
+    assert ta.unit is .Word
+    let s = ta.scale ?? blood_motion.track.still(1.0)
+    assert s.sample(0.0) < 0.4
+    assert std.f32.abs(s.sample(2.0) - 1.0) < 0.01
+}

@@ -1,0 +1,8 @@
+/// Zoom-through: the outgoing shot scales up and cuts, the incoming shot settles from a
+/// slightly larger scale.
+namespace effects.transitions.zoom_through
+
+/// Zoom-through with a 1.4x push and a short blur ramp.
+pub fn zoom_through(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.zoom_through(duration, 1.4, 14.0).with_ease(blood_motion.ease.LINEAR)
+}

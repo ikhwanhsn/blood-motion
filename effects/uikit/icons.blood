@@ -1,0 +1,164 @@
+/// A small line/solid glyph set drawn with vector layers, centred on the origin and scaled to
+/// any `size`. Used by buttons, toasts, search bars, sidebars and the dashboard panels.
+namespace effects.uikit.icons
+
+fn stroke_path(color: blood_motion.color.Rgba, w: f32, d: str) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.path(d)
+    l.stroke(color, w)
+    l
+}
+
+fn fill_path(color: blood_motion.color.Rgba, d: str) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.path(d)
+    l.fill(color)
+    l
+}
+
+fn seg(s: f32, color: blood_motion.color.Rgba, w: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.line((x2 - x1) * s, (y2 - y1) * s)
+    l.move_to(x1 * s, y1 * s)
+    l.stroke(color, w)
+    l
+}
+
+fn ring(s: f32, color: blood_motion.color.Rgba, w: f32, cx: f32, cy: f32, r: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.circle(r * s)
+    l.move_to(cx * s, cy * s)
+    l.stroke(color, w)
+    l
+}
+
+fn disc(s: f32, color: blood_motion.color.Rgba, cx: f32, cy: f32, r: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.circle(r * s)
+    l.move_to(cx * s, cy * s)
+    l.fill(color)
+    l
+}
+
+fn rbox(s: f32, color: blood_motion.color.Rgba, x: f32, y: f32, w: f32, h: f32, r: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.round_rect(w * s, h * s, r * s)
+    l.move_to((x + w * 0.5) * s, (y + h * 0.5) * s)
+    l.fill(color)
+    l
+}
+
+fn rbox_stroke(s: f32, color: blood_motion.color.Rgba, sw: f32, x: f32, y: f32, w: f32, h: f32, r: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.round_rect(w * s, h * s, r * s)
+    l.move_to((x + w * 0.5) * s, (y + h * 0.5) * s)
+    l.stroke(color, sw)
+    l
+}
+
+/// Vector layers for the named glyph (`check`, `plus`, `close`, `chevron-right`, `chevron-down`,
+/// `chevron-left`, `arrow-right`, `arrow-up`, `arrow-up-right`, `search`, `play`, `pause`,
+/// `menu`, `bell`, `heart`, `star`, `calendar`, `mail`, `user`, `home`, `grid`, `more`,
+/// `sliders`, `sparkle`, `clock`, `image`, `folder`, `volume`, `fullscreen`, `dot`).
+/// Unknown names draw a small filled dot.
+pub fn icon(name: str, size: f32, color: blood_motion.color.Rgba, width: f32) -> Vec<blood_motion.layer.Layer> {
+    let s = size
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let w = if width > 0.0 { width } else { size * 0.09 }
+    if name == "check" {
+        out.push(stroke_path(color, w, "M ${-0.36 * s} ${0.02 * s} L ${-0.1 * s} ${0.28 * s} L ${0.4 * s} ${-0.26 * s}"))
+    } else if name == "plus" {
+        out.push(seg(s, color, w, -0.34, 0.0, 0.34, 0.0))
+        out.push(seg(s, color, w, 0.0, -0.34, 0.0, 0.34))
+    } else if name == "close" {
+        out.push(seg(s, color, w, -0.3, -0.3, 0.3, 0.3))
+        out.push(seg(s, color, w, 0.3, -0.3, -0.3, 0.3))
+    } else if name == "chevron-right" {
+        out.push(stroke_path(color, w, "M ${-0.14 * s} ${-0.3 * s} L ${0.16 * s} 0.0 L ${-0.14 * s} ${0.3 * s}"))
+    } else if name == "chevron-left" {
+        out.push(stroke_path(color, w, "M ${0.14 * s} ${-0.3 * s} L ${-0.16 * s} 0.0 L ${0.14 * s} ${0.3 * s}"))
+    } else if name == "chevron-down" {
+        out.push(stroke_path(color, w, "M ${-0.3 * s} ${-0.14 * s} L 0.0 ${0.16 * s} L ${0.3 * s} ${-0.14 * s}"))
+    } else if name == "arrow-right" {
+        out.push(seg(s, color, w, -0.36, 0.0, 0.32, 0.0))
+        out.push(stroke_path(color, w, "M ${0.08 * s} ${-0.24 * s} L ${0.34 * s} 0.0 L ${0.08 * s} ${0.24 * s}"))
+    } else if name == "arrow-up" {
+        out.push(seg(s, color, w, 0.0, 0.36, 0.0, -0.32))
+        out.push(stroke_path(color, w, "M ${-0.24 * s} ${0.08 * s} L 0.0 ${-0.34 * s} L ${0.24 * s} ${0.08 * s}"))
+    } else if name == "arrow-up-right" {
+        out.push(seg(s, color, w, -0.24, 0.24, 0.26, -0.26))
+        out.push(stroke_path(color, w, "M ${-0.08 * s} ${-0.3 * s} L ${0.3 * s} ${-0.3 * s} L ${0.3 * s} ${0.08 * s}"))
+    } else if name == "search" {
+        out.push(ring(s, color, w, -0.08, -0.08, 0.26))
+        out.push(seg(s, color, w, 0.12, 0.12, 0.34, 0.34))
+    } else if name == "play" {
+        out.push(fill_path(color, "M ${-0.22 * s} ${-0.3 * s} L ${0.32 * s} 0.0 L ${-0.22 * s} ${0.3 * s} Z"))
+    } else if name == "pause" {
+        out.push(rbox(s, color, -0.26, -0.28, 0.16, 0.56, 0.05))
+        out.push(rbox(s, color, 0.1, -0.28, 0.16, 0.56, 0.05))
+    } else if name == "menu" {
+        out.push(seg(s, color, w, -0.32, -0.24, 0.32, -0.24))
+        out.push(seg(s, color, w, -0.32, 0.0, 0.32, 0.0))
+        out.push(seg(s, color, w, -0.32, 0.24, 0.32, 0.24))
+    } else if name == "bell" {
+        out.push(stroke_path(color, w, "M ${-0.26 * s} ${0.16 * s} C ${-0.26 * s} ${-0.04 * s} ${-0.2 * s} ${-0.3 * s} 0.0 ${-0.3 * s} C ${0.2 * s} ${-0.3 * s} ${0.26 * s} ${-0.04 * s} ${0.26 * s} ${0.16 * s} L ${0.34 * s} ${0.24 * s} L ${-0.34 * s} ${0.24 * s} Z"))
+        out.push(disc(s, color, 0.0, 0.34, 0.06))
+    } else if name == "heart" {
+        out.push(fill_path(color, "M 0.0 ${0.32 * s} C ${-0.4 * s} ${0.06 * s} ${-0.4 * s} ${-0.28 * s} ${-0.16 * s} ${-0.28 * s} C ${-0.05 * s} ${-0.28 * s} 0.0 ${-0.18 * s} 0.0 ${-0.12 * s} C 0.0 ${-0.18 * s} ${0.05 * s} ${-0.28 * s} ${0.16 * s} ${-0.28 * s} C ${0.4 * s} ${-0.28 * s} ${0.4 * s} ${0.06 * s} 0.0 ${0.32 * s} Z"))
+    } else if name == "star" {
+        let st = blood_motion.layer.star(5u64, 0.4 * s, 0.18 * s)
+        st.fill(color)
+        out.push(st)
+    } else if name == "calendar" {
+        out.push(rbox_stroke(s, color, w, -0.32, -0.24, 0.64, 0.56, 0.1))
+        out.push(seg(s, color, w, -0.32, -0.08, 0.32, -0.08))
+        out.push(seg(s, color, w, -0.16, -0.36, -0.16, -0.2))
+        out.push(seg(s, color, w, 0.16, -0.36, 0.16, -0.2))
+    } else if name == "mail" {
+        out.push(rbox_stroke(s, color, w, -0.32, -0.24, 0.64, 0.48, 0.08))
+        out.push(stroke_path(color, w, "M ${-0.28 * s} ${-0.16 * s} L 0.0 ${0.06 * s} L ${0.28 * s} ${-0.16 * s}"))
+    } else if name == "user" {
+        out.push(ring(s, color, w, 0.0, -0.14, 0.16))
+        out.push(stroke_path(color, w, "M ${-0.3 * s} ${0.32 * s} C ${-0.3 * s} ${0.08 * s} ${-0.14 * s} ${0.04 * s} 0.0 ${0.04 * s} C ${0.14 * s} ${0.04 * s} ${0.3 * s} ${0.08 * s} ${0.3 * s} ${0.32 * s}"))
+    } else if name == "home" {
+        out.push(stroke_path(color, w, "M ${-0.34 * s} 0.0 L 0.0 ${-0.32 * s} L ${0.34 * s} 0.0"))
+        out.push(stroke_path(color, w, "M ${-0.24 * s} ${-0.06 * s} L ${-0.24 * s} ${0.3 * s} L ${0.24 * s} ${0.3 * s} L ${0.24 * s} ${-0.06 * s}"))
+    } else if name == "grid" {
+        out.push(rbox(s, color, -0.3, -0.3, 0.24, 0.24, 0.07))
+        out.push(rbox(s, color, 0.06, -0.3, 0.24, 0.24, 0.07))
+        out.push(rbox(s, color, -0.3, 0.06, 0.24, 0.24, 0.07))
+        out.push(rbox(s, color, 0.06, 0.06, 0.24, 0.24, 0.07))
+    } else if name == "more" {
+        out.push(disc(s, color, -0.24, 0.0, 0.065))
+        out.push(disc(s, color, 0.0, 0.0, 0.065))
+        out.push(disc(s, color, 0.24, 0.0, 0.065))
+    } else if name == "sliders" {
+        out.push(seg(s, color, w, -0.32, -0.2, 0.32, -0.2))
+        out.push(disc(s, color, 0.1, -0.2, 0.075))
+        out.push(seg(s, color, w, -0.32, 0.08, 0.32, 0.08))
+        out.push(disc(s, color, -0.12, 0.08, 0.075))
+        out.push(seg(s, color, w, -0.32, 0.34, 0.32, 0.34))
+        out.push(disc(s, color, 0.2, 0.34, 0.075))
+    } else if name == "sparkle" {
+        out.push(fill_path(color, "M 0.0 ${-0.38 * s} L ${0.1 * s} ${-0.1 * s} L ${0.38 * s} 0.0 L ${0.1 * s} ${0.1 * s} L 0.0 ${0.38 * s} L ${-0.1 * s} ${0.1 * s} L ${-0.38 * s} 0.0 L ${-0.1 * s} ${-0.1 * s} Z"))
+    } else if name == "clock" {
+        out.push(ring(s, color, w, 0.0, 0.0, 0.32))
+        out.push(seg(s, color, w, 0.0, 0.0, 0.0, -0.18))
+        out.push(seg(s, color, w, 0.0, 0.0, 0.14, 0.06))
+    } else if name == "image" {
+        out.push(rbox_stroke(s, color, w, -0.32, -0.28, 0.64, 0.56, 0.1))
+        out.push(disc(s, color, -0.14, -0.08, 0.06))
+        out.push(stroke_path(color, w, "M ${-0.28 * s} ${0.24 * s} L ${-0.06 * s} ${0.02 * s} L ${0.08 * s} ${0.14 * s} L ${0.18 * s} ${0.06 * s} L ${0.3 * s} ${0.2 * s}"))
+    } else if name == "folder" {
+        out.push(stroke_path(color, w, "M ${-0.34 * s} ${-0.24 * s} L ${-0.06 * s} ${-0.24 * s} L ${0.04 * s} ${-0.12 * s} L ${0.34 * s} ${-0.12 * s} L ${0.34 * s} ${0.26 * s} L ${-0.34 * s} ${0.26 * s} Z"))
+    } else if name == "volume" {
+        out.push(fill_path(color, "M ${-0.34 * s} ${-0.1 * s} L ${-0.16 * s} ${-0.1 * s} L ${0.06 * s} ${-0.3 * s} L ${0.06 * s} ${0.3 * s} L ${-0.16 * s} ${0.1 * s} L ${-0.34 * s} ${0.1 * s} Z"))
+        out.push(stroke_path(color, w, "M ${0.16 * s} ${-0.12 * s} C ${0.26 * s} ${-0.04 * s} ${0.26 * s} ${0.04 * s} ${0.16 * s} ${0.12 * s}"))
+    } else if name == "fullscreen" {
+        out.push(stroke_path(color, w, "M ${-0.3 * s} ${-0.12 * s} L ${-0.3 * s} ${-0.3 * s} L ${-0.12 * s} ${-0.3 * s}"))
+        out.push(stroke_path(color, w, "M ${0.12 * s} ${-0.3 * s} L ${0.3 * s} ${-0.3 * s} L ${0.3 * s} ${-0.12 * s}"))
+        out.push(stroke_path(color, w, "M ${0.3 * s} ${0.12 * s} L ${0.3 * s} ${0.3 * s} L ${0.12 * s} ${0.3 * s}"))
+        out.push(stroke_path(color, w, "M ${-0.12 * s} ${0.3 * s} L ${-0.3 * s} ${0.3 * s} L ${-0.3 * s} ${0.12 * s}"))
+    } else {
+        out.push(disc(s, color, 0.0, 0.0, size * 0.16))
+    }
+    out
+}
+
+/// The same icon wrapped in a group positioned at the origin.
+pub fn icon_group(name: str, size: f32, color: blood_motion.color.Rgba, width: f32) -> blood_motion.layer.Layer {
+    blood_motion.layer.group(icon(name, size, color, width))
+}

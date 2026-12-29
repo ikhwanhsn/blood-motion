@@ -1,0 +1,44 @@
+/// Speed lines: parallel anime/manga motion streaks racing along `angle_deg` through a band of
+/// half-width `spread` px. Every streak is a pass-aligned layer, so the field loops cleanly.
+namespace effects.motion.speed_lines
+
+pub fn speed_lines(pr: effects.motion.preset.P, angle_deg: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count * 2u64)
+    let a = effects.motion.kinetics.rad(angle_deg)
+    let dx = std.f32.cos(a)
+    let dy = std.f32.sin(a)
+    let nx = -dy
+    let ny = dx
+    let span = pr.spread * 2.4
+    let i: u64 = 0u64
+    while i < pr.count {
+        let band = effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread
+        let len = pr.size * (3.0 + 6.0 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let v = pr.speed * (0.8 + 0.8 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let period = span / v
+        let phase_span = if period < pr.duration { period } else { pr.duration }
+        let phi = effects.motion.rng.unit(pr.seed, i, 4u64) * phase_span
+        let bx = pr.x + nx * band
+        let by = pr.y + ny * band
+        let color = effects.motion.preset.tone(pr, i)
+        let pass: u64 = 0u64
+        while phi + pass.to_f32() * period < pr.duration {
+            let l = blood_motion.layer.line(len * dx, len * dy)
+            l.fill_paint(blood_motion.color.Paint.None)
+            l.stroke(color, pr.size * (0.16 + 0.2 * effects.motion.rng.unit(pr.seed, i, 5u64)))
+            l.start_at(phi + pass.to_f32() * period)
+            l.animate(.X, effects.motion.kinetics.ramp(bx - dx * span * 0.5, bx + dx * span * 0.5, period))
+            l.animate(.Y, effects.motion.kinetics.ramp(by - dy * span * 0.5, by + dy * span * 0.5, period))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(period * 0.2, pr.alpha),
+                blood_motion.track.k(period * 0.8, pr.alpha),
+                blood_motion.track.k(period, 0.0),
+            ]))
+            out.push(l)
+            pass += 1u64
+        }
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,39 @@
+namespace effects.uikit.cursor_tests
+
+test "cursor styles build arrown paths with outline or fill" {
+    let os = effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "os" })
+    assert os.len() == 1u64
+    assert os[0u64].stroke_width == 2.5
+    assert os[0u64].fx.len() >= 1u64
+    let solid = effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "solid", fill: effects.uikit.theme.ACCENT, shadow: false })
+    assert solid[0u64].stroke_width == 0.0
+    let glove = effects.uikit.cursor.cursor_arrow(effects.uikit.cursor.CursorOpts { style: "glove", outline_width: 2.0 })
+    assert glove[0u64].stroke_width == 2.5
+    let dot = effects.uikit.cursor.cursor_dot(effects.uikit.cursor.DotCursorOpts { size: 20.0 })
+    assert dot.len() == 1u64 && dot[0u64].kind is .Circle { .. }
+}
+
+test "click ripple animates outward and fades" {
+    let r = effects.uikit.cursor.click_ripple_anim(effects.uikit.cursor.RippleOpts { radius: 30.0 }, 0.2, 0.5)
+    assert r.len() == 2u64
+    assert r[0u64].from == 0.2
+    assert r[0u64].anims.len() == 2u64
+    let mut_scale0: f32 = 0.0
+    let mut_scale1: f32 = 0.0
+    for a in r[0u64].anims.view_of() {
+        if a.prop is .Scale { mut_scale0 = a.track.sample(0.0); mut_scale1 = a.track.sample(0.5) }
+    }
+    assert mut_scale0 < 0.4 && mut_scale1 > 1.4
+}
+
+test "caret blinks off at mid period and selection ring has 9 layers" {
+    let c = effects.uikit.cursor.caret_anim(effects.uikit.cursor.CaretOpts { height: 40.0 }, 0.0, 1.0)
+    assert c.len() == 1u64
+    let op = c[0u64].anims[0u64].track
+    assert op.sample(0.25) > 0.9
+    assert op.sample(0.75) < 0.1
+    let sel = effects.uikit.cursor.selection_ring(effects.uikit.cursor.SelectionOpts {})
+    assert sel.len() == 9u64
+    let lead = effects.uikit.cursor.selection_ring(effects.uikit.cursor.SelectionOpts { handles: false, leader: true })
+    assert lead.len() == 3u64
+}

@@ -1,0 +1,7 @@
+/// Spiral wipe: a polar sweep that unwinds from the centre.
+namespace effects.transitions.spiral
+
+/// 2.5-turn spiral sweep with a soft edge.
+pub fn spiral(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.spiral(duration, 2.5, 0.05).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

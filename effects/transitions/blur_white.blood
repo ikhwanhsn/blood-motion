@@ -1,0 +1,13 @@
+/// Blur-white dissolve: a defocused cross-dissolve that blooms through white at the midpoint
+/// (reference 25.27-25.60).
+namespace effects.transitions.blur_white
+
+/// Blur cross-dissolve with a white wash peaking mid-transition.
+pub fn blur_white_dissolve(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.blur_white(duration, 22.0, blood_motion.color.WHITE).with_ease(blood_motion.ease.IN_OUT_SINE)
+}
+
+/// Same dissolve through a custom colour.
+pub fn blur_color_dissolve(duration: f32, color: blood_motion.color.Rgba) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.blur_white(duration, 22.0, color).with_ease(blood_motion.ease.IN_OUT_SINE)
+}

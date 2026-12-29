@@ -1,0 +1,262 @@
+/// Shared plumbing for the background library: the `Params` struct every generator takes,
+/// deterministic hashing, periodic (loopable) animation tracks, soft-blob and polygon layer
+/// builders. Generators are pure functions of their parameters; time only enters through
+/// tracks, so every frame is a deterministic function of the integer frame.
+namespace effects.backgrounds.common
+
+pub struct Params {
+    pub w: f32 = 1280.0
+    pub h: f32 = 720.0
+    pub palette: effects.backgrounds.palettes.Palette = effects.backgrounds.palettes.LAVENDER
+    pub density: f32 = 1.0
+    pub speed: f32 = 1.0
+    pub seed: u64 = 1u64
+    pub intensity: f32 = 1.0
+}
+
+pub fn Params.new() -> Params { Params { w: 1280.0, h: 720.0, palette: effects.backgrounds.palettes.LAVENDER, density: 1.0, speed: 1.0, seed: 1u64, intensity: 1.0 } }
+
+pub fn Params.at(w: f32, h: f32) -> Params {
+    Params { w: w, h: h, palette: effects.backgrounds.palettes.LAVENDER, density: 1.0, speed: 1.0, seed: 1u64, intensity: 1.0 }
+}
+
+/// Same parameters with a different canvas size.
+pub fn Params.with_size(p: Params, w: f32, h: f32) -> Params {
+    Params { w, h, palette: p.palette, density: p.density, speed: p.speed, seed: p.seed, intensity: p.intensity }
+}
+
+pub fn Params.with_palette(p: Params, pl: effects.backgrounds.palettes.Palette) -> Params {
+    Params { w: p.w, h: p.h, palette: pl, density: p.density, speed: p.speed, seed: p.seed, intensity: p.intensity }
+}
+
+pub fn Params.with_density(p: Params, d: f32) -> Params {
+    Params { w: p.w, h: p.h, palette: p.palette, density: d, speed: p.speed, seed: p.seed, intensity: p.intensity }
+}
+
+pub fn Params.with_speed(p: Params, s: f32) -> Params {
+    Params { w: p.w, h: p.h, palette: p.palette, density: p.density, speed: s, seed: p.seed, intensity: p.intensity }
+}
+
+pub fn Params.with_seed(p: Params, s: u64) -> Params {
+    Params { w: p.w, h: p.h, palette: p.palette, density: p.density, speed: p.speed, seed: s, intensity: p.intensity }
+}
+
+pub fn Params.with_intensity(p: Params, i: f32) -> Params {
+    Params { w: p.w, h: p.h, palette: p.palette, density: p.density, speed: p.speed, seed: p.seed, intensity: i }
+}
+
+pub fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+pub fn clampf(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// Deterministic pseudo-random number in [0, 1) from a seed and an index.
+pub fn hash01(seed: u64, i: u64) -> f32 {
+    let x = seed.to_f32() * 0.618033988 + 0.173
+    let y = i.to_f32() * 0.754877666 + 0.317
+    let v = std.f32.sin(x * 127.1 + y * 311.7 + 0.577) * 43758.5453
+    let f = v - std.f32.floor(v)
+    if f < 0.0 { f + 1.0 } else if f >= 1.0 { 0.0 } else { f }
+}
+
+/// Deterministic value in [lo, hi).
+pub fn hash_range(seed: u64, i: u64, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * hash01(seed, i) }
+
+/// A signed deterministic value in [-1, 1].
+pub fn hash_signed(seed: u64, i: u64) -> f32 { hash01(seed, i) * 2.0 - 1.0 }
+
+fn two_pi() -> f32 { 6.2831853 }
+
+/// A linear ramp from `from` to `to` over `period` seconds that snaps back instantly at the
+/// loop point, repeated `cycles` times. With `to - from` equal to a pattern period the snap
+/// is invisible, so the animation loops seamlessly; the track holds at `to` after `cycles`.
+pub fn loop_ramp(from: f32, to: f32, period: f32, cycles: u64) -> blood_motion.track.Track {
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(cycles * 2u64 + 1u64)
+    let p = if period <= 0.0001 { 0.0001 } else { period }
+    for c in 0..cycles {
+        let t0 = c.to_f32() * p
+        keys.push(blood_motion.track.k(t0, from))
+        keys.push(blood_motion.track.k(t0 + p * 0.999, to))
+    }
+    keys.push(blood_motion.track.k(cycles.to_f32() * p, from))
+    blood_motion.track.Track { keys }
+}
+
+/// A smooth sinusoidal oscillation around `center` with amplitude `amp`, looping every
+/// `period` seconds for `cycles` cycles (8 samples per cycle).
+pub fn osc(center: f32, amp: f32, period: f32, phase: f32, cycles: u64) -> blood_motion.track.Track {
+    let p = if period <= 0.0001 { 0.0001 } else { period }
+    let steps = cycles * 8u64 + 1u64
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(steps)
+    for i in 0..steps {
+        let t = i.to_f32() * p * 0.125
+        let ang = two_pi() * (i.to_f32() * 0.125) + phase
+        keys.push(blood_motion.track.k(t, center + amp * std.f32.sin(ang)))
+    }
+    blood_motion.track.Track { keys }
+}
+
+/// Animated rotation in degrees (a steady spin that loops every `turns` seconds per 360°).
+pub fn spin_track(period: f32, cycles: u64) -> blood_motion.track.Track {
+    let p = if period <= 0.0001 { 0.0001 } else { period }
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(cycles * 2u64 + 1u64)
+    for c in 0..cycles {
+        keys.push(blood_motion.track.k(c.to_f32() * p, 0.0))
+        keys.push(blood_motion.track.k((c + 1u64).to_f32() * p - 0.0001, 359.99))
+    }
+    blood_motion.track.Track { keys }
+}
+
+/// The palette's two-stop wash as a full-canvas gradient rect, the usual first layer.
+pub fn wash(p: Params, angle: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.rect(p.w, p.h)
+    l.move_to(p.w * 0.5, p.h * 0.5)
+    l.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(p.palette.bg, p.palette.bg2).angle(angle)))
+    l
+}
+
+/// A full-canvas solid rect in `c` with opacity `alpha`.
+pub fn flat(p: Params, c: blood_motion.color.Rgba, alpha: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.rect(p.w, p.h)
+    l.move_to(p.w * 0.5, p.h * 0.5)
+    l.fill(c.with_alpha(alpha))
+    l
+}
+
+/// Soft radial glow approximated with stacked translucent discs (the rasteriser has no radial
+/// gradient). Centre alpha approaches `alpha`; `rings` controls smoothness.
+pub fn soft_blob(cx: f32, cy: f32, r: f32, c: blood_motion.color.Rgba, alpha: f32, rings: u64) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(rings)
+    let n = if rings < 1u64 { 1u64 } else { rings }
+    let per = alpha / n.to_f32()
+    for k in 0..n {
+        let f = 1.0 - k.to_f32() / n.to_f32()
+        let disc = blood_motion.layer.circle(std.num.max(1.0, r * f))
+        disc.move_to(cx, cy)
+        disc.fill(c.with_alpha(per))
+        out.push(disc)
+    }
+    out
+}
+
+/// Appends the layers of a soft blob into `out`.
+pub fn push_blob(mut out: Vec<blood_motion.layer.Layer>, cx: f32, cy: f32, r: f32, c: blood_motion.color.Rgba, alpha: f32, rings: u64) {
+    let n = if rings < 1u64 { 1u64 } else { rings }
+    let per = alpha / n.to_f32()
+    for k in 0..n {
+        let f = 1.0 - k.to_f32() / n.to_f32()
+        let disc = blood_motion.layer.circle(std.num.max(1.0, r * f))
+        disc.move_to(cx, cy)
+        disc.fill(c.with_alpha(per))
+        out.push(disc)
+    }
+}
+
+/// A closed polygon layer from flat x/y pairs (relative to the layer's position).
+pub fn polygon_layer(coords: Vec<f32>) -> blood_motion.layer.Layer {
+    blood_motion.layer.path(blood_motion.shapes.polygon(coords).path_d())
+}
+
+/// An open polyline layer from flat x/y pairs.
+pub fn polyline(coords: Vec<f32>, c: blood_motion.color.Rgba, width: f32) -> blood_motion.layer.Layer {
+    let d = ""
+    let n = coords.len() / 2u64
+    for i in 0..n {
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        d.push("${cmd} ${blood_motion.doc.fmt(coords[i * 2u64])} ${blood_motion.doc.fmt(coords[i * 2u64 + 1u64])} ")
+    }
+    let l = blood_motion.layer.path(d)
+    l.stroke(c, width)
+    l
+}
+
+/// A filled count `n` of dots/particles is capped so a huge density cannot explode a scene.
+pub fn count_of(p: Params, base: f32, min_n: u64, max_n: u64) -> u64 {
+    let raw = base * p.density
+    let n = if raw < min_n.to_f32() { min_n } else { raw.to_u64() }
+    if n > max_n { max_n } else { n }
+}
+
+/// Period helper: base seconds divided by speed, floored so speed 0 is handled by callers.
+pub fn period_of(p: Params, base: f32) -> f32 {
+    if p.speed <= 0.001 { 1.0 } else { base / p.speed }
+}
+
+/// Linear-gradient paint helper bound to an angle in degrees.
+pub fn grad(from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, angle: f32) -> blood_motion.color.Paint {
+    blood_motion.color.Paint.Gradient(blood_motion.color.linear(from, to).angle(angle))
+}
+
+/// A soft radial glow as ONE group layer (children are circles centred on the group), so a
+/// single pair of tracks can move the whole blob.
+pub fn blob_group(cx: f32, cy: f32, r: f32, c: blood_motion.color.Rgba, alpha: f32, rings: u64) -> blood_motion.layer.Layer {
+    let n = if rings < 1u64 { 1u64 } else { rings }
+    let per = alpha / n.to_f32()
+    let kids = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    for k in 0..n {
+        let f = 1.0 - k.to_f32() / n.to_f32()
+        let disc = blood_motion.layer.circle(std.num.max(1.0, r * f))
+        disc.fill(c.with_alpha(per))
+        kids.push(disc)
+    }
+    let g = blood_motion.layer.group(kids)
+    g.move_to(cx, cy)
+    g
+}
+
+/// Closed band around a sine wave: the top edge is `base_y + amp*sin(2πx/λ + phase)` and the
+/// band hangs `thickness` px below it (varying ±25% along the wave).
+pub fn wave_band_path(x0: f32, x1: f32, step: f32, base_y: f32, amp: f32, wavelength: f32, phase: f32, thickness: f32) -> str {
+    let s = if step < 2.0 { 2.0 } else { step }
+    let nn = ((x1 - x0) / s).to_u64()
+    let n = if nn < 1u64 { 1u64 } else { nn }
+    let top = Vec.with_capacity<f32>((n + 1u64) * 2u64)
+    let bot = Vec.with_capacity<f32>((n + 1u64) * 2u64)
+    for i in 0..=n {
+        let x = x0 + (x1 - x0) * i.to_f32() / n.to_f32()
+        let y = base_y + amp * std.f32.sin(6.2831853 * x / wavelength + phase)
+        let th = thickness * (0.78 + 0.22 * std.f32.sin(6.2831853 * x / (wavelength * 1.7) + phase * 1.7))
+        top.push(x)
+        top.push(y)
+        bot.push(x)
+        bot.push(y + th)
+    }
+    let d = ""
+    for i in 0..=n {
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        d.push("${cmd} ${blood_motion.doc.fmt(top[i * 2u64])} ${blood_motion.doc.fmt(top[i * 2u64 + 1u64])} ")
+    }
+    let i = n + 1u64
+    while i > 0u64 {
+        let k = i - 1u64
+        d.push("L ${blood_motion.doc.fmt(bot[k * 2u64])} ${blood_motion.doc.fmt(bot[k * 2u64 + 1u64])} ")
+        i -= 1u64
+    }
+    d.push("Z")
+    d
+}
+
+/// Open sine polyline across [x0, x1].
+pub fn wave_line_path(x0: f32, x1: f32, step: f32, base_y: f32, amp: f32, wavelength: f32, phase: f32) -> str {
+    let s = if step < 2.0 { 2.0 } else { step }
+    let nn = ((x1 - x0) / s).to_u64()
+    let n = if nn < 1u64 { 1u64 } else { nn }
+    let d = ""
+    for i in 0..=n {
+        let x = x0 + (x1 - x0) * i.to_f32() / n.to_f32()
+        let y = base_y + amp * std.f32.sin(6.2831853 * x / wavelength + phase)
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        d.push("${cmd} ${blood_motion.doc.fmt(x)} ${blood_motion.doc.fmt(y)} ")
+    }
+    d
+}
+
+/// A rotated gradient paint (for sheen / light-leak bands).
+pub fn angled_grad(from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, angle: f32) -> blood_motion.color.Paint {
+    blood_motion.color.Paint.Gradient(blood_motion.color.linear(from, to).angle(angle))
+}

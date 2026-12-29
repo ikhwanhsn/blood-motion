@@ -1,0 +1,127 @@
+/// Contact sheet: every UI icon (78), every app-icon mark (32), the squiggle logo variants
+/// and the blob mascot, labelled, on one 1600×1640 still.
+namespace examples.icons_kit.sheet
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let reg = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move reg)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    fb
+}
+
+fn label(mut sc: blood_motion.scene.Scene, s: str, x: f32, y: f32, px: f32, font: str, col: blood_motion.color.Rgba) {
+    let t = blood_motion.layer.text(s, px, font)
+    t.move_to(x, y)
+    t.fill(col)
+    sc.add(t)
+}
+
+fn heading(mut sc: blood_motion.scene.Scene, s: str, x: f32, y: f32, px: f32, font: str, col: blood_motion.color.Rgba) {
+    let t = blood_motion.layer.text(s, px, font)
+    t.anchor(.TopLeft)
+    t.move_to(x, y)
+    t.fill(col)
+    sc.add(t)
+}
+
+pub fn scene() -> blood_motion.scene.Scene {
+    let ink = blood_motion.color.hex("#151a2d")
+    let muted = blood_motion.color.hex("#5d6480")
+    let acc = blood_motion.color.hex("#2568ff")
+    let sc = blood_motion.scene.scene(1600u64, 1720u64, 30u64, 1.0)
+    sc.background(blood_motion.color.hex("#f3f5fc"))
+
+    let head = blood_motion.layer.text("Blood Motion  ·  Icon & Logo Kit", 46.0, "bold")
+    head.move_to(48.0, 42.0)
+    head.anchor(.TopLeft)
+    head.fill(ink)
+    sc.add(head)
+    heading(mut sc, "81 rounded-stroke UI icons  ·  32 app-icon marks  ·  squiggle logos  ·  blob mascot  ·  1600×1720", 50.0, 96.0, 19.0, "regular", muted)
+
+    // --- UI icons grid: 13 columns ---
+    heading(mut sc, "UI icons", 48.0, 146.0, 26.0, "bold", ink)
+    let ns = effects.icons.icons.names()
+    let cols = 13u64
+    let cellw: f32 = 116.0
+    let cellh: f32 = 104.0
+    let ox: f32 = 48.0
+    let oy: f32 = 178.0
+    for i in 0..ns.len() {
+        let col = i % cols
+        let row = i / cols
+        let cx = ox + cellw * col.to_f32() + cellw * 0.5
+        let cy = oy + cellh * row.to_f32()
+        if effects.icons.icons.icon_auto(ns[i], 38.0, ink) is .Some(ic) {
+            ic.move_to(cx, cy + 38.0)
+            sc.add(ic)
+        }
+        label(mut sc, ns[i], cx, cy + 72.0, 12.0, "regular", muted)
+    }
+
+    // --- app-icon marks grid: 8 columns ---
+    let mtop: f32 = 952.0
+    heading(mut sc, "App-icon marks", 48.0, mtop, 26.0, "bold", ink)
+    let ms = effects.icons.marks.names()
+    let mcols = 8u64
+    let mcellw: f32 = 190.0
+    let mcellh: f32 = 118.0
+    for i in 0..ms.len() {
+        let col = i % mcols
+        let row = i / mcols
+        let cx = ox + mcellw * col.to_f32() + mcellw * 0.5
+        let cy = mtop + 34.0 + mcellh * row.to_f32()
+        if effects.icons.marks.mark_palette_for(ms[i], 66.0) is .Some(mk) {
+            mk.move_to(cx, cy + 34.0)
+            sc.add(mk)
+        }
+        label(mut sc, ms[i], cx, cy + 78.0, 13.0, "regular", muted)
+    }
+
+    // --- logos + mascot strip ---
+    let ltop: f32 = 1500.0
+    heading(mut sc, "Squiggle logos & mascot", 48.0, ltop, 26.0, "bold", ink)
+    let ly: f32 = ltop + 96.0
+    let m1 = effects.icons.squiggle.logo_m(104.0, acc, 13.0)
+    m1.move_to(120.0, ly)
+    sc.add(m1)
+    label(mut sc, "logo-m", 120.0, ly + 70.0, 13.0, "regular", muted)
+
+    let m2 = effects.icons.squiggle.logo_m_gradient(104.0, blood_motion.color.hex("#0064fa"), blood_motion.color.hex("#1876fd"), 13.0)
+    m2.move_to(300.0, ly)
+    sc.add(m2)
+    label(mut sc, "logo-m (gradient)", 300.0, ly + 70.0, 13.0, "regular", muted)
+
+    let badge = effects.icons.squiggle.logo_badge(96.0, blood_motion.color.WHITE, acc)
+    badge.move_to(470.0, ly)
+    sc.add(badge)
+    label(mut sc, "logo-badge", 470.0, ly + 70.0, 13.0, "regular", muted)
+
+    let vs = effects.icons.squiggle.variants()
+    for i in 0..vs.len() {
+        let x = 620.0 + i.to_f32() * 118.0
+        if effects.icons.squiggle.squiggle(vs[i], 84.0, acc, 11.0) is .Some(sq) {
+            sq.move_to(x, ly)
+            sc.add(sq)
+        }
+        label(mut sc, vs[i], x, ly + 70.0, 13.0, "regular", muted)
+    }
+
+    let mo = effects.icons.mascot.mascot(126.0, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"))
+    mo.move_to(1310.0, ly - 4.0)
+    sc.add(mo)
+    label(mut sc, "mascot", 1310.0, ly + 70.0, 13.0, "regular", muted)
+
+    let ma = effects.icons.mascot.mascot_animated(96.0, blood_motion.color.hex("#cfe0ff"), blood_motion.color.hex("#ff9aa2"), 4.0, 1.6)
+    ma.move_to(1480.0, ly - 4.0)
+    sc.add(ma)
+    label(mut sc, "mascot (animated)", 1480.0, ly + 70.0, 13.0, "regular", muted)
+    sc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, scene(), fonts)? }
+}

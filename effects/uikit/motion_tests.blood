@@ -1,0 +1,57 @@
+namespace effects.uikit.motion_tests
+
+test "pop_layer starts scaled small and invisible then settles at base" {
+    let l = effects.uikit.theme.rrect(40.0, 20.0, 8.0, effects.uikit.theme.SURFACE)
+    l.move_to(200.0, 100.0)
+    let p = effects.uikit.motion.pop_layer(l, 0.5, 0.6, blood_motion.ease.SNAPPY)
+    assert p.from == 0.5
+    assert p.anims.len() == 2u64
+    let mut_scale: f32 = 1.0
+    for a in p.anims.view_of() {
+        if a.prop is .Scale { mut_scale = a.track.sample(0.0) }
+    }
+    assert mut_scale < 0.8 && mut_scale > 0.5
+}
+
+test "slide_layer shifts x and y from an offset and settles" {
+    let l = effects.uikit.theme.rrect(40.0, 20.0, 8.0, effects.uikit.theme.SURFACE)
+    l.move_to(100.0, 100.0)
+    let s = effects.uikit.motion.slide_layer(l, 0.2, 80.0, -30.0, 0.6, blood_motion.ease.OUT_EXPO)
+    assert s.from == 0.2
+    let mut_x: f32 = 0.0
+    let mut_y: f32 = 0.0
+    for a in s.anims.view_of() {
+        if a.prop is .X { mut_x = a.track.sample(0.0) }
+        if a.prop is .Y { mut_y = a.track.sample(0.0) }
+    }
+    assert mut_x > 170.0
+    assert mut_y < 80.0
+}
+
+test "blink_layer oscillates between base and low opacity" {
+    let l = effects.uikit.theme.rrect(10.0, 20.0, 2.0, effects.uikit.theme.ACCENT)
+    l.alpha(0.8)
+    let b = effects.uikit.motion.blink_layer(l, 0.0, 1.0)
+    assert b.anims.len() == 1u64
+    let tr = b.anims[0u64].track
+    assert tr.sample(0.0) > 0.79
+    assert tr.sample(0.5) < 0.01
+    assert tr.sample(1.0) > 0.79
+}
+
+test "cascade helpers stagger start times and box helpers wrap groups" {
+    let layers = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    for i in 0..3u64 {
+        let l = effects.uikit.theme.rrect(20.0, 20.0, 4.0, effects.uikit.theme.ACCENT)
+        l.move_to(i.to_f32() * 10.0, 0.0)
+        layers.push(l)
+    }
+    let popped = effects.uikit.motion.cascade_pop(layers, 0.2, 0.1, 0.5, blood_motion.ease.BOUNCY)
+    assert popped.len() == 3u64
+    assert popped[0u64].from == 0.2
+    assert popped[2u64].from > 0.39 && popped[2u64].from < 0.41
+    let g = effects.uikit.motion.pop_box(layers, 320.0, 180.0, 0.3, 0.8, blood_motion.ease.SNAPPY)
+    assert g.x == 320.0 && g.y == 180.0 && g.from == 0.3
+    let g2 = effects.uikit.motion.slide_box(layers, 320.0, 180.0, 0.0, 60.0, 0.0, 0.5, blood_motion.ease.OUT_CUBIC)
+    assert g2.kind is .Group { .. }
+}

@@ -1,0 +1,12 @@
+namespace effects.typeanim.form_field_tests
+
+test "form field types the value and draws its underline only after typing" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.form_field.form_field(fb, "Email", "hello@studio.com", 32.0, "regular", 520.0, 90.0, blood_motion.color.WHITE, blood_motion.color.hex("#cbd5e1"), blood_motion.color.hex("#0f172a"), blood_motion.color.hex("#4f46e5"), 0.0, 20.0)
+    assert lay.len() == 5u64
+    assert lay[2u64].text_anim is .Some
+    let bar = lay[4u64]
+    let st = bar.anims[0u64].track
+    assert st.sample(0.3) < 0.05
+    assert st.sample(1.2) > 0.9
+}

@@ -1,0 +1,8 @@
+/// Page flip: the outgoing shot peels away from the right edge with a folded edge and a cast
+/// shadow while the incoming shot sits underneath.
+namespace effects.transitions.page_flip
+
+/// Right-to-left page flip with a 70 px fold.
+pub fn page_flip(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.page_flip(duration, 70.0).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

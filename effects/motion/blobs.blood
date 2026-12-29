@@ -1,0 +1,26 @@
+/// Floating blobs: a few large, soft, low-alpha colour orbs drifting in slow overlapping orbits
+/// around the origin, each breathing gently in scale. `spread` sets the orbit radius.
+namespace effects.motion.blobs
+
+pub fn blobs(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let r = pr.size * (3.0 + 3.5 * effects.motion.rng.unit(pr.seed, i, 1u64))
+        let ang = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 2u64)
+        let dist = pr.spread * (0.25 + 0.6 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let bx = pr.x + std.f32.cos(ang) * dist
+        let by = pr.y + std.f32.sin(ang) * dist
+        let f = 0.1 + 0.22 * effects.motion.rng.unit(pr.seed, i, 4u64)
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 5u64)
+        let l = blood_motion.layer.circle(r)
+        l.fill(effects.motion.preset.tone(pr, i).with_alpha(effects.motion.kinetics.clamp01(pr.alpha * 0.38)))
+        l.animate(.X, effects.motion.kinetics.wave(bx, pr.spread * 0.35, f, phase, pr.duration, n))
+        l.animate(.Y, effects.motion.kinetics.wave(by, pr.spread * 0.28, f * 0.85, phase + 1.4, pr.duration, n))
+        l.animate(.Scale, effects.motion.kinetics.pulse(0.9, 0.22, f * 1.2, phase + 0.5, pr.duration, n))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,120 @@
+/// Behavioural tests for the micro-motion helpers.
+namespace effects.motion.micromotion_tests
+
+fn anim_sample(l: blood_motion.layer.Layer, p: blood_motion.layer.Prop, t: f32, fallback: f32) -> f32 {
+    for a in l.anims.view_of() {
+        if a.prop == p { return a.track.sample(t) }
+    }
+    fallback
+}
+
+fn box(x: f32, y: f32) -> blood_motion.layer.Layer {
+    let b = blood_motion.layer.round_rect(60.0, 36.0, 10.0)
+    b.move_to(x, y)
+    b.fill(blood_motion.color.hex("#4f46e5"))
+    b
+}
+
+test "follow-through spring overshoots its target and settles" {
+    let tr = effects.motion.follow_through.follow_through(0.0, 100.0, blood_motion.ease.BOUNCY)
+    let peak: f32 = 0.0
+    let i: u64 = 0u64
+    while i < 90u64 {
+        let v = tr.sample(i.to_f32() / 60.0)
+        if v > peak { peak = v }
+        i += 1u64
+    }
+    assert peak > 100.5
+    assert std.f32.abs(tr.sample(4.0) - 100.0) < 0.5
+    let l = effects.motion.follow_through.follow_layer(box(200.0, 100.0), 40.0, 0.0, blood_motion.ease.BOUNCY)
+    assert l.x == 200.0 && l.y == 100.0
+    assert anim_sample(l, .X, 0.0, 0.0) == 40.0
+}
+
+test "squash and stretch reshapes the first slice and recovers to round" {
+    let ball = blood_motion.layer.circle(20.0)
+    ball.move_to(100.0, 80.0)
+    ball.fill(blood_motion.color.hex("#ffb020"))
+    let l = effects.motion.squash.squash_stretch(ball, 0.35, 0.0, 0.8, blood_motion.ease.BOUNCY)
+    match l.kind {
+        .Group { children } => {
+            assert children.len() == 30u64
+            let first = children[0u64]
+            let last = children[children.len() - 1u64]
+            match first.kind {
+                .Ellipse { rx, ry } => { assert rx > ry * 1.1 }
+                _ => { assert false }
+            }
+            match last.kind {
+                .Ellipse { rx, ry } => { assert std.f32.abs(rx - ry) < 0.6 }
+                _ => { assert false }
+            }
+            assert first.from == 0.0
+            assert last.to >= 0.79
+        }
+        _ => { assert false }
+    }
+    assert l.x == 100.0 && l.y == 80.0
+}
+
+test "anticipation pulls back then springs past rest" {
+    let l = effects.motion.anticipation.anticipate(box(100.0, 100.0), 20.0, 0.0, 0.25, blood_motion.ease.BOUNCY, 1.2)
+    let pulled = anim_sample(l, .X, 0.25, 0.0)
+    assert std.f32.abs(pulled + 20.0) < 0.5
+    let forward: f32 = 0.0
+    let i: u64 = 30u64
+    while i < 60u64 {
+        let v = anim_sample(l, .X, i.to_f32() / 60.0, 0.0)
+        if v > forward { forward = v }
+        i += 1u64
+    }
+    assert forward > 0.5
+    assert std.f32.abs(anim_sample(l, .X, 1.2, 0.0)) < 0.5
+}
+
+test "wobble decays, pendulum loops, orbit and breathing stay on their curves" {
+    let w = effects.motion.wobble.wobble(box(100.0, 100.0), 12.0, 4.0, 5.0, 0.8)
+    let r0 = std.f32.abs(anim_sample(w, .Rotate, 0.05, 0.0))
+    let r1 = std.f32.abs(anim_sample(w, .Rotate, 0.75, 0.0))
+    assert r0 > r1
+
+    let p = effects.motion.pendulum.pendulum(box(100.0, 100.0), 10.0, 0.5, 0.0, 1.0)
+    assert std.f32.abs(anim_sample(p, .Rotate, 0.0, 0.0)) < 0.01
+    assert anim_sample(p, .Rotate, 0.125, 0.0) > 9.0
+    assert std.f32.abs(anim_sample(p, .Rotate, 0.375, 0.0) + 10.0) < 0.5
+
+    let dot = blood_motion.layer.circle(6.0)
+    dot.move_to(0.0, 0.0)
+    let o = effects.motion.orbit.orbit(dot, 100.0, 80.0, 40.0, 0.5, 1.0, 0.0, 1.0)
+    let x0 = anim_sample(o, .X, 0.0, 0.0)
+    let y0 = anim_sample(o, .Y, 0.0, 0.0)
+    let x1 = anim_sample(o, .X, 0.5, 0.0)
+    let y1 = anim_sample(o, .Y, 0.5, 0.0)
+    let d0 = std.f32.sqrt((x0 - 100.0) * (x0 - 100.0) + (y0 - 80.0) * (y0 - 80.0))
+    let d1 = std.f32.sqrt((x1 - 100.0) * (x1 - 100.0) + (y1 - 80.0) * (y1 - 80.0))
+    assert std.f32.abs(d0 - d1) < 0.1
+
+    let b = blood_motion.layer.circle(20.0)
+    b.move_to(50.0, 50.0)
+    b.scale_to(2.0)
+    let br = effects.motion.breathing.breathing_pulse(b, 0.2, 1.0, 0.0, 1.0)
+    let s_mid = anim_sample(br, .Scale, 0.25, 2.0)
+    assert s_mid > 2.2 && s_mid <= 2.4
+}
+
+test "jiggle is deterministic and bounded, path follow traces a cubic bezier" {
+    let j1 = effects.motion.jiggle.jiggle(box(100.0, 100.0), 4.0, 8.0, 7u64, 1.0)
+    let j2 = effects.motion.jiggle.jiggle(box(100.0, 100.0), 4.0, 8.0, 7u64, 1.0)
+    assert anim_sample(j1, .X, 0.4, 0.0) == anim_sample(j2, .X, 0.4, 0.0)
+    assert std.f32.abs(anim_sample(j1, .X, 0.4, 0.0)) <= 4.0 + 0.001
+    assert anim_sample(j1, .X, 0.4, 0.0) != 0.0
+
+    let (bx, by) = effects.motion.bezier.bezier_point((0.0, 0.0), (0.0, 100.0), (100.0, 100.0), (100.0, 0.0), 0.5)
+    assert std.f32.abs(bx - 50.0) < 0.01 && std.f32.abs(by - 75.0) < 0.01
+    let l = effects.motion.bezier.path_follow(box(0.0, 0.0), (0.0, 0.0), (0.0, 100.0), (100.0, 100.0), (100.0, 0.0), 1.0, blood_motion.ease.LINEAR, true)
+    let mx = anim_sample(l, .X, 0.5, 0.0)
+    let my = anim_sample(l, .Y, 0.5, 0.0)
+    assert std.f32.abs(mx - 50.0) < 0.01 && std.f32.abs(my - 75.0) < 0.01
+    let rot = anim_sample(l, .Rotate, 0.5, 0.0)
+    assert std.f32.abs(rot) < 0.01
+}

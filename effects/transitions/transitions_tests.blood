@@ -1,0 +1,150 @@
+namespace effects.transitions.transitions_tests
+
+fn solid_scene(w: u64, h: u64, fps: u64, dur: f32, hex: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(w, h, fps, dur)
+    sc.background(blood_motion.color.hex(hex))
+    sc
+}
+
+fn pair(tr: blood_motion.timeline.Transition) -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(160u64, 90u64, 30u64)
+    tl.add_for(solid_scene(160u64, 90u64, 30u64, 0.5, "#e02020"), 0.5)
+    tl.link(tr)
+    tl.add_for(solid_scene(160u64, 90u64, 30u64, 0.9, "#2040e0"), 0.9)
+    tl
+}
+
+fn px(buf: Vec<u8>, w: u64, x: u64, y: u64) -> (u8, u8, u8) {
+    let i = (y * w + x) * 4u64
+    (buf[i], buf[i + 1u64], buf[i + 2u64])
+}
+
+fn same(a: Vec<u8>, b: Vec<u8>) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+fn is_reddish(c: (u8, u8, u8)) -> bool { c.0 > 120u8 && c.2 < 100u8 }
+fn is_blueish(c: (u8, u8, u8)) -> bool { c.2 > 120u8 && c.0 < 100u8 }
+
+test "registry lists 20+ transitions and every name resolves" {
+    let names = effects.transitions.registry.names()
+    assert names.len() >= 20u64
+    for n in names {
+        let t = effects.transitions.registry.by_name(n, 0.4)
+        match t {
+            .Some(tr) => { assert tr.duration == 0.4 || tr.duration == 0.0 }
+            .None => { assert false }
+        }
+    }
+    assert effects.transitions.registry.by_name("not-a-transition", 0.4) is .None
+    assert effects.transitions.registry.reveal_names().len() >= 15u64
+}
+
+test "every named transition renders deterministically and blends somewhere" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let mid_a = solid_scene(160u64, 90u64, 30u64, 0.5, "#e02020")
+    let mid_b = solid_scene(160u64, 90u64, 30u64, 0.9, "#2040e0")
+    let pure_a = blood_motion.scene.render_frame(mid_a, fonts, 0u64)
+    let pure_b = blood_motion.scene.render_frame(mid_b, fonts, 0u64)
+    for n in effects.transitions.registry.names() {
+        let tr = effects.transitions.registry.by_name(n, 0.4) ?? blood_motion.timeline.fade(0.0)
+        if effects.transitions.registry.by_name(n, 0.4) is .None { assert false }
+        let tl = pair(tr)
+        let f1 = blood_motion.timeline.render_frame(tl, fonts, 8u64)
+        let f2 = blood_motion.timeline.render_frame(tl, fonts, 8u64)
+        assert f1.len() == 160u64 * 90u64 * 4u64
+        assert same(f1, f2)
+        if blood_motion.textutil.normalize(n) != "hardcut" {
+            let mut_blended = false
+            for f in 5..14u64 {
+                let fr = blood_motion.timeline.render_frame(tl, fonts, f)
+                if !same(fr, pure_a) && !same(fr, pure_b) { mut_blended = true }
+            }
+            assert mut_blended
+        }
+    }
+}
+
+test "hard cut has zero overlap and switches instantly" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let tl = pair(effects.transitions.cut.hard_cut())
+    assert tl.duration() > 1.39 && tl.duration() < 1.41
+    let before = blood_motion.timeline.render_frame(tl, fonts, 14u64)
+    let after = blood_motion.timeline.render_frame(tl, fonts, 15u64)
+    assert is_reddish(px(before, 160u64, 80u64, 45u64))
+    assert is_blueish(px(after, 160u64, 80u64, 45u64))
+}
+
+test "iris wipe opens from the centre outward" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let tl = pair(effects.transitions.shape_wipes.iris_wipe(0.4))
+    let fr = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+    assert is_blueish(px(fr, 160u64, 80u64, 45u64))
+    assert is_reddish(px(fr, 160u64, 2u64, 2u64))
+    let late = blood_motion.timeline.render_frame(tl, fonts, 14u64)
+    assert is_blueish(px(late, 160u64, 80u64, 45u64))
+}
+
+test "collapse to dot shrinks into the fill colour" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let tl = pair(effects.transitions.collapse_dot.collapse_to_dot(0.4))
+    let fr = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+    let corner = px(fr, 160u64, 2u64, 2u64)
+    let centre = px(fr, 160u64, 80u64, 45u64)
+    assert corner.0 > 230u8 && corner.1 > 230u8 && corner.2 > 230u8
+    assert centre.0 > 150u8
+}
+
+test "push left brings the incoming shot in from the right" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let tl = pair(effects.transitions.push_slide.push_left(0.4))
+    let fr = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+    assert is_reddish(px(fr, 160u64, 20u64, 45u64))
+    assert is_blueish(px(fr, 160u64, 140u64, 45u64))
+}
+
+test "barn doors and curtain reveal from the centre seam" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let tl = pair(effects.transitions.shape_wipes.barn_doors(0.4))
+    let fr = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+    assert is_blueish(px(fr, 160u64, 80u64, 45u64))
+    assert is_reddish(px(fr, 160u64, 2u64, 45u64))
+    let tc = pair(effects.transitions.curtain.curtain(0.4))
+    let fc = blood_motion.timeline.render_frame(tc, fonts, 9u64)
+    assert is_blueish(px(fc, 160u64, 80u64, 45u64))
+}
+
+test "reference timings match the teardown windows" {
+    let z = effects.transitions.timings.reference_duration("zoom-blur-out")
+    assert z > 0.35 && z < 0.39
+    let c = effects.transitions.timings.reference_duration("collapse-to-dot")
+    assert c > 0.06 && c < 0.08
+    let b = effects.transitions.timings.reference_duration("blur-white-dissolve")
+    assert b > 0.31 && b < 0.35
+    let w = effects.transitions.timings.reference_duration("white-bloom")
+    assert w > 0.06 && w < 0.10
+    let zt = effects.transitions.timings.reference_transition("zoom-blur-out")
+    let tr = zt ?? blood_motion.timeline.fade(0.0)
+    match zt {
+        .Some(_) => { assert tr.duration > 0.35 && tr.duration < 0.39 }
+        .None => { assert false }
+    }
+    assert effects.transitions.timings.reference_transition("nope") is .None
+    assert effects.transitions.timings.reference_windows().len() == 5u64
+}
+
+test "luma wipe, pixel dissolve and glitch stay deterministic" {
+    let fonts = blood_motion.layer.FontBook.new()
+    for n in ["luma-wipe", "pixel-dissolve", "glitch-dissolve", "page-flip", "whip-pan", "spiral", "zoom-through"] {
+        let tr = effects.transitions.registry.by_name(n, 0.4) ?? blood_motion.timeline.fade(0.0)
+        let tl = pair(tr)
+        let a = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+        let b = blood_motion.timeline.render_frame(tl, fonts, 9u64)
+        assert same(a, b)
+        let _ = a.len()
+    }
+}

@@ -1,0 +1,119 @@
+/// Transition gallery: renders any named transition in the pack between two labelled shots.
+/// `blood run examples.transitions.main -- render --out clip.mp4 --transition zoom-blur-out`
+namespace examples.transitions
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn arg_value(args: [str], flag: str, fallback: str) -> str {
+    let out = fallback.clone()
+    let i: u64 = 0u64
+    while i + 1u64 < args.len() {
+        if args[i] == flag { out = args[i + 1u64].clone() }
+        i += 1u64
+    }
+    out
+}
+
+fn strip_flag(args: [str], flag: str) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(args.len())
+    let i: u64 = 0u64
+    while i < args.len() {
+        if args[i] == flag {
+            i += 2u64
+        } else {
+            out.push(args[i].clone())
+            i += 1u64
+        }
+    }
+    out
+}
+
+fn dot_grid_d(w: f32, h: f32, spacing: f32, radius: f32) -> str {
+    let d = ""
+    let y: f32 = spacing * 0.5
+    while y < h {
+        let x: f32 = spacing * 0.5
+        while x < w {
+            d.push(blood_motion.doc.ellipse_path(x, y, radius, radius))
+            x += spacing
+        }
+        y += spacing
+    }
+    d
+}
+
+fn card(alt: bool, title: str, sub: str, c1: str, c2: str, accent: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(640u64, 360u64, 30u64, 0.7)
+    sc.background(blood_motion.color.hex(c1))
+    let bg = blood_motion.layer.rect(640.0, 360.0)
+    bg.move_to(320.0, 180.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex(c1), blood_motion.color.hex(c2)).angle(135.0)))
+    sc.add(bg)
+    let dots = blood_motion.layer.path(dot_grid_d(640.0, 360.0, 32.0, 2.0))
+    dots.move_to(320.0, 180.0)
+    dots.fill_paint(blood_motion.color.Paint.Solid(blood_motion.color.hex("#ffffff").with_alpha(0.18)))
+    sc.add(dots)
+    if alt {
+        for i in 0..3u64 {
+            let bar = blood_motion.layer.round_rect(70.0, 200.0, 20.0)
+            bar.move_to(500.0 + i.to_f32() * 0.0 + i.to_f32() * 44.0, 180.0)
+            bar.rotate_to(-12.0)
+            bar.fill(blood_motion.color.hex(accent).with_alpha(0.55))
+            sc.add(bar)
+        }
+        let disc = blood_motion.layer.circle(74.0)
+        disc.move_to(470.0, 180.0)
+        disc.fill(blood_motion.color.hex("#ffffff").with_alpha(0.9))
+        sc.add(disc)
+    } else {
+        for i in 0..4u64 {
+            let ring = blood_motion.layer.circle(60.0 - i.to_f32() * 6.0)
+            ring.move_to(150.0, 180.0)
+            ring.stroke(blood_motion.color.hex(accent).with_alpha(0.75), 8.0)
+            sc.add(ring)
+        }
+        let disc = blood_motion.layer.circle(26.0)
+        disc.move_to(150.0, 180.0)
+        disc.fill(blood_motion.color.hex("#ffffff"))
+        sc.add(disc)
+    }
+    let big = blood_motion.layer.text(title, 84.0, "black")
+    big.move_to(320.0, 150.0)
+    big.fill(blood_motion.color.WHITE)
+    sc.add(big)
+    let sub_l = blood_motion.layer.text(sub, 22.0, "bold")
+    sub_l.move_to(320.0, 236.0)
+    sub_l.fill(blood_motion.color.hex("#ffffffd8"))
+    sc.add(sub_l)
+    let foot = blood_motion.layer.text("blood-motion · effects/transitions · 640x360 @ 30", 14.0, "regular")
+    foot.move_to(320.0, 334.0)
+    foot.fill(blood_motion.color.hex("#ffffffa8"))
+    sc.add(foot)
+    sc
+}
+
+pub fn timeline_for(name: str) -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(640u64, 360u64, 30u64)
+    let tr = effects.transitions.registry.by_name(name, 0.5) ?? effects.transitions.zoom_blur.zoom_blur_out(0.5)
+    tl.add_for(card(false, "SHOT A", name, "#3b2fd4", "#7c3aed", "#ffd23f"), 0.7)
+    tl.link(tr)
+    tl.add_for(card(true, "SHOT B", name, "#e0452b", "#f59e0b", "#1e1b4b"), 0.7)
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    let name = arg_value(args, "--transition", "zoom-blur-out")
+    let cli = strip_flag(args, "--transition")
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(cli.view_of(), timeline_for(name), fonts)? }
+}

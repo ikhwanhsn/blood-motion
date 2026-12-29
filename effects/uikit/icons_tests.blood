@@ -1,0 +1,17 @@
+namespace effects.uikit.icons_tests
+
+test "every named icon returns at least one layer" {
+    let names: Vec<str> = ["check", "plus", "close", "chevron-right", "chevron-down", "chevron-left", "arrow-right", "arrow-up", "arrow-up-right", "search", "play", "pause", "menu", "bell", "heart", "star", "calendar", "mail", "user", "home", "grid", "more", "sliders", "sparkle", "clock", "image", "folder", "volume", "fullscreen", "dot"]
+    for n in names.view_of() {
+        let ls = effects.uikit.icons.icon(n, 24.0, effects.uikit.theme.INK, 2.0)
+        assert ls.len() > 0u64
+    }
+}
+
+test "unknown icon names fall back to a dot and icon_group wraps layers" {
+    let ls = effects.uikit.icons.icon("no-such-glyph", 32.0, effects.uikit.theme.ACCENT, 0.0)
+    assert ls.len() == 1u64
+    assert ls[0u64].x == 0.0 && ls[0u64].y == 0.0
+    let g = effects.uikit.icons.icon_group("check", 24.0, effects.uikit.theme.ACCENT, 2.0)
+    assert g.kind is .Group { .. }
+}

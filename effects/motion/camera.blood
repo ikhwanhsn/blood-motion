@@ -1,0 +1,100 @@
+/// 2.5D camera: a small additive motion state (pan, tilt, zoom, rotate) that stacks tracks from
+/// the camera ops (pan, dollyZoom, handheld, shake…) and applies them to layer groups with a
+/// per-layer parallax `depth`. Channel ids: 0 = x, 1 = y, 2 = zoom, 3 = rotate.
+namespace effects.motion.camera
+
+pub struct Cam {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub zoom: f32 = 1.0
+    pub rotate: f32 = 0.0
+    pub xs: Vec<blood_motion.track.Track> = []
+    pub ys: Vec<blood_motion.track.Track> = []
+    pub zs: Vec<blood_motion.track.Track> = []
+    pub rs: Vec<blood_motion.track.Track> = []
+}
+
+pub fn camera() -> Cam { Cam {} }
+
+pub fn Cam.at(mut c: Cam, x: f32, y: f32) -> Cam { c.x = x; c.y = y; c.clone() }
+
+pub fn Cam.add_x(mut c: Cam, tr: blood_motion.track.Track) -> Cam { c.xs.push(tr.clone()); c.clone() }
+
+pub fn Cam.add_y(mut c: Cam, tr: blood_motion.track.Track) -> Cam { c.ys.push(tr.clone()); c.clone() }
+
+pub fn Cam.add_zoom(mut c: Cam, tr: blood_motion.track.Track) -> Cam { c.zs.push(tr.clone()); c.clone() }
+
+pub fn Cam.add_rotate(mut c: Cam, tr: blood_motion.track.Track) -> Cam { c.rs.push(tr.clone()); c.clone() }
+
+/// Summed camera value for `chan` at time `t` (base value + every stacked track).
+pub fn sample(c: Cam, chan: u64, t: f32) -> f32 {
+    if chan == 0u64 {
+        let v: f32 = c.x
+        for tr in c.xs.view_of() { v += tr.sample(t) }
+        return v
+    }
+    if chan == 1u64 {
+        let v: f32 = c.y
+        for tr in c.ys.view_of() { v += tr.sample(t) }
+        return v
+    }
+    if chan == 2u64 {
+        let v: f32 = c.zoom
+        for tr in c.zs.view_of() { v += tr.sample(t) }
+        return v
+    }
+    let v: f32 = c.rotate
+    for tr in c.rs.view_of() { v += tr.sample(t) }
+    v
+}
+
+/// Longest track in the camera, in seconds (minimum 1.0) — used as the default clip length.
+pub fn duration(c: Cam) -> f32 {
+    let d: f32 = 1.0
+    for tr in c.xs.view_of() { if tr.end() > d { d = tr.end() } }
+    for tr in c.ys.view_of() { if tr.end() > d { d = tr.end() } }
+    for tr in c.zs.view_of() { if tr.end() > d { d = tr.end() } }
+    for tr in c.rs.view_of() { if tr.end() > d { d = tr.end() } }
+    d
+}
+
+/// Dense track combining every contribution of one channel over `0..dur`.
+pub fn combined(c: Cam, chan: u64, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, sample(c, chan, t)))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Wrap layers (authored around the origin) in a camera group centred at `(cx, cy)`. `depth`
+/// scales the camera offset: 0 = locked/static, 1 = mid-ground, 2+ = foreground plate. Zoom is
+/// applied as `1 + (zoom - 1) * depth`, rotation as `rotate * depth`, so layers separate in
+/// 2.5D space instead of moving as one flat plate.
+pub fn apply(c: Cam, layers: Vec<blood_motion.layer.Layer>, depth: f32, cx: f32, cy: f32) -> blood_motion.layer.Layer {
+    let dur = duration(c)
+    let n = effects.motion.kinetics.steps(dur)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let kz = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let kr = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        kx.push(blood_motion.track.k(t, cx - sample(c, 0u64, t) * depth))
+        ky.push(blood_motion.track.k(t, cy - sample(c, 1u64, t) * depth))
+        kz.push(blood_motion.track.k(t, 1.0 + (sample(c, 2u64, t) - 1.0) * depth))
+        kr.push(blood_motion.track.k(t, sample(c, 3u64, t) * depth))
+        i += 1u64
+    }
+    let g = blood_motion.layer.group(layers)
+    g.move_to(cx, cy)
+    g.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+    g.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+    g.animate(.Scale, blood_motion.track.Track.of(kz.view_of()))
+    g.animate(.Rotate, blood_motion.track.Track.of(kr.view_of()))
+    g
+}

@@ -1,0 +1,35 @@
+/// Animated gradient waves — stacked wave bands rising from the bottom, each filled with a
+/// three-colour gradient and sliding horizontally out of phase with its neighbours.
+namespace effects.backgrounds.gradient_waves
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    out.push(effects.backgrounds.common.wash(p, 100.0))
+    let pal = p.palette
+    let cols = [pal.a, pal.b, pal.c, pal.a, pal.b, pal.c]
+    let n = effects.backgrounds.common.count_of(p, 6.0, 3u64, 8u64)
+    let wr = std.num.max(380.0, p.w * 0.62)
+    for i in 0..n {
+        let f = i.to_f32() / n.to_f32()
+        let base = p.h * (0.46 + 0.52 * f)
+        let amp = std.num.min(p.h, 40.0 + 60.0 * f)
+        let thick = std.num.max(60.0, p.h * 0.24)
+        let phase = 1.1 * i.to_f32()
+        let d = effects.backgrounds.common.wave_band_path(-120.0, p.w + 120.0, 12.0, base, amp, wr, phase, thick)
+        let l = blood_motion.layer.path(d)
+        let c0 = cols[i % 6u64]
+        let c1 = cols[(i + 2u64) % 6u64]
+        let a = std.num.min(0.8, 0.5 * p.intensity)
+        l.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(c0, c1).angle(20.0).stops_of([
+            blood_motion.color.stop(0.0, c0.with_alpha(a * 0.85)),
+            blood_motion.color.stop(0.5, pal.bg.with_alpha(a * 0.35)),
+            blood_motion.color.stop(1.0, c1.with_alpha(a))
+        ])))
+        if p.speed > 0.001 {
+            let per = effects.backgrounds.common.period_of(p, 4.2 + 0.9 * i.to_f32())
+            l.animate(.X, effects.backgrounds.common.osc(0.0, 70.0 + 20.0 * i.to_f32(), per, phase, 3u64))
+        }
+        out.push(l)
+    }
+    out
+}

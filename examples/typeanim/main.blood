@@ -1,0 +1,408 @@
+/// TypeAnim gallery: two contact-sheet scenes (16 labelled tiles each) showing every
+/// `effects/typeanim` text animator and builder, plus a steady timeline that wipes from
+/// sheet A to sheet B.
+namespace examples.typeanim
+
+fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn base_scene(duration: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 832u64, 30u64, duration)
+    sc.background(col("#0a0f1f"))
+    let bg = blood_motion.layer.rect(1280.0, 832.0)
+    bg.move_to(640.0, 416.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#0a0f1f"), col("#141b36")).angle(135.0)))
+    sc.add(bg)
+    sc
+}
+
+fn tile_bg(mut sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook, x: f32, y: f32, label: str) {
+    let card = blood_motion.layer.round_rect(297.0, 185.0, 16.0)
+    card.move_to(x + 148.5, y + 92.5)
+    card.fill(col("#111831"))
+    card.stroke(col("#232f52"), 1.5)
+    sc.add(card)
+    let lab = blood_motion.layer.text(label, 13.0, "regular")
+    lab.move_to(x + 13.0, y + 9.0)
+    lab.anchor(.TopLeft)
+    lab.fill(col("#8ea0c9"))
+    sc.add(lab)
+}
+
+fn grp(items: Vec<blood_motion.layer.Layer>, cx: f32, cy: f32) -> blood_motion.layer.Layer {
+    let g = blood_motion.layer.group(items)
+    g.move_to(cx, cy)
+    g
+}
+
+fn add_all(mut sc: blood_motion.scene.Scene, items: Vec<blood_motion.layer.Layer>) {
+    for l in items.view_of() { sc.add(l.clone()) }
+}
+
+fn enter_fade_pop(mut l: blood_motion.layer.Layer, at: f32, dur: f32) {
+    l.start_at(at)
+    l.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(dur, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+}
+
+// ------------------------------------------------------------------ sheet A: animators + builders 1-10
+
+fn t_elastic(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = blood_motion.layer.text("SPRING", 44.0, "black")
+    l.move_to(cx, cy)
+    l.fill(col("#f8fafc"))
+    l.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.05, 0.2, blood_motion.ease.BOUNCY))
+    l.start_at(0.05)
+    sc.add(l)
+}
+
+fn t_back_out(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = blood_motion.layer.text("BACK OUT", 42.0, "black")
+    l.move_to(cx, cy)
+    l.fill(col("#a5b4fc"))
+    l.set_text_anim(effects.typeanim.anim_back_out.anim_back_out(0.035, 26.0, 0.5))
+    l.start_at(0.05)
+    sc.add(l)
+}
+
+fn t_drop_in(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = blood_motion.layer.text("DROP IN", 44.0, "black")
+    l.move_to(cx, cy)
+    l.fill(col("#f0abfc"))
+    l.set_text_anim(effects.typeanim.anim_drop_in.anim_drop_in(0.035, 80.0, 0.75))
+    l.start_at(0.05)
+    sc.add(l)
+}
+
+fn t_swing_in(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = blood_motion.layer.text("SWING", 46.0, "black")
+    l.move_to(cx, cy)
+    l.fill(col("#fde68a"))
+    l.set_text_anim(effects.typeanim.anim_swing_in.anim_swing_in(0.04, -75.0, 0.6))
+    l.start_at(0.05)
+    sc.add(l)
+}
+
+fn t_ripple(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = blood_motion.layer.text("RIPPLE", 42.0, "black")
+    l.move_to(cx, cy)
+    l.fill(col("#67e8f9"))
+    l.set_text_anim(effects.typeanim.anim_ripple.anim_ripple(0.06, 9.0, 0.8, 4.0))
+    l.start_at(0.05)
+    sc.add(l)
+}
+
+fn t_word_pop(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = blood_motion.layer.text("word spring", 40.0, "black")
+    l.move_to(cx, cy)
+    l.fill(col("#f8fafc"))
+    l.set_text_anim(effects.typeanim.anim_word_pop.anim_word_pop(0.16, 0.3, blood_motion.ease.BOUNCY))
+    l.start_at(0.05)
+    sc.add(l)
+}
+
+fn t_arc(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.arc_text.arc_text(fonts.clone(), "ON THE ARC", 22.0, "bold", 96.0, 140.0, col("#fde68a"), 0.035)
+    let g = grp(items, cx, cy - 18.0)
+    sc.add(g)
+}
+
+fn t_vertical(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.vertical_text.vertical_text(fonts.clone(), "VERT", 28.0, "black", col("#f0abfc"), 4.0, 0.07)
+    let g = grp(items, cx, cy + 2.0)
+    sc.add(g)
+}
+
+fn t_track_in(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.tracking.tracking_in(fonts.clone(), "TRACK IN", 38.0, "black", col("#a5b4fc"), 26.0, 0.025)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_track_out(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.tracking.tracking_out(fonts.clone(), "SPREAD", 36.0, "black", col("#67e8f9"), 16.0, 0.025)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_word_colors(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.word_colors.word_colors(fonts.clone(), "make it move", 32.0, "black", col("#f8fafc"), col("#818cf8"), col("#f472b6"), 0.14, 0.05)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_underline(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.underline_reveal.underline_reveal(fonts.clone(), "under each word", 26.0, "bold", col("#f8fafc"), col("#6366f1"), 0.15, 0.05)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_box(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.box_reveal.box_reveal(fonts.clone(), "boxed words", 26.0, "bold", col("#f8fafc"), col("#34d399"), 2.0, 0.15, 0.05)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_extrude(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let items = effects.typeanim.extrude3d.extrude3d("3D", 62.0, "black", 8u64, 1.4, 1.8, col("#f8fafc"), col("#4f46e5"), 0.05)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_shadow(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let items = effects.typeanim.long_shadow_text.long_shadow_text("SHADOW", 40.0, "black", col("#fde68a"), col("#7c3aed"), 14u64, 1.5, 2.0)
+    let g = grp(items, cx, cy)
+    g.start_at(0.05)
+    sc.add(g)
+}
+
+fn t_font_swap(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let items = effects.typeanim.font_swap.font_swap("answer", 46.0, "black", "regular", col("#f0abfc"), 0.05, 0.22, 11u64)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+// ------------------------------------------------------------------ sheet B: builders 11-26
+
+fn t_selection(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.selection_sweep.selection_sweep(fonts.clone(), "Select this", 30.0, "bold", col("#94a3b8"), col("#ffffff"), col("#4f46e5"), cx, cy, 0.05, 0.8)
+    add_all(mut sc, items)
+}
+
+fn t_masked(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.masked_slide_up.masked_slide_up(fonts.clone(), "masked words", 30.0, "black", col("#f8fafc"), cx, cy, 0.05, 0.12, 0.6)
+    add_all(mut sc, items)
+}
+
+fn t_gradient_wipe(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.gradient_text.gradient_wipe(fonts.clone(), "GRADIENT", 38.0, "black", col("#64748b"), col("#6366f1"), col("#ec4899"), 20.0, cx, cy, 0.05, 0.85)
+    add_all(mut sc, items)
+}
+
+fn t_outline(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let items = effects.typeanim.outline_text.outline_text("OUTLINE", 42.0, "black", col("#a5b4fc"), 2.0, col("#f8fafc"), 0.05)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_shimmer(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.shimmer_text.shimmer_text(fonts.clone(), "SHIMMER", 38.0, "black", col("#64748b"), col("#ffffff"), cx, cy, 0.05, 1.42)
+    add_all(mut sc, items)
+}
+
+fn t_scramble(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.scramble_text.scramble_text(fonts.clone(), "DECODE", 38.0, "black", col("#67e8f9"), 0.05, 0.85, 8u64, 42u64)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_text_mask(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let items = effects.typeanim.text_mask.text_mask("MASK", 58.0, "black", col("#6366f1"), col("#ec4899"), col("#fef08a"), cx, cy, 0.05, 2.2)
+    add_all(mut sc, items)
+}
+
+fn t_typewriter(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.typewriter_caret.typewriter_caret(fonts.clone(), "typing...", 26.0, "bold", col("#f8fafc"), col("#22c55e"), 0.05, 14.0)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_terminal(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.terminal.terminal(fonts.clone(), "blood build", "ok 24 modules", 13.0, "bold", 250.0, 132.0, col("#0f172a"), col("#e2e8f0"), col("#22c55e"), 0.05, 16.0)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_form_field(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.form_field.form_field(fonts.clone(), "Email", "hello@studio", 15.0, "bold", 236.0, 40.0, col("#1e293b"), col("#475569"), col("#f8fafc"), col("#6366f1"), 0.05, 18.0)
+    let g = grp(items, cx, cy + 4.0)
+    sc.add(g)
+}
+
+fn t_karaoke(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.karaoke_captions.karaoke_captions(fonts.clone(), "we build video", 19.0, "bold", 262.0, 48.0, col("#0f172a"), col("#cbd5e1"), col("#4f46e5"), col("#ffffff"), 0.05, 1.4)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_split_flap(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.split_flap.split_flap(fonts.clone(), "DEPART", 22.0, "black", 35.0, 46.0, col("#1f2937"), col("#f8fafc"), 0.05, 4u64, 0.11)
+    let g = grp(items, cx, cy + 4.0)
+    sc.add(g)
+}
+
+fn t_numbered(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.numbered_list.numbered_list(fonts.clone(), "Plan\nShoot\nShip", 17.0, "bold", col("#f8fafc"), col("#6366f1"), 0.2, 0.05)
+    let g = grp(items, cx, cy + 2.0)
+    sc.add(g)
+}
+
+fn t_count_up(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let items = effects.typeanim.count_up.count_up("$", "", 0.0, 250.0, 50.0, "black", col("#34d399"), 0.05, 0.9, 14u64)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_drop_cap(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32, fonts: blood_motion.layer.FontBook) {
+    let items = effects.typeanim.drop_cap.drop_cap(fonts.clone(), "Typography is the lead character.", 14.0, "regular", 54.0, col("#e2e8f0"), col("#f472b6"), 0.05)
+    let g = grp(items, cx, cy)
+    sc.add(g)
+}
+
+fn t_gradient(mut sc: blood_motion.scene.Scene, cx: f32, cy: f32) {
+    let l = effects.typeanim.gradient_text.gradient_text("FILLED", 44.0, "black", col("#6366f1"), col("#f472b6"), 15.0)
+    l.move_to(cx, cy)
+    enter_fade_pop(mut l, 0.05, 0.4)
+    sc.add(l)
+}
+
+fn tile_slot(idx: u64) -> (f32, f32) {
+    let c = idx % 4u64
+    let r = idx / 4u64
+    let x = 24.0 + c.to_f32() * 311.0
+    let y = 24.0 + r.to_f32() * 199.0
+    (x, y)
+}
+
+pub fn scene_a(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let sc = base_scene(4.0)
+    let (x, y) = tile_slot(0u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "anim_elastic")
+    t_elastic(mut sc, x + 148.5, y + 102.0)
+    let (x, y) = tile_slot(1u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "anim_back_out")
+    t_back_out(mut sc, x + 148.5, y + 102.0)
+    let (x, y) = tile_slot(2u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "anim_drop_in")
+    t_drop_in(mut sc, x + 148.5, y + 102.0)
+    let (x, y) = tile_slot(3u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "anim_swing_in")
+    t_swing_in(mut sc, x + 148.5, y + 102.0)
+    let (x, y) = tile_slot(4u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "anim_ripple")
+    t_ripple(mut sc, x + 148.5, y + 102.0)
+    let (x, y) = tile_slot(5u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "anim_word_pop")
+    t_word_pop(mut sc, x + 148.5, y + 102.0)
+    let (x, y) = tile_slot(6u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "arc_text")
+    t_arc(mut sc, x + 148.5, y + 100.0, fonts.clone())
+    let (x, y) = tile_slot(7u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "vertical_text")
+    t_vertical(mut sc, x + 148.5, y + 100.0, fonts.clone())
+    let (x, y) = tile_slot(8u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "tracking_in")
+    t_track_in(mut sc, x + 148.5, y + 102.0, fonts.clone())
+    let (x, y) = tile_slot(9u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "tracking_out")
+    t_track_out(mut sc, x + 148.5, y + 102.0, fonts.clone())
+    let (x, y) = tile_slot(10u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "word_colors")
+    t_word_colors(mut sc, x + 148.5, y + 102.0, fonts.clone())
+    let (x, y) = tile_slot(11u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "underline_reveal")
+    t_underline(mut sc, x + 148.5, y + 100.0, fonts.clone())
+    let (x, y) = tile_slot(12u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "box_reveal")
+    t_box(mut sc, x + 148.5, y + 102.0, fonts.clone())
+    let (x, y) = tile_slot(13u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "extrude3d")
+    t_extrude(mut sc, x + 148.5, y + 96.0)
+    let (x, y) = tile_slot(14u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "long_shadow_text")
+    t_shadow(mut sc, x + 148.5, y + 100.0)
+    let (x, y) = tile_slot(15u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "font_swap")
+    t_font_swap(mut sc, x + 148.5, y + 102.0)
+    sc
+}
+
+pub fn scene_b(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let sc = base_scene(4.0)
+    let (x, y) = tile_slot(0u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "selection_sweep")
+    t_selection(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(1u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "masked_slide_up")
+    t_masked(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(2u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "gradient_wipe")
+    t_gradient_wipe(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(3u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "outline_text")
+    t_outline(mut sc, x + 148.5, y + 104.0)
+    let (x, y) = tile_slot(4u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "shimmer_text")
+    t_shimmer(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(5u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "scramble_text")
+    t_scramble(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(6u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "text_mask")
+    t_text_mask(mut sc, x + 148.5, y + 104.0)
+    let (x, y) = tile_slot(7u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "gradient_text")
+    t_gradient(mut sc, x + 148.5, y + 104.0)
+    let (x, y) = tile_slot(8u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "typewriter_caret")
+    t_typewriter(mut sc, x + 148.5, y + 102.0, fonts.clone())
+    let (x, y) = tile_slot(9u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "terminal")
+    t_terminal(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(10u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "form_field")
+    t_form_field(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(11u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "karaoke_captions")
+    t_karaoke(mut sc, x + 148.5, y + 104.0, fonts.clone())
+    let (x, y) = tile_slot(12u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "split_flap")
+    t_split_flap(mut sc, x + 148.5, y + 100.0, fonts.clone())
+    let (x, y) = tile_slot(13u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "numbered_list")
+    t_numbered(mut sc, x + 160.0, y + 102.0, fonts.clone())
+    let (x, y) = tile_slot(14u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "count_up")
+    t_count_up(mut sc, x + 148.5, y + 104.0)
+    let (x, y) = tile_slot(15u64)
+    tile_bg(mut sc, fonts.clone(), x, y, "drop_cap")
+    t_drop_cap(mut sc, x + 148.5, y + 108.0, fonts.clone())
+    sc
+}
+
+pub fn gallery(fonts: blood_motion.layer.FontBook) -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 832u64, 30u64)
+    tl.add(scene_a(fonts.clone()))
+    tl.link(blood_motion.timeline.wipe(0.4, 0.0, 0.05))
+    tl.add(scene_b(fonts))
+    tl
+}
+
+fn has_arg(args: [str], needle: str) -> bool {
+    for a in args { if a == needle { return true } }
+    false
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    if has_arg(args, "mp4") {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, gallery(fonts), fonts)? }
+    } else if has_arg(args, "sheet-b") {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, scene_b(fonts), fonts)? }
+    } else {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, scene_a(fonts), fonts)? }
+    }
+}

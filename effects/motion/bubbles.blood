@@ -1,0 +1,45 @@
+/// Bubbles: translucent outlined rings rising through a `spread`-wide column, wobbling in size
+/// and x as they climb; like `snow`, each flake is split into pass-aligned layers for looping.
+namespace effects.motion.bubbles
+
+pub fn bubbles(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count * 2u64)
+    let span = pr.spread
+    let height = pr.spread * 0.75
+    let margin = pr.size * 3.0 + 8.0
+    let i: u64 = 0u64
+    while i < pr.count {
+        let x0 = pr.x + effects.motion.rng.signed(pr.seed, i, 1u64) * span
+        let v = pr.speed * (0.35 + 0.55 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let sway = pr.size * (0.7 + 2.0 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let sway_f = 0.35 + 0.7 * effects.motion.rng.unit(pr.seed, i, 4u64)
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 5u64)
+        let r = pr.size * (0.55 + 0.9 * effects.motion.rng.unit(pr.seed, i, 6u64))
+        let y_start = pr.y + height * 0.5 + margin
+        let y_end = pr.y - height * 0.5 - margin
+        let period = (y_start - y_end) / v
+        let phase_span = if period < pr.duration { period } else { pr.duration }
+        let phi = effects.motion.rng.unit(pr.seed, i, 7u64) * phase_span
+        let color = effects.motion.preset.tone(pr, i)
+        let pass: u64 = 0u64
+        while phi + pass.to_f32() * period < pr.duration {
+            let l = blood_motion.layer.circle(r)
+            l.fill(color.with_alpha(0.12))
+            l.stroke(color, pr.size * 0.16)
+            l.start_at(phi + pass.to_f32() * period)
+            l.animate(.X, effects.motion.kinetics.wave(x0, sway, sway_f, phase, period, 6u64))
+            l.animate(.Y, effects.motion.kinetics.ramp(y_start, y_end, period))
+            l.animate(.Scale, effects.motion.kinetics.pulse(0.92, 0.16, sway_f * 1.3, phase, period, 6u64))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(period * 0.15, pr.alpha),
+                blood_motion.track.k(period * 0.85, pr.alpha),
+                blood_motion.track.k(period, 0.0),
+            ]))
+            out.push(l)
+            pass += 1u64
+        }
+        i += 1u64
+    }
+    out
+}

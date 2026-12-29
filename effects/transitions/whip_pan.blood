@@ -1,0 +1,13 @@
+/// Whip pan with directional motion blur: both shots streak along the pan axis while they
+/// cross each other.
+namespace effects.transitions.whip_pan
+
+/// Horizontal whip pan (frame travels left).
+pub fn whip_pan(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.whip_pan(duration, 0.0, 42.0).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}
+
+/// Vertical whip pan (frame travels up).
+pub fn whip_pan_vertical(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.whip_pan(duration, 90.0, 42.0).with_ease(blood_motion.ease.IN_OUT_CUBIC)
+}

@@ -1,0 +1,58 @@
+/// Blueprint grid — minor and major grid lines with crosshair ticks at major intersections and
+/// corner crop marks. The grid drifts one cell at a time and wraps seamlessly.
+namespace effects.backgrounds.blueprint_grid
+
+pub fn layers(p: effects.backgrounds.common.Params) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    out.push(effects.backgrounds.common.wash(p, 160.0))
+    let pal = p.palette
+    let s = std.num.max(10.0, 28.0 / std.num.max(0.08, p.density))
+    let major = 5u64
+    let cols = (p.w / s).to_u64() + 2u64
+    let rows = (p.h / s).to_u64() + 2u64
+    let lines: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(cols + rows + 40u64)
+    let lw: f32 = 1.0
+    for i in 0..cols {
+        let x = i.to_f32() * s
+        let is_major = i % major == 0u64
+        let l = blood_motion.layer.rect(if is_major { 1.6 } else { lw }, p.h + s * 2.0)
+        l.move_to(x, p.h * 0.5)
+        l.fill(pal.ink.with_alpha(if is_major { 0.28 } else { 0.10 }))
+        lines.push(l)
+        if is_major {
+            let tick = blood_motion.layer.rect(9.0, 1.2)
+            tick.move_to(x, 20.0)
+            tick.fill(pal.a.with_alpha(0.65))
+            lines.push(tick)
+        }
+    }
+    for j in 0..rows {
+        let y = j.to_f32() * s
+        let is_major = j % major == 0u64
+        let l = blood_motion.layer.rect(p.w + s * 2.0, if is_major { 1.6 } else { lw })
+        l.move_to(p.w * 0.5, y)
+        l.fill(pal.ink.with_alpha(if is_major { 0.28 } else { 0.10 }))
+        lines.push(l)
+        if is_major {
+            let tick = blood_motion.layer.rect(1.2, 9.0)
+            tick.move_to(20.0, y)
+            tick.fill(pal.a.with_alpha(0.65))
+            lines.push(tick)
+            let cross_h = blood_motion.layer.rect(7.0, 1.4)
+            cross_h.move_to(20.0, y)
+            cross_h.fill(pal.a.with_alpha(0.65))
+            lines.push(cross_h)
+        }
+    }
+    let g = blood_motion.layer.group(lines)
+    g.move_to(0.0, 0.0)
+    if p.speed > 0.001 {
+        let per = effects.backgrounds.common.period_of(p, 9.0)
+        g.animate(.X, effects.backgrounds.common.loop_ramp(0.0, -s, per, 20u64))
+        g.animate(.Y, effects.backgrounds.common.loop_ramp(0.0, -s, per * 1.25, 20u64))
+    }
+    out.push(g)
+    // corner glow
+    effects.backgrounds.common.push_blob(mut out, p.w * 0.85, p.h * 0.15, std.num.max(p.w, p.h) * 0.35, pal.a, 0.16, 5)
+    out
+}

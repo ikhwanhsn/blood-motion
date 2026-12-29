@@ -1,0 +1,37 @@
+namespace effects.uikit.feedback_tests
+
+test "toast draws background, disc, icon, title and message" {
+    let t = effects.uikit.feedback.toast(effects.uikit.feedback.ToastOpts {})
+    assert t.len() == 5u64
+    assert t[0u64].fx.len() == 1u64
+    let with_action = effects.uikit.feedback.toast(effects.uikit.feedback.ToastOpts { action: "Undo", glyph: "heart" })
+    assert with_action.len() > t.len()
+}
+
+test "banner is a gradient bar with a white CTA pill" {
+    let b = effects.uikit.feedback.banner(effects.uikit.feedback.BannerOpts {})
+    assert b.len() == 5u64
+    assert b[0u64].fill is .Gradient { .. }
+    let no_cta = effects.uikit.feedback.banner(effects.uikit.feedback.BannerOpts { cta: "", message: "" })
+    assert no_cta.len() == 2u64
+}
+
+test "tooltip width follows label and badge honours dot" {
+    let t1 = effects.uikit.feedback.tooltip(effects.uikit.feedback.TooltipOpts { label: "Hi" })
+    let t2 = effects.uikit.feedback.tooltip(effects.uikit.feedback.TooltipOpts { label: "A much longer label" })
+    assert t2[0u64].kind is .Rect { .. }
+    assert t2.len() == 3u64 && t1.len() == 3u64
+    let b = effects.uikit.feedback.badge(effects.uikit.feedback.BadgeOpts { label: "", dot: true })
+    assert b.len() == 2u64
+    let b2 = effects.uikit.feedback.badge(effects.uikit.feedback.BadgeOpts { label: "Pro", dot: true })
+    assert b2.len() == 3u64
+}
+
+test "chip row centres chips and highlights the active one" {
+    let ch = effects.uikit.feedback.chip(effects.uikit.feedback.ChipOpts { active: true })
+    assert ch.len() == 2u64
+    let row = effects.uikit.feedback.chip_row(effects.uikit.feedback.ChipsOpts { active: 1u64 })
+    assert row.len() == 6u64
+    assert row[0u64].x < 0.0 && row[4u64].x > 0.0
+    assert row[2u64].x > row[0u64].x && row[2u64].x < row[4u64].x
+}

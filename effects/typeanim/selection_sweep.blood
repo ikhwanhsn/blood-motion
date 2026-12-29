@@ -1,0 +1,48 @@
+/// `selection_sweep`: a selection highlight sweeps left-to-right behind a line of text,
+/// turning the glyphs inside the band to the highlight ink. Masks are in frame coordinates,
+/// so pass the absolute centre `(cx, cy)`.
+namespace effects.typeanim.selection_sweep
+
+pub fn selection_sweep(fonts: blood_motion.layer.FontBook, content: str, px: f32, font: str, ink: blood_motion.color.Rgba, hi_ink: blood_motion.color.Rgba, hi: blood_motion.color.Rgba, cx: f32, cy: f32, at: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let tw = effects.typeanim.common.text_width(fonts.clone(), font.clone(), content.clone(), px, 0.0)
+    let hl_w = tw + px * 0.3
+    let hl_h = px * 1.24
+    let pad = px * 0.03
+    let base = blood_motion.layer.text(content.clone(), px, font.clone())
+    base.move_to(cx, cy)
+    base.fill(ink)
+    base.start_at(at)
+    base.animate(.Opacity, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.3, 1.0, blood_motion.ease.OUT_CUBIC),
+    ]))
+    out.push(base)
+
+    let sweep = blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, cx - hl_w * 1.1, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(dur, cx),
+    ])
+    let box = blood_motion.layer.round_rect(hl_w, hl_h, px * 0.12)
+    box.move_to(cx, cy)
+    box.fill(hi)
+    box.start_at(at)
+    let bm = blood_motion.layer.mask(blood_motion.shapes.rect(hl_w, hl_h, 0.0))
+    bm.x = cx - hl_w * 1.1
+    bm.y = cy - pad
+    bm.anims = [blood_motion.layer.anim(.X, sweep.clone())]
+    box.set_mask(bm)
+    out.push(box)
+
+    let top = blood_motion.layer.text(content, px, font)
+    top.move_to(cx, cy)
+    top.fill(hi_ink)
+    top.start_at(at)
+    let tm = blood_motion.layer.mask(blood_motion.shapes.rect(hl_w, hl_h, 0.0))
+    tm.x = cx - hl_w * 1.1
+    tm.y = cy - pad
+    tm.anims = [blood_motion.layer.anim(.X, sweep)]
+    top.set_mask(tm)
+    out.push(top)
+    out
+}

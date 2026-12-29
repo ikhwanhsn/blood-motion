@@ -1,0 +1,33 @@
+/// `font_swap`: mid-word font swap flicker — the same word alternates between two faces on a
+/// deterministic interval (swaps + 1 layers), ending on face B.
+namespace effects.typeanim.font_swap
+
+pub fn font_swap(content: str, px: f32, font_a: str, font_b: str, fill: blood_motion.color.Rgba, at: f32, interval: f32, swaps: u64) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(swaps + 2u64)
+    let k: u64 = 0u64
+    while k <= swaps {
+        let use_a = k % 2u64 == 0u64 && k < swaps
+        let face = if use_a { font_a.clone() } else { font_b.clone() }
+        let l = blood_motion.layer.text(content.clone(), px, face)
+        l.fill(fill)
+        l.start_at(at)
+        let t0 = k.to_f32() * interval
+        let t1 = (k + 1u64).to_f32() * interval
+        if k == swaps {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(t0, 1.0),
+            ]))
+        } else {
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(t0, 1.0),
+                blood_motion.track.ke(t0, 1.0, blood_motion.ease.HOLD),
+                blood_motion.track.k(t1, 0.0),
+            ]))
+        }
+        out.push(l)
+        k += 1u64
+    }
+    out
+}

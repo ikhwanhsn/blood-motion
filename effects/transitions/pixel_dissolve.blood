@@ -1,0 +1,13 @@
+/// Pixel / mosaic block dissolve: square cells flip to the incoming shot in a deterministic
+/// hash order.
+namespace effects.transitions.pixel_dissolve
+
+/// 28-column mosaic block dissolve.
+pub fn pixel_dissolve(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.pixel_dissolve(duration, 28u64, 11u64)
+}
+
+/// Coarser mosaic block dissolve with a custom cell count and seed.
+pub fn mosaic_dissolve(duration: f32, cells: u64) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.pixel_dissolve(duration, cells, 23u64)
+}

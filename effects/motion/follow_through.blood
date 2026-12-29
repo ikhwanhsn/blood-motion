@@ -1,0 +1,20 @@
+/// Follow-through / overshoot: spring-baked tracks that travel from an offset to the target and
+/// overshoot before settling. `follow_through` builds the raw track; `follow_layer` wraps a layer
+/// so it springs into place from an offset.
+namespace effects.motion.follow_through
+
+pub fn follow_through(from: f32, to: f32, sp: blood_motion.ease.Spring) -> blood_motion.track.Track {
+    blood_motion.track.spring_track(0.0, from, to, sp)
+}
+
+/// Raw spring track for a layer that arrives from `(dx, dy)` px away.
+pub fn follow_layer(l: blood_motion.layer.Layer, dx: f32, dy: f32, sp: blood_motion.ease.Spring) -> blood_motion.layer.Layer {
+    let child = l.clone()
+    child.x = 0.0
+    child.y = 0.0
+    let g = blood_motion.layer.group([child])
+    g.move_to(l.x, l.y)
+    g.animate(.X, blood_motion.track.spring_track(0.0, dx, 0.0, sp))
+    g.animate(.Y, blood_motion.track.spring_track(0.0, dy, 0.0, sp))
+    g
+}

@@ -1,0 +1,704 @@
+/// Inputs and layout controls: search bar, command palette, keycaps/shortcut hint, toggle,
+/// checkbox, radio, slider, progress bar, stepper, tabs, list/table rows, schedule time
+/// slots (10:30 AM / 12:00 PM / 3:30 PM / 5:00 PM) and a calendar grid.
+namespace effects.uikit.inputs
+
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+pub struct SearchBarOpts {
+    pub w: f32 = 520.0
+    pub h: f32 = 58.0
+    pub placeholder: str = "Ask anything..."
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.MUTED
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+    pub send: bool = true
+    pub px: f32 = 17.0
+}
+
+/// The reference search pill: white rounded input with a leading search glyph and a blue
+/// circular send button.
+pub fn search_bar(o: SearchBarOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(7)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let ic = effects.uikit.icons.icon("search", o.h * 0.36, effects.uikit.theme.INK_SOFT, 0.0)
+    let pi = effects.uikit.theme.place(ic, -o.w * 0.5 + 30.0, 0.0)
+    for l in pi.view_of() { out.push(l.clone()) }
+    let ph = effects.uikit.theme.txt_left(o.placeholder, o.px, "regular", o.fg)
+    ph.move_to(-o.w * 0.5 + 52.0, -o.px * 0.62)
+    out.push(ph)
+    if o.send {
+        let sr = o.h * 0.5 - 7.0
+        let sx = o.w * 0.5 - o.h * 0.5
+        let disc = blood_motion.layer.circle(sr)
+        disc.move_to(sx, 0.0)
+        disc.fill(o.accent)
+        out.push(disc)
+        let ai = effects.uikit.icons.icon("arrow-up", sr * 1.15, blood_motion.color.WHITE, 0.0)
+        let pa = effects.uikit.theme.place(ai, sx, 0.0)
+        for l in pa.view_of() { out.push(l.clone()) }
+    }
+    out
+}
+
+pub struct CommandPaletteOpts {
+    pub w: f32 = 560.0
+    pub placeholder: str = "Type a command or search..."
+    pub items: Vec<str> = []
+    pub active: u64 = 0u64
+    pub hints: Vec<str> = []
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+    pub px: f32 = 17.0
+}
+
+/// A command palette / spotlight panel: search row on top, divider, then a list of commands
+/// with an active row highlighted and optional right-aligned shortcut pills.
+pub fn command_palette(o: CommandPaletteOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(24)
+    let items: Vec<str> = if o.items.len() > 0u64 { o.items.clone() } else {
+        let d: Vec<str> = ["Schedule a meeting", "Summarize my inbox", "Draft a reply", "Find a file"]
+        d
+    }
+    let n = items.len()
+    let row_h = 46.0
+    let row_gap = 6.0
+    let header = 64.0
+    let h = header + 14.0 + n.to_f32() * (row_h + row_gap) + 8.0
+    let bg = blood_motion.layer.round_rect(o.w, h, 24.0)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let top = -h * 0.5
+    let ic = effects.uikit.icons.icon("search", 20.0, effects.uikit.theme.INK_SOFT, 0.0)
+    let pi = effects.uikit.theme.place(ic, -o.w * 0.5 + 30.0, top + header * 0.5)
+    for l in pi.view_of() { out.push(l.clone()) }
+    let ph = effects.uikit.theme.txt_left(o.placeholder, o.px, "regular", effects.uikit.theme.MUTED)
+    ph.move_to(-o.w * 0.5 + 52.0, top + header * 0.5 - o.px * 0.62)
+    out.push(ph)
+    let div = blood_motion.layer.rect(o.w - 32.0, 1.5)
+    div.move_to(0.0, top + header)
+    div.fill(effects.uikit.theme.LINE)
+    out.push(div)
+    for i in 0..n {
+        let ry = top + header + 14.0 + i.to_f32() * (row_h + row_gap) + row_h * 0.5
+        let active = i == o.active
+        if active {
+            let row = blood_motion.layer.round_rect(o.w - 24.0, row_h, 14.0)
+            row.move_to(0.0, ry)
+            row.fill(effects.uikit.theme.LAVENDER)
+            out.push(row)
+        }
+        let ix = -o.w * 0.5 + 38.0
+        let sq = blood_motion.layer.round_rect(28.0, 28.0, 8.0)
+        sq.move_to(ix, ry)
+        sq.fill(o.accent.with_alpha(if active { 0.18 } else { 0.09 }))
+        out.push(sq)
+        let glyph = effects.uikit.icons.icon("sparkle", 15.0, o.accent, 0.0)
+        let pg = effects.uikit.theme.place(glyph, ix, ry)
+        for l in pg.view_of() { out.push(l.clone()) }
+        let label = effects.uikit.theme.txt_left(items[i], 15.0, "bold", if active { effects.uikit.theme.INK } else { effects.uikit.theme.INK_SOFT })
+        label.move_to(-o.w * 0.5 + 64.0, ry - 9.0)
+        out.push(label)
+        if o.hints.len() > i && o.hints[i].len() > 0u64 {
+            let hw = effects.uikit.theme.text_w(o.hints[i], 11.0) + 16.0
+            let pill = blood_motion.layer.round_rect(hw, 24.0, 7.0)
+            pill.move_to(o.w * 0.5 - 18.0 - hw * 0.5, ry)
+            pill.fill(effects.uikit.theme.SURFACE_SOFT)
+            pill.stroke(effects.uikit.theme.LINE, 1.2)
+            out.push(pill)
+            let ht = effects.uikit.theme.txt(o.hints[i], 11.0, "bold", effects.uikit.theme.MUTED)
+            ht.move_to(o.w * 0.5 - 18.0 - hw * 0.5, ry)
+            out.push(ht)
+        }
+    }
+    out
+}
+
+pub struct KeycapOpts {
+    pub label: str = "K"
+    pub h: f32 = 34.0
+    pub px: f32 = 13.0
+    pub min_w: f32 = 34.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub edge: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub font: str = "bold"
+}
+
+/// A keyboard keycap: rounded cap with a subtle raised bottom edge and a centred label.
+pub fn keycap(o: KeycapOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let w = std.num.max(o.min_w, effects.uikit.theme.text_w(o.label, o.px) + 20.0)
+    let base = blood_motion.layer.round_rect(w, o.h, 8.0)
+    base.move_to(0.0, 2.5)
+    base.fill(o.edge)
+    out.push(base)
+    let cap = blood_motion.layer.round_rect(w, o.h, 8.0)
+    cap.fill(o.fill)
+    cap.stroke(effects.uikit.theme.LINE, 1.2)
+    out.push(cap)
+    out.push(effects.uikit.theme.txt(o.label, o.px, o.font, o.fg))
+    out
+}
+
+pub struct ShortcutOpts {
+    pub keys: Vec<str> = []
+    pub label: str = "to search"
+    pub h: f32 = 34.0
+    pub gap: f32 = 6.0
+    pub px: f32 = 13.0
+}
+
+/// A row of keycaps followed by a muted hint label, e.g. `Ctrl` + `K` to search.
+pub fn shortcut_hint(o: ShortcutOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let keys: Vec<str> = if o.keys.len() > 0u64 { o.keys.clone() } else {
+        let d: Vec<str> = ["Ctrl", "K"]
+        d
+    }
+    let widths: Vec<f32> = Vec.with_capacity<f32>(keys.len())
+    let mut_total: f32 = 0.0
+    for k in keys.view_of() {
+        let w = std.num.max(34.0, effects.uikit.theme.text_w(k, o.px) + 20.0)
+        widths.push(w)
+        mut_total += w
+    }
+    mut_total += o.gap * (keys.len().to_f32() - 1.0)
+    let disp_px: f32 = 13.0
+    let label_w = if o.label.len() > 0u64 { effects.uikit.theme.text_w(o.label, disp_px) + 10.0 } else { 0.0 }
+    let mut_x = -(mut_total + label_w) * 0.5
+    for i in 0..keys.len() {
+        let key_label = keys[i].clone()
+        let kc = keycap(KeycapOpts { label: key_label, h: o.h, px: o.px })
+        let placed = effects.uikit.theme.place(kc, mut_x + widths[i] * 0.5, 0.0)
+        for l in placed.view_of() { out.push(l.clone()) }
+        mut_x += widths[i] + o.gap
+    }
+    if o.label.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.label, disp_px, "regular", effects.uikit.theme.MUTED)
+        t.move_to(mut_x + 4.0, -disp_px * 0.62)
+        out.push(t)
+    }
+    out
+}
+
+pub struct ToggleOpts {
+    pub w: f32 = 56.0
+    pub h: f32 = 32.0
+    pub on: bool = true
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub off_fill: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub knob: blood_motion.color.Rgba = blood_motion.color.WHITE
+    pub shadow: bool = true
+}
+
+/// Pill toggle switch with a raised white knob in the on or off position.
+pub fn toggle(o: ToggleOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let track = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    track.fill(if o.on { o.fill } else { o.off_fill })
+    out.push(track)
+    let r = o.h * 0.5 - 3.0
+    let k = blood_motion.layer.circle(r)
+    k.move_to(if o.on { o.w * 0.5 - o.h * 0.5 } else { -o.w * 0.5 + o.h * 0.5 }, 0.0)
+    k.fill(o.knob)
+    if o.shadow { k.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(k)
+    out
+}
+
+pub struct CheckOpts {
+    pub size: f32 = 24.0
+    pub checked: bool = true
+    pub label: str = ""
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub px: f32 = 15.0
+    pub font: str = "regular"
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+}
+
+/// Checkbox with optional label to the right.
+pub fn checkbox(o: CheckOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let box_l = blood_motion.layer.round_rect(o.size, o.size, o.size * 0.26)
+    if o.checked {
+        box_l.fill(o.fill)
+    } else {
+        box_l.fill(effects.uikit.theme.SURFACE)
+        box_l.stroke(effects.uikit.theme.MUTED, 1.6)
+    }
+    out.push(box_l)
+    if o.checked {
+        let ic = effects.uikit.icons.icon("check", o.size * 0.64, blood_motion.color.WHITE, o.size * 0.09)
+        for l in ic.view_of() { out.push(l.clone()) }
+    }
+    if o.label.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.label, o.px, o.font, o.fg)
+        t.move_to(o.size * 0.5 + 12.0, -o.px * 0.62)
+        out.push(t)
+    }
+    out
+}
+
+pub struct RadioOpts {
+    pub size: f32 = 24.0
+    pub selected: bool = true
+    pub label: str = ""
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub px: f32 = 15.0
+    pub font: str = "regular"
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+}
+
+/// Radio button: outlined ring with an inner accent dot when selected.
+pub fn radio(o: RadioOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(4)
+    let ring = blood_motion.layer.circle(o.size * 0.5)
+    if o.selected {
+        ring.stroke(o.fill, 2.0)
+    } else {
+        ring.stroke(effects.uikit.theme.MUTED, 1.6)
+    }
+    out.push(ring)
+    if o.selected {
+        let dot = blood_motion.layer.circle(o.size * 0.24)
+        dot.fill(o.fill)
+        out.push(dot)
+    }
+    if o.label.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.label, o.px, o.font, o.fg)
+        t.move_to(o.size * 0.5 + 12.0, -o.px * 0.62)
+        out.push(t)
+    }
+    out
+}
+
+pub struct SliderOpts {
+    pub w: f32 = 420.0
+    pub h: f32 = 8.0
+    pub value: f32 = 0.72
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub track: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub bubble: str = "$207"
+    pub start_label: str = "$50"
+    pub end_label: str = "$250"
+    pub knob: blood_motion.color.Rgba = blood_motion.color.WHITE
+    pub shadow: bool = true
+}
+
+/// Budget slider from the reference: grey rail, blue filled portion, white knob with blue
+/// ring, floating value bubble and min/max labels.
+pub fn slider(o: SliderOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(10)
+    let v = clamp01(o.value)
+    let rail = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    rail.fill(o.track)
+    out.push(rail)
+    let fill_w = o.w * v
+    if fill_w > o.h {
+        let fl = blood_motion.layer.round_rect(fill_w, o.h, o.h * 0.5)
+        fl.move_to(-o.w * 0.5 + fill_w * 0.5, 0.0)
+        fl.fill(o.fill)
+        out.push(fl)
+    }
+    let kx = -o.w * 0.5 + fill_w
+    let knob = blood_motion.layer.circle(13.0)
+    knob.move_to(kx, 0.0)
+    knob.fill(o.knob)
+    knob.stroke(o.fill, 3.0)
+    if o.shadow { knob.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(knob)
+    if o.bubble.len() > 0u64 {
+        let bw = effects.uikit.theme.text_w(o.bubble, 13.0) + 22.0
+        let bx = std.num.max(-o.w * 0.5 + bw * 0.5, std.num.min(o.w * 0.5 - bw * 0.5, kx))
+        let bub = blood_motion.layer.round_rect(bw, 30.0, 15.0)
+        bub.move_to(bx, -34.0)
+        bub.fill(effects.uikit.theme.INK)
+        out.push(bub)
+        let bt = effects.uikit.theme.txt(o.bubble, 13.0, "bold", blood_motion.color.WHITE)
+        bt.move_to(bx, -34.0)
+        out.push(bt)
+    }
+    if o.start_label.len() > 0u64 {
+        let st = effects.uikit.theme.txt_left(o.start_label, 12.0, "regular", effects.uikit.theme.MUTED)
+        st.move_to(-o.w * 0.5, 22.0)
+        out.push(st)
+    }
+    if o.end_label.len() > 0u64 {
+        let et = effects.uikit.theme.txt_right(o.end_label, 12.0, "regular", effects.uikit.theme.MUTED)
+        et.move_to(o.w * 0.5 - effects.uikit.theme.text_w(o.end_label, 12.0), 22.0)
+        out.push(et)
+    }
+    out
+}
+
+pub struct ProgressOpts {
+    pub w: f32 = 360.0
+    pub h: f32 = 10.0
+    pub value: f32 = 0.68
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub track: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub label: str = ""
+}
+
+/// Rounded progress bar. The fill is a round-capped trimmed line, so it can be revealed
+/// edge-to-edge with `progress_anim`.
+pub fn progress_bar(o: ProgressOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let v = clamp01(o.value)
+    let track = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    track.fill(o.track)
+    out.push(track)
+    let len = o.w - o.h
+    let line = blood_motion.layer.line(len, 0.0)
+    line.move_to(-o.w * 0.5 + o.h * 0.5, 0.0)
+    line.stroke(o.fill, o.h)
+    line.trim_end = v
+    out.push(line)
+    if o.label.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.label, 12.0, "bold", effects.uikit.theme.INK_SOFT)
+        t.move_to(-o.w * 0.5, -o.h * 0.5 - 22.0)
+        out.push(t)
+    }
+    out
+}
+
+/// Progress bar whose fill reveals from 0 to `value` over `dur` seconds after `delay`.
+pub fn progress_anim(o: ProgressOpts, delay: f32, dur: f32) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let v = clamp01(o.value)
+    let track = blood_motion.layer.round_rect(o.w, o.h, o.h * 0.5)
+    track.fill(o.track)
+    out.push(track)
+    let len = o.w - o.h
+    let line = blood_motion.layer.line(len, 0.0)
+    line.move_to(-o.w * 0.5 + o.h * 0.5, 0.0)
+    line.stroke(o.fill, o.h)
+    line.trim_end = 0.0
+    line.start_at(delay)
+    line.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, 0.0, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(dur, v),
+    ]))
+    out.push(line)
+    if o.label.len() > 0u64 {
+        let t = effects.uikit.theme.txt_left(o.label, 12.0, "bold", effects.uikit.theme.INK_SOFT)
+        t.move_to(-o.w * 0.5, -o.h * 0.5 - 22.0)
+        out.push(t)
+    }
+    out
+}
+
+pub struct StepperOpts {
+    pub steps: Vec<str> = []
+    pub current: u64 = 1u64
+    pub spacing: f32 = 150.0
+    pub r: f32 = 18.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub todo_fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub line: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub mute: blood_motion.color.Rgba = effects.uikit.theme.MUTED
+    pub px: f32 = 13.0
+}
+
+/// Wizard stepper: numbered circles joined by connectors with labels underneath.
+pub fn stepper(o: StepperOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(16)
+    let steps: Vec<str> = if o.steps.len() > 0u64 { o.steps.clone() } else {
+        let d: Vec<str> = ["Details", "Schedule", "Review", "Done"]
+        d
+    }
+    let n = steps.len()
+    let total = o.spacing * (n.to_f32() - 1.0)
+    for i in 0..n - 1u64 {
+        let cx = -total * 0.5 + o.spacing * (i.to_f32() + 0.5)
+        let cw = o.spacing - o.r * 2.0 - 12.0
+        let link = blood_motion.layer.round_rect(cw, 3.0, 1.5)
+        link.move_to(cx, 0.0)
+        link.fill(if i < o.current { o.fill } else { o.line })
+        out.push(link)
+    }
+    let mut_x = -total * 0.5
+    for i in 0..n {
+        let done = i < o.current
+        let cur = i == o.current
+        if cur {
+            let halo = blood_motion.layer.circle(o.r + 6.0)
+            halo.move_to(mut_x, 0.0)
+            halo.fill(o.fill.with_alpha(0.16))
+            out.push(halo)
+        }
+        let c = blood_motion.layer.circle(o.r)
+        c.move_to(mut_x, 0.0)
+        if done || cur {
+            c.fill(o.fill)
+            if cur { c.stroke(o.fill.with_alpha(0.25), 0.0) }
+        } else {
+            c.fill(o.todo_fill)
+            c.stroke(o.line, 2.0)
+        }
+        out.push(c)
+        let num = effects.uikit.theme.txt("${i + 1u64}", 14.0, "bold", if done || cur { blood_motion.color.WHITE } else { o.mute })
+        num.move_to(mut_x, 0.0)
+        out.push(num)
+        let lbl = effects.uikit.theme.txt(steps[i], o.px, if cur { "bold" } else { "regular" }, if done || cur { o.fg } else { o.mute })
+        lbl.move_to(mut_x, o.r + 22.0)
+        out.push(lbl)
+        mut_x += o.spacing
+    }
+    out
+}
+
+pub struct TabsOpts {
+    pub labels: Vec<str> = []
+    pub active: u64 = 0u64
+    pub w: f32 = 420.0
+    pub h: f32 = 48.0
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.MUTED
+    pub active_fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub line: blood_motion.color.Rgba = effects.uikit.theme.LINE
+    pub px: f32 = 15.0
+    pub font: str = "bold"
+}
+
+/// Underline tab bar: muted labels with an accent indicator under the active tab.
+pub fn tabs(o: TabsOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let labels: Vec<str> = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let d: Vec<str> = ["Overview", "Activity", "Settings"]
+        d
+    }
+    let n = labels.len()
+    let base = blood_motion.layer.round_rect(o.w, 2.0, 1.0)
+    base.move_to(0.0, o.h * 0.5 - 1.0)
+    base.fill(o.line)
+    out.push(base)
+    let slot = o.w / n.to_f32()
+    let active = if o.active < n { o.active } else { 0u64 }
+    let ind = blood_motion.layer.round_rect(std.num.min(slot * 0.5, effects.uikit.theme.text_w(labels[active], o.px) + 24.0), 3.5, 1.75)
+    ind.move_to(-o.w * 0.5 + slot * (active.to_f32() + 0.5), o.h * 0.5 - 1.75)
+    ind.fill(o.accent)
+    out.push(ind)
+    for i in 0..n {
+        let t = effects.uikit.theme.txt(labels[i], o.px, o.font, if i == active { o.active_fg } else { o.fg })
+        t.move_to(-o.w * 0.5 + slot * (i.to_f32() + 0.5), -2.0)
+        out.push(t)
+    }
+    out
+}
+
+pub struct ListRowsOpts {
+    pub w: f32 = 480.0
+    pub row_h: f32 = 62.0
+    pub header_h: f32 = 34.0
+    pub titles: Vec<str> = []
+    pub subtitles: Vec<str> = []
+    pub values: Vec<str> = []
+    pub headers: Vec<str> = []
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub shadow: bool = true
+}
+
+/// Table / list rows card: optional header row, leading avatar dot, title + subtitle,
+/// trailing value and hairline dividers.
+pub fn list_rows(o: ListRowsOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(40)
+    let titles: Vec<str> = if o.titles.len() > 0u64 { o.titles.clone() } else {
+        let d: Vec<str> = ["Design review", "Weekly sync", "Launch checklist", "User interviews"]
+        d
+    }
+    let n = titles.len()
+    let hh = if o.headers.len() > 0u64 { o.header_h } else { 0.0 }
+    let h = hh + n.to_f32() * o.row_h
+    let bg = blood_motion.layer.round_rect(o.w, h, 22.0)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let top = -h * 0.5
+    if o.headers.len() > 0u64 {
+        let ht = effects.uikit.theme.txt_left(o.headers[0u64], 12.0, "bold", effects.uikit.theme.MUTED)
+        ht.move_to(-o.w * 0.5 + 24.0, top + 12.0)
+        out.push(ht)
+        if o.headers.len() > 1u64 {
+            let hv = effects.uikit.theme.txt_right(o.headers[1u64], 12.0, "bold", effects.uikit.theme.MUTED)
+            hv.move_to(o.w * 0.5 - 24.0 - effects.uikit.theme.text_w(o.headers[1u64], 12.0), top + 12.0)
+            out.push(hv)
+        }
+    }
+    let palette: Vec<blood_motion.color.Rgba> = [o.accent, effects.uikit.theme.PINK, effects.uikit.theme.MINT, effects.uikit.theme.AMBER]
+    for i in 0..n {
+        let cy = top + hh + i.to_f32() * o.row_h + o.row_h * 0.5
+        let ax = -o.w * 0.5 + 24.0 + 16.0
+        let disc = blood_motion.layer.circle(16.0)
+        disc.move_to(ax, cy)
+        disc.fill(palette[i % 4u64].with_alpha(0.2))
+        out.push(disc)
+        let dot = blood_motion.layer.circle(5.0)
+        dot.move_to(ax, cy)
+        dot.fill(palette[i % 4u64])
+        out.push(dot)
+        let t = effects.uikit.theme.txt_left(titles[i], 15.0, "bold", effects.uikit.theme.INK)
+        t.move_to(ax + 28.0, cy - 17.0)
+        out.push(t)
+        if o.subtitles.len() > i {
+            let s = effects.uikit.theme.txt_left(o.subtitles[i], 12.0, "regular", effects.uikit.theme.MUTED)
+            s.move_to(ax + 28.0, cy + 2.0)
+            out.push(s)
+        }
+        if o.values.len() > i {
+            let v = effects.uikit.theme.txt_right(o.values[i], 14.0, "bold", effects.uikit.theme.INK_SOFT)
+            v.move_to(o.w * 0.5 - 24.0 - effects.uikit.theme.text_w(o.values[i], 14.0), cy - 9.0)
+            out.push(v)
+        }
+        if i + 1u64 < n {
+            let div = blood_motion.layer.rect(o.w - 48.0 - 44.0, 1.2)
+            div.move_to(22.0, cy + o.row_h * 0.5)
+            div.fill(effects.uikit.theme.LINE)
+            out.push(div)
+        }
+    }
+    out
+}
+
+pub struct ScheduleSlotsOpts {
+    pub w: f32 = 560.0
+    pub headline: str = "Schedule a meeting for tomorrow."
+    pub times: Vec<str> = []
+    pub selected: u64 = 1u64
+    pub card_h: f32 = 74.0
+    pub gap: f32 = 12.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub selected_fill: blood_motion.color.Rgba = effects.uikit.theme.SELECTED
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub font: str = "bold"
+    pub px: f32 = 17.0
+    pub shadow: bool = true
+}
+
+/// The reference schedule picker: headline + ellipsis, then four rounded time cards
+/// ("10:30 AM", "12:00 PM", "3:30 PM", "5:00 PM") with the selected one in light blue-grey.
+pub fn schedule_slots(o: ScheduleSlotsOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(16)
+    let times: Vec<str> = if o.times.len() > 0u64 { o.times.clone() } else {
+        let d: Vec<str> = ["10:30 AM", "12:00 PM", "3:30 PM", "5:00 PM"]
+        d
+    }
+    let n = times.len()
+    let h = 40.0 + 16.0 + o.card_h
+    let top = -h * 0.5
+    let head = effects.uikit.theme.txt_left(o.headline, 26.0, "bold", o.fg)
+    head.move_to(-o.w * 0.5, top)
+    out.push(head)
+    for k in 0..3u64 {
+        let d = blood_motion.layer.circle(3.5)
+        d.move_to(o.w * 0.5 - 26.0 + k.to_f32() * 11.0, top + 16.0)
+        d.fill(effects.uikit.theme.MUTED)
+        out.push(d)
+    }
+    let cw = (o.w - o.gap * (n.to_f32() - 1.0)) / n.to_f32()
+    let cy = top + 40.0 + 16.0 + o.card_h * 0.5
+    for i in 0..n {
+        let cx = -o.w * 0.5 + cw * 0.5 + i.to_f32() * (cw + o.gap)
+        let sel = i == o.selected
+        let c = blood_motion.layer.round_rect(cw, o.card_h, 20.0)
+        c.move_to(cx, cy)
+        c.fill(if sel { o.selected_fill } else { o.fill })
+        if sel {
+            c.stroke(o.accent.with_alpha(0.75), 2.0)
+        } else if o.shadow {
+            c.add_fx(effects.uikit.theme.shadow_tight())
+        }
+        out.push(c)
+        let t = effects.uikit.theme.txt(times[i], o.px, o.font, if sel { o.fg } else { effects.uikit.theme.INK_SOFT })
+        t.move_to(cx, cy)
+        out.push(t)
+    }
+    out
+}
+
+pub struct CalendarOpts {
+    pub w: f32 = 420.0
+    pub title: str = "December 2026"
+    pub weekdays: Vec<str> = []
+    pub days: u64 = 31u64
+    pub start_offset: u64 = 2u64
+    pub selected: u64 = 17u64
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub ink: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub muted: blood_motion.color.Rgba = effects.uikit.theme.MUTED
+    pub cell: f32 = 46.0
+    pub shadow: bool = true
+}
+
+/// Month calendar grid with weekday header, day numbers and a highlighted selected day.
+pub fn calendar_grid(o: CalendarOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(48)
+    let weekdays: Vec<str> = if o.weekdays.len() > 0u64 { o.weekdays.clone() } else {
+        let d: Vec<str> = ["S", "M", "T", "W", "T", "F", "S"]
+        d
+    }
+    let cells_total = o.start_offset + o.days
+    let rows = (cells_total + 6u64) / 7u64
+    let h = 104.0 + rows.to_f32() * o.cell + 18.0
+    let bg = blood_motion.layer.round_rect(o.w, h, 24.0)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let top = -h * 0.5
+    let pad = 24.0
+    let title_t = effects.uikit.theme.txt_left(o.title, 17.0, "bold", o.ink)
+    title_t.move_to(-o.w * 0.5 + pad, top + 20.0)
+    out.push(title_t)
+    for k in 0..2u64 {
+        let glyph = if k == 0u64 { "chevron-left" } else { "chevron-right" }
+        let ic = effects.uikit.icons.icon(glyph, 16.0, o.muted, 0.0)
+        let p = effects.uikit.theme.place(ic, o.w * 0.5 - pad - 26.0 + k.to_f32() * 26.0, top + 32.0)
+        for l in p.view_of() { out.push(l.clone()) }
+    }
+    let col_w = (o.w - pad * 2.0) / 7.0
+    let x0 = -o.w * 0.5 + pad + col_w * 0.5
+    let head_y = top + 74.0
+    for i in 0..7u64 {
+        let wd = if weekdays.len() > i { weekdays[i].clone() } else { "".clone() }
+        let t = effects.uikit.theme.txt(wd, 12.0, "bold", o.muted)
+        t.move_to(x0 + i.to_f32() * col_w, head_y)
+        out.push(t)
+    }
+    let grid_top = top + 104.0
+    for s in 0..rows * 7u64 {
+        let row = s / 7u64
+        let col = s % 7u64
+        let day_i = s + 1u64
+        if day_i > o.start_offset {
+            let day = day_i - o.start_offset
+            if day <= o.days {
+                let cx = x0 + col.to_f32() * col_w
+                let cy = grid_top + row.to_f32() * o.cell + o.cell * 0.5
+                let sel = day == o.selected
+                if sel {
+                    let disc = blood_motion.layer.circle(o.cell * 0.44)
+                    disc.move_to(cx, cy)
+                    disc.fill(o.accent)
+                    out.push(disc)
+                }
+                let dt = effects.uikit.theme.txt("${day}", 14.0, if sel { "bold" } else { "regular" }, if sel { blood_motion.color.WHITE } else { o.ink })
+                dt.move_to(cx, cy)
+                out.push(dt)
+            }
+        }
+    }
+    out
+}

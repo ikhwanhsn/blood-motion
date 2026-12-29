@@ -1,0 +1,12 @@
+namespace effects.typeanim.extrude3d_tests
+
+test "extrude3d returns depth copies behind the front face, offset along the extrusion vector" {
+    let lay = effects.typeanim.extrude3d.extrude3d("3D", 80.0, "bold", 6u64, 1.5, 2.0, blood_motion.color.WHITE, blood_motion.color.hex("#4f46e5"), 0.0)
+    assert lay.len() == 7u64
+    assert lay[0u64].x > 8.0
+    assert lay[5u64].y > 1.5
+    assert lay[6u64].x == 0.0
+    let sc = lay[6u64].anims[0u64].track
+    assert sc.sample(0.0) < 0.8
+    assert std.f32.abs(sc.sample(2.0) - 1.0) < 0.02
+}

@@ -1,0 +1,58 @@
+namespace effects.uikit.dashboard_tests
+
+test "search result card shows favicon, title, url, snippet and badge" {
+    let s = effects.uikit.dashboard.search_result(effects.uikit.dashboard.SearchResultOpts {})
+    assert s.len() == 8u64
+    let bare = effects.uikit.dashboard.search_result(effects.uikit.dashboard.SearchResultOpts { label: "" })
+    assert bare.len() == 6u64
+}
+
+test "map pin draws pin, hole, ground and optional label" {
+    let m = effects.uikit.dashboard.map_pin(effects.uikit.dashboard.MapPinOpts {})
+    assert m.len() == 3u64
+    let labelled = effects.uikit.dashboard.map_pin(effects.uikit.dashboard.MapPinOpts { label: "Studio", ground: false })
+    assert labelled.len() == 4u64
+}
+
+test "rating stars fill the rounded rating count" {
+    let r = effects.uikit.dashboard.rating_stars(effects.uikit.dashboard.RatingOpts { rating: 4.8 })
+    assert r.len() == 6u64
+    let none = effects.uikit.dashboard.rating_stars(effects.uikit.dashboard.RatingOpts { rating: 0.0, show_count: false })
+    assert none.len() == 5u64
+}
+
+test "notification bell draws badge and animates a wobble" {
+    let b = effects.uikit.dashboard.notification_bell(effects.uikit.dashboard.BellOpts {})
+    assert b.len() == 5u64
+    let no_count = effects.uikit.dashboard.notification_bell(effects.uikit.dashboard.BellOpts { count: "" })
+    assert no_count.len() == 3u64
+    let a = effects.uikit.dashboard.bell_anim(effects.uikit.dashboard.BellOpts {}, 0.2, 1.4, 2u64)
+    assert a.len() == 1u64
+    assert a[0u64].from == 0.2
+    assert a[0u64].anims.len() == 1u64
+}
+
+test "sidebar shell lays out sidebar nav and dashboard tiles" {
+    let s = effects.uikit.dashboard.sidebar_shell(effects.uikit.dashboard.SidebarShellOpts {})
+    assert s.len() >= 32u64
+    let s2 = effects.uikit.dashboard.sidebar_shell(effects.uikit.dashboard.SidebarShellOpts { items: ["Home"], active: 0u64 })
+    assert s2.len() < s.len()
+}
+
+test "chart panel bars grow with staggered animation" {
+    let c = effects.uikit.dashboard.chart_panel(effects.uikit.dashboard.ChartPanelOpts {})
+    assert c.len() == 16u64
+    let a = effects.uikit.dashboard.chart_anim(effects.uikit.dashboard.ChartPanelOpts { bars: [0.5, 0.9] }, 0.3, 0.5)
+    assert a.len() == 10u64
+    assert a[8u64].from == 0.3
+    assert a[9u64].from > 0.33
+}
+
+test "orbit ring builds rings, icon group and centre tile and can spin" {
+    let r = effects.uikit.dashboard.orbit_ring(effects.uikit.dashboard.OrbitOpts { count: 4u64 })
+    assert r.len() == 5u64
+    assert r[2u64].kind is .Group { .. }
+    let sp = effects.uikit.dashboard.orbit_spin(effects.uikit.dashboard.OrbitOpts { count: 4u64 }, 1.0, 6.0)
+    assert sp.len() == 5u64
+    assert sp[2u64].anims.len() == 1u64
+}

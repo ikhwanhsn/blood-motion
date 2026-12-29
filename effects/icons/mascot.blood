@@ -1,0 +1,104 @@
+/// The blob mascot: a soft round body with two dot eyes, rosy cheeks and a small smile.
+/// `mascot` is the static mark; `mascot_animated` adds a deterministic idle bob and periodic
+/// blinks (no wall-clock, no randomness) driven by layer tracks.
+namespace effects.icons.mascot
+
+fn ink() -> blood_motion.color.Rgba { blood_motion.color.hex("#17171c") }
+
+fn body_pen(size: f32) -> effects.icons.geom.Pen {
+    let p = effects.icons.geom.Pen.new(size)
+    p.m(12.0, 3.6)
+    p.c(18.0, 3.6, 21.6, 7.6, 21.2, 13.0)
+    p.c(20.8, 18.6, 17.0, 21.6, 12.0, 21.4)
+    p.c(6.6, 21.2, 2.8, 18.0, 3.0, 12.6)
+    p.c(3.2, 7.0, 6.8, 3.6, 12.0, 3.6)
+    p.z()
+    p
+}
+
+fn eyes_pen(size: f32) -> effects.icons.geom.Pen {
+    let p = effects.icons.geom.Pen.new(size)
+    p.circle(9.0, 12.4, 1.15)
+    p.circle(15.0, 12.4, 1.15)
+    p
+}
+
+fn smile_pen(size: f32) -> effects.icons.geom.Pen {
+    let p = effects.icons.geom.Pen.new(size)
+    p.arc(12.0, 14.4, 3.2, 25.0, 155.0, true)
+    p
+}
+
+fn cheek_pen(size: f32, x: f32) -> effects.icons.geom.Pen {
+    let p = effects.icons.geom.Pen.new(size)
+    p.ellipse(x, 15.6, 1.5, 0.9)
+    p
+}
+
+/// Static blob mascot as one group layer centred on (0, 0).
+pub fn mascot(size: f32, body: blood_motion.color.Rgba, accent: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let b = blood_motion.layer.path(body_pen(size).d)
+    b.fill(body)
+    kids.push(b)
+    let cl = blood_motion.layer.path(cheek_pen(size, 6.6).d)
+    cl.fill(accent)
+    cl.alpha(0.55)
+    kids.push(cl)
+    let cr = blood_motion.layer.path(cheek_pen(size, 17.4).d)
+    cr.fill(accent)
+    cr.alpha(0.55)
+    kids.push(cr)
+    let e = blood_motion.layer.path(eyes_pen(size).d)
+    e.fill(ink())
+    kids.push(e)
+    let s = blood_motion.layer.path(smile_pen(size).d)
+    s.stroke(ink(), std.num.max(1.2, size * 0.042))
+    kids.push(s)
+    blood_motion.layer.group(kids)
+}
+
+fn blink_track(period: f32) -> blood_motion.track.Track {
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(24)
+    keys.push(blood_motion.track.k(0.0, 1.0))
+    let t: f32 = 1.05
+    while t < 9.0 {
+        keys.push(blood_motion.track.k(t, 1.0))
+        keys.push(blood_motion.track.k(t + 0.05, 0.0))
+        keys.push(blood_motion.track.k(t + 0.1, 1.0))
+        t += std.num.max(0.4, period)
+    }
+    blood_motion.track.Track.of(keys.view_of())
+}
+
+/// Mascot with an idle bob (`amp` px up, `period` s) and a blink every `period` seconds after
+/// the first second.
+pub fn mascot_animated(size: f32, body: blood_motion.color.Rgba, accent: blood_motion.color.Rgba, amp: f32, period: f32) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let b = blood_motion.layer.path(body_pen(size).d)
+    b.fill(body)
+    kids.push(b)
+    let cl = blood_motion.layer.path(cheek_pen(size, 6.6).d)
+    cl.fill(accent)
+    cl.alpha(0.55)
+    kids.push(cl)
+    let cr = blood_motion.layer.path(cheek_pen(size, 17.4).d)
+    cr.fill(accent)
+    cr.alpha(0.55)
+    kids.push(cr)
+    let blink = blink_track(period)
+    let eyes = blood_motion.layer.path(eyes_pen(size).d)
+    eyes.fill(ink())
+    eyes.animate(.Opacity, blink.clone())
+    kids.push(eyes)
+    let s = blood_motion.layer.path(smile_pen(size).d)
+    s.stroke(ink(), std.num.max(1.2, size * 0.042))
+    kids.push(s)
+    let inner = blood_motion.layer.group(kids)
+    inner.loop_float(-amp, period)
+    let wrap: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(1)
+    wrap.push(inner)
+    blood_motion.layer.group(wrap)
+}
+
+pub fn has_animation() -> bool { true }

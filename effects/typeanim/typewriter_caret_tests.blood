@@ -1,0 +1,14 @@
+namespace effects.typeanim.typewriter_caret_tests
+
+test "typewriter caret types per character and blinks the block cursor" {
+    let fb = blood_motion.layer.FontBook.new()
+    let lay = effects.typeanim.typewriter_caret.typewriter_caret(fb, "hello", 48.0, "bold", blood_motion.color.WHITE, blood_motion.color.hex("#22c55e"), 0.0, 10.0)
+    assert lay.len() == 2u64
+    assert lay[0u64].text_anim is .Some
+    let blink = lay[1u64].anims[0u64].track
+    assert blink.sample(0.2) > 0.9
+    assert blink.sample(0.7) < 0.1
+    assert blink.sample(1.2) > 0.9
+    assert lay[0u64].text_anim is .Some
+    assert lay[0u64].from == 0.0
+}

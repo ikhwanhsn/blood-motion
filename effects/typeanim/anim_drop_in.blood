@@ -1,0 +1,23 @@
+/// `anim_drop_in`: per-character drop from above with a bounce settle and a slight spin.
+namespace effects.typeanim.anim_drop_in
+
+pub fn anim_drop_in(stagger: f32, drop: f32, dur: f32) -> blood_motion.layer.TextAnim {
+    blood_motion.layer.TextAnim {
+        unit: .Char,
+        stagger,
+        x: .None,
+        y: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, -drop, blood_motion.ease.OUT_BOUNCE),
+            blood_motion.track.k(dur, 0.0),
+        ])),
+        scale: .None,
+        rotate: .Some(blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, -18.0, blood_motion.ease.OUT_CUBIC),
+            blood_motion.track.k(dur, 0.0),
+        ])),
+        opacity: .Some(blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(dur * 0.25, 1.0),
+        ])),
+    }
+}

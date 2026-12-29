@@ -1,0 +1,222 @@
+/// Inline feedback & status components: toast/notification, gradient banner, tooltip,
+/// badge and chip row.
+namespace effects.uikit.feedback
+
+pub struct ToastOpts {
+    pub w: f32 = 380.0
+    pub h: f32 = 88.0
+    pub radius: f32 = 22.0
+    pub title: str = "Message sent"
+    pub message: str = "Your team will see it right away."
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub accent: blood_motion.color.Rgba = effects.uikit.theme.GREEN
+    pub glyph: str = "check"
+    pub shadow: bool = true
+    pub action: str = ""
+}
+
+/// Toast notification: rounded white card with a tinted status disc, title and message.
+pub fn toast(o: ToastOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill(o.fill)
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_card()) }
+    out.push(bg)
+    let cx = -o.w * 0.5 + 22.0 + 20.0
+    let disc_l = blood_motion.layer.circle(20.0)
+    disc_l.move_to(cx, 0.0)
+    disc_l.fill(o.accent.with_alpha(0.16))
+    out.push(disc_l)
+    let ic = effects.uikit.icons.icon(o.glyph, 20.0, o.accent, 2.2)
+    let placed = effects.uikit.theme.place(ic, cx, 0.0)
+    for l in placed.view_of() { out.push(l.clone()) }
+    let tx = -o.w * 0.5 + 22.0 + 54.0
+    let title_t = effects.uikit.theme.txt_left(o.title, 16.0, "bold", effects.uikit.theme.INK)
+    title_t.move_to(tx, -o.h * 0.5 + 20.0)
+    out.push(title_t)
+    if o.message.len() > 0u64 {
+        let msg_t = effects.uikit.theme.txt_left(o.message, 13.0, "regular", effects.uikit.theme.MUTED)
+        msg_t.move_to(tx, -o.h * 0.5 + 46.0)
+        out.push(msg_t)
+    }
+    if o.action.len() > 0u64 {
+        let at = effects.uikit.theme.txt(o.action, 14.0, "bold", effects.uikit.theme.ACCENT)
+        at.move_to(o.w * 0.5 - 28.0 - effects.uikit.theme.text_w(o.action, 14.0) * 0.5, 0.0)
+        out.push(at)
+    }
+    out
+}
+
+pub struct BannerOpts {
+    pub w: f32 = 640.0
+    pub h: f32 = 76.0
+    pub radius: f32 = 20.0
+    pub title: str = "New version available"
+    pub message: str = "Restart to pick up the latest improvements."
+    pub cta: str = "Update"
+    pub from: blood_motion.color.Rgba = effects.uikit.theme.ACCENT_DEEP
+    pub to: blood_motion.color.Rgba = effects.uikit.theme.VIOLET
+    pub shadow: bool = true
+}
+
+/// Full-width gradient banner with title, message and a white CTA pill.
+pub fn banner(o: BannerOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(5)
+    let bg = blood_motion.layer.round_rect(o.w, o.h, o.radius)
+    bg.fill_paint(effects.uikit.theme.grad(o.from, o.to, 0.0))
+    if o.shadow { bg.add_fx(blood_motion.layer.shadow(0.0, 12.0, 26.0, 0.22)) }
+    out.push(bg)
+    let x = -o.w * 0.5 + 26.0
+    let title_t = effects.uikit.theme.txt_left(o.title, 17.0, "bold", blood_motion.color.WHITE)
+    title_t.move_to(x, -o.h * 0.5 + 16.0)
+    out.push(title_t)
+    if o.message.len() > 0u64 {
+        let msg_t = effects.uikit.theme.txt_left(o.message, 13.0, "regular", blood_motion.color.WHITE.with_alpha(0.82))
+        msg_t.move_to(x, -o.h * 0.5 + 42.0)
+        out.push(msg_t)
+    }
+    if o.cta.len() > 0u64 {
+        let bw = effects.uikit.theme.text_w(o.cta, 14.0) + 34.0
+        let bh = 38.0
+        let btn = blood_motion.layer.round_rect(bw, bh, bh * 0.5)
+        btn.move_to(o.w * 0.5 - 22.0 - bw * 0.5, 0.0)
+        btn.fill(blood_motion.color.WHITE)
+        out.push(btn)
+        let bt = effects.uikit.theme.txt(o.cta, 14.0, "bold", o.from)
+        bt.move_to(o.w * 0.5 - 22.0 - bw * 0.5, 0.0)
+        out.push(bt)
+    }
+    out
+}
+
+pub struct TooltipOpts {
+    pub label: str = "Add to calendar"
+    pub h: f32 = 42.0
+    pub px: f32 = 14.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.DARK
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub arrow: bool = true
+    pub font: str = "bold"
+}
+
+/// Dark rounded tooltip bubble with a small pointer underneath.
+pub fn tooltip(o: TooltipOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let w = effects.uikit.theme.text_w(o.label, o.px) + 30.0
+    let bg = blood_motion.layer.round_rect(w, o.h, 10.0)
+    bg.fill(o.fill)
+    bg.add_fx(effects.uikit.theme.shadow_tight())
+    out.push(bg)
+    out.push(effects.uikit.theme.txt(o.label, o.px, o.font, o.fg))
+    if o.arrow {
+        let a = blood_motion.layer.rect(11.0, 11.0)
+        a.move_to(0.0, o.h * 0.5 - 1.0)
+        a.rotate_to(45.0)
+        a.fill(o.fill)
+        out.push(a)
+    }
+    out
+}
+
+pub struct BadgeOpts {
+    pub label: str = "New"
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.ACCENT
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub px: f32 = 12.0
+    pub h: f32 = 24.0
+    pub dot: bool = false
+    pub font: str = "bold"
+}
+
+/// Small pill badge with an optional leading dot.
+pub fn badge(o: BadgeOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(3)
+    let w = if o.label.len() > 0u64 { effects.uikit.theme.text_w(o.label, o.px) + 22.0 + (if o.dot { 12.0 } else { 0.0 }) } else { o.h }
+    let bg = blood_motion.layer.round_rect(w, o.h, o.h * 0.5)
+    bg.fill(o.fill)
+    out.push(bg)
+    let shift: f32 = if o.dot { 6.0 } else { 0.0 }
+    if o.dot {
+        let d = blood_motion.layer.circle(o.h * 0.16)
+        d.move_to(-w * 0.5 + 12.0, 0.0)
+        d.fill(o.fg)
+        out.push(d)
+    }
+    if o.label.len() > 0u64 {
+        let t = effects.uikit.theme.txt(o.label, o.px, o.font, o.fg)
+        t.move_to(shift, 0.0)
+        out.push(t)
+    }
+    out
+}
+
+pub struct ChipOpts {
+    pub label: str = "T-shirt"
+    pub active: bool = false
+    pub h: f32 = 40.0
+    pub px: f32 = 15.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub active_fill: blood_motion.color.Rgba = effects.uikit.theme.SELECTED
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub font: str = "regular"
+    pub shadow: bool = false
+}
+
+/// A single rounded chip/tag pill. Active chips use the light blue-grey fill.
+pub fn chip(o: ChipOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let w = effects.uikit.theme.text_w(o.label, o.px) + 34.0
+    let bg = blood_motion.layer.round_rect(w, o.h, o.h * 0.5)
+    bg.fill(if o.active { o.active_fill } else { o.fill })
+    if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+    out.push(bg)
+    out.push(effects.uikit.theme.txt(o.label, o.px, o.font, o.fg))
+    out
+}
+
+pub struct ChipsOpts {
+    pub labels: Vec<str> = []
+    pub active: u64 = 0u64
+    pub h: f32 = 40.0
+    pub gap: f32 = 10.0
+    pub px: f32 = 15.0
+    pub fill: blood_motion.color.Rgba = effects.uikit.theme.SURFACE
+    pub active_fill: blood_motion.color.Rgba = effects.uikit.theme.SELECTED
+    pub fg: blood_motion.color.Rgba = effects.uikit.theme.INK
+    pub font: str = "regular"
+    pub shadow: bool = false
+}
+
+/// A horizontal row of chips, centred on the origin, with the `active` chip highlighted.
+pub fn chip_row(o: ChipsOpts) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(16)
+    let labels: Vec<str> = if o.labels.len() > 0u64 { o.labels.clone() } else {
+        let d: Vec<str> = ["T-shirt", "Shirts", "Pants"]
+        d
+    }
+    let widths: Vec<f32> = Vec.with_capacity<f32>(labels.len())
+    let mut_total: f32 = 0.0
+    for l in labels.view_of() {
+        let w = effects.uikit.theme.text_w(l, o.px) + 34.0
+        widths.push(w)
+        mut_total += w
+    }
+    mut_total += o.gap * (labels.len().to_f32() - 1.0)
+    let mut_x = -mut_total * 0.5
+    let i: u64 = 0u64
+    for l in labels.view_of() {
+        let w = widths[i]
+        let is_active = i == o.active
+        let bg = blood_motion.layer.round_rect(w, o.h, o.h * 0.5)
+        bg.move_to(mut_x + w * 0.5, 0.0)
+        bg.fill(if is_active { o.active_fill } else { o.fill })
+        if o.shadow { bg.add_fx(effects.uikit.theme.shadow_tight()) }
+        out.push(bg)
+        let t = effects.uikit.theme.txt(l, o.px, o.font, o.fg)
+        t.move_to(mut_x + w * 0.5, 0.0)
+        out.push(t)
+        mut_x += w + o.gap
+        i += 1u64
+    }
+    out
+}

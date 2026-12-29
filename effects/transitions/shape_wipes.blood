@@ -1,0 +1,48 @@
+/// Geometric shape wipes: iris, diamond, stripes, checkerboard, diagonal, barn doors,
+/// clock/radial, star and box reveals.
+namespace effects.transitions.shape_wipes
+
+/// Circular iris opening from the centre.
+pub fn iris_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 0u64, 0.03, 0.0)
+}
+
+/// Diamond expanding from the centre.
+pub fn diamond_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 1u64, 0.03, 0.0)
+}
+
+/// Eight horizontal bands sweeping in alternating directions.
+pub fn stripes_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 2u64, 0.02, 0.0)
+}
+
+/// Checkerboard cells popping in an alternating staggered order.
+pub fn checkerboard_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 3u64, 0.015, 0.0)
+}
+
+/// 45-degree diagonal wipe with a soft edge.
+pub fn diagonal_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 4u64, 0.05, 0.0)
+}
+
+/// Two vertical panels parting from the centre line.
+pub fn barn_doors(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 5u64, 0.015, 0.0)
+}
+
+/// Clock / radial sweep starting at 12 o'clock.
+pub fn clock_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 6u64, 0.03, 0.0)
+}
+
+/// Five-pointed star mask growing from the centre.
+pub fn star_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 7u64, 0.03, 0.0)
+}
+
+/// Rectangular box opening from the centre.
+pub fn box_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.shape_wipe(duration, 8u64, 0.03, 0.0)
+}
