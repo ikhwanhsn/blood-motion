@@ -1,0 +1,88 @@
+/// Karaoke word highlight: every word sits in the bar with a dim base layer, and a rounded
+/// accent pill with ink text lights up on that word's own start/end timestamps.
+namespace effects.captions.caption_karaoke
+
+pub fn render_cue(c: effects.captions.caption.Cue, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let cr = effects.captions.format.caption_rect(f)
+    let words = effects.captions.caption.words_of(c)
+    if words.len() == 0u64 { return out }
+    let gap = px * 0.26
+    let line_h = px * 1.26
+    let max_w = cr.w - px * 1.6
+    let boxes = effects.captions.layout.layout_word_boxes(fonts.clone(), font.clone(), words.clone(), px, max_w, gap, line_h)
+    if boxes.len() == 0u64 { return out }
+    let cx = cr.cx()
+    let cy = cr.cy()
+    let dur = c.duration()
+    let min_x = 0.0
+    let max_x = 0.0
+    let min_y = 0.0
+    let max_y = 0.0
+    let first = true
+    for b in boxes.view_of() {
+        let lx = b.x - b.w * 0.5
+        let rx = b.x + b.w * 0.5
+        let ty = b.y - line_h * 0.5
+        let by = b.y + line_h * 0.5
+        if first {
+            min_x = lx; max_x = rx; min_y = ty; max_y = by; first = false
+        } else {
+            if lx < min_x { min_x = lx }
+            if rx > max_x { max_x = rx }
+            if ty < min_y { min_y = ty }
+            if by > max_y { max_y = by }
+        }
+    }
+    let pad_x = px * 0.55
+    let pad_y = px * 0.38
+    let box_w = std.num.min(cr.w, (max_x - min_x) + pad_x * 2.0)
+    let box_h = (max_y - min_y) + pad_y * 2.0
+    let bar = blood_motion.layer.round_rect(box_w, box_h, px * 0.26)
+    bar.move_to(cx, cy)
+    bar.fill(th.bg)
+    bar.time(c.start, c.end)
+    bar.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.18, 0.14))
+    out.push(bar)
+    for b in boxes.view_of() {
+        let wx = cx + b.x
+        let wy = cy + b.y
+        let base = blood_motion.layer.text(b.text.clone(), px, font.clone())
+        base.move_to(wx, wy)
+        base.fill(th.fg)
+        base.alpha(0.82)
+        base.time(c.start, c.end)
+        base.animate(.Opacity, effects.captions.render_common.enter_opacity())
+        out.push(base)
+    }
+    for b in boxes.view_of() {
+        let wx = cx + b.x
+        let wy = cy + b.y
+        let t0 = std.num.max(0.0, b.start - c.start)
+        let t1 = std.num.min(dur, std.num.max(b.end - c.start, t0 + 0.08))
+        let win = effects.captions.render_common.active_window(t0, t1)
+        let pill = blood_motion.layer.round_rect(b.w + px * 0.32, px * 1.10, px * 0.18)
+        pill.move_to(wx, wy)
+        pill.fill(th.accent)
+        pill.time(c.start, c.end)
+        pill.animate(.Opacity, win.clone())
+        out.push(pill)
+        let lit = blood_motion.layer.text(b.text.clone(), px, font.clone())
+        lit.move_to(wx, wy)
+        lit.fill(th.hi_ink)
+        lit.time(c.start, c.end)
+        lit.animate(.Opacity, win)
+        out.push(lit)
+    }
+    out
+}
+
+pub fn render(caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(caps.len() * 8u64)
+    for c in caps.cues.view_of() {
+        for l in render_cue(c.clone(), fonts.clone(), f.clone(), font.clone(), px, th.clone()).view_of() {
+            out.push(l.clone())
+        }
+    }
+    out
+}

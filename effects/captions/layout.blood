@@ -1,0 +1,96 @@
+/// Text measurement, line wrapping and word-box layout for burn-in captions and title cards.
+/// Uses the supplied FontBook when the face is loaded and falls back to a deterministic width
+/// estimate otherwise, so layout works in headless tests too.
+namespace effects.captions.layout
+
+pub struct Line {
+    pub text: str
+    pub width: f32
+}
+
+pub struct WordBox {
+    pub text: str
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub start: f32
+    pub end: f32
+}
+
+pub fn measure(fonts: blood_motion.layer.FontBook, font: str, content: str, px: f32, tracking: f32) -> f32 {
+    effects.typeanim.common.text_width(fonts, font, content, px, tracking)
+}
+
+/// Greedy word wrap: joins words with single spaces and starts a new line when the measured
+/// width would exceed `max_w`. A single over-long word occupies its own line.
+pub fn wrap_words(fonts: blood_motion.layer.FontBook, font: str, words: Vec<str>, px: f32, max_w: f32) -> Vec<Line> {
+    let out: Vec<Line> = Vec.with_capacity<Line>(4)
+    let gap = px * 0.26
+    let cur = ""
+    let cur_w: f32 = 0.0
+    for w in words.view_of() {
+        let ww = measure(fonts.clone(), font.clone(), w.clone(), px, 0.0)
+        let need = if cur.len() == 0u64 { ww } else { cur_w + gap + ww }
+        if cur.len() > 0u64 && need > max_w {
+            out.push(Line { text: cur.clone(), width: cur_w })
+            cur = ""
+            cur_w = 0.0
+        }
+        if cur.len() > 0u64 { cur.push(" ") }
+        cur.push(w.clone())
+        cur_w = if cur_w == 0.0 { ww } else { cur_w + gap + ww }
+    }
+    if cur.len() > 0u64 { out.push(Line { text: cur.clone(), width: cur_w }) }
+    out
+}
+
+/// Lays out timed words into wrapped lines of individual word boxes, returning centres relative
+/// to the block centre (line 0 on top). `line_h` is the distance between line centres.
+pub fn layout_word_boxes(fonts: blood_motion.layer.FontBook, font: str, words: Vec<effects.captions.caption.Word>, px: f32, max_w: f32, gap: f32, line_h: f32) -> Vec<WordBox> {
+    let out: Vec<WordBox> = Vec.with_capacity<WordBox>(words.len())
+    let n = words.len()
+    if n == 0u64 { return out }
+    let line_of: Vec<u64> = Vec.with_capacity<u64>(n)
+    let widths: Vec<f32> = Vec.with_capacity<f32>(n)
+    let line_w: Vec<f32> = Vec.with_capacity<f32>(4)
+    let cur_line: u64 = 0u64
+    let cur_w: f32 = 0.0
+    let i: u64 = 0u64
+    while i < n {
+        let ww = measure(fonts.clone(), font.clone(), words[i].text.clone(), px, 0.0)
+        widths.push(ww)
+        if cur_w > 0.0 && cur_w + gap + ww > max_w {
+            line_w.push(cur_w)
+            cur_line += 1u64
+            cur_w = ww
+        } else {
+            cur_w = if cur_w == 0.0 { ww } else { cur_w + gap + ww }
+        }
+        line_of.push(cur_line)
+        i += 1u64
+    }
+    line_w.push(cur_w)
+    let nlines = line_w.len()
+    let total_h = nlines.to_f32() * line_h
+    let cursors: Vec<f32> = Vec.with_capacity<f32>(nlines)
+    for l in 0..nlines { cursors.push(-line_w[l] * 0.5) }
+    i = 0u64
+    while i < n {
+        let l = line_of[i]
+        let ww = widths[i]
+        let x = cursors[l] + ww * 0.5
+        cursors[l] = cursors[l] + ww + gap
+        let y = -total_h * 0.5 + (l.to_f32() + 0.5) * line_h
+        out.push(WordBox { text: words[i].text.clone(), x, y, w: ww, start: words[i].start, end: words[i].end })
+        i += 1u64
+    }
+    out
+}
+
+/// X offset at which a centred line of `width` starts.
+pub fn line_left(fmt_w: f32, width: f32) -> f32 { (fmt_w - width) * 0.5 }
+
+/// Total height of `n` wrapped lines at `px * leading`.
+pub fn block_height(nlines: u64, px: f32, leading: f32) -> f32 {
+    if nlines == 0u64 { 0.0 } else { nlines.to_f32() * px * leading }
+}

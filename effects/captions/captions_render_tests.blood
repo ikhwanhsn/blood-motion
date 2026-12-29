@@ -1,0 +1,84 @@
+namespace effects.captions.captions_render_tests
+
+fn bold_font() -> blood_motion.layer.FontBook needs { std.sys.Fs } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bytes = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf") ?? Vec.with_capacity<u8>(0)
+    if bytes.len() > 0u64 { fb.add("bold", move bytes) }
+    fb
+}
+
+fn sample_caps() -> effects.captions.caption.Captions {
+    let src = "1\n00:00:00,000 --> 00:00:01,500\nwe build bold motion\n"
+    effects.captions.parse.parse(src)
+}
+
+fn base_scene() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(320u64, 180u64, 30u64, 2.0)
+    sc.background(blood_motion.color.hex("#000000"))
+    sc
+}
+
+fn bright_pixels(buf: Vec<u8>, y0: u64, y1: u64) -> u64 {
+    let count: u64 = 0u64
+    let w = 320u64
+    let y: u64 = y0
+    while y < y1 {
+        let x: u64 = 0u64
+        while x < w {
+            let o = (y * w + x) * 4u64
+            if buf[o] > 150u8 && buf[o + 1u64] > 150u8 { count += 1u64 }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    count
+}
+
+test "all five caption styles render layers and bright glyph pixels" {
+    provide { std.sys.Host } {
+        let fonts = bold_font()
+        let f = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.1667)
+        let caps = sample_caps()
+        let th = effects.captions.theme.dark()
+        let styles = [
+            effects.captions.render.Style.LowerThirdBar,
+            effects.captions.render.Style.Karaoke,
+            effects.captions.render.Style.WordPop,
+            effects.captions.render.Style.TikTokCenter,
+            effects.captions.render.Style.Boxed
+        ]
+        for s in styles {
+            let layers = effects.captions.render.render(caps, fonts.clone(), f.clone(), s, "bold", 0.0, th.clone())
+            assert layers.len() >= 1u64
+            let sc = base_scene()
+            for l in layers.view_of() { sc.add(l.clone()) }
+            let frame = blood_motion.scene.render_frame(sc, fonts.clone(), 24u64)
+            assert frame.len() == 320u64 * 180u64 * 4u64
+            let bright = bright_pixels(frame, 0u64, 180u64)
+            assert bright > 20u64
+        }
+    }
+}
+
+test "karaoke highlights the active word with an accent layer" {
+    let fonts = blood_motion.layer.FontBook.new()
+    let f = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.1667)
+    let caps = sample_caps()
+    let layers = effects.captions.caption_karaoke.render(caps, fonts, f, "bold", 26.0, effects.captions.theme.dark())
+    // one bar + 4 base words + 4 pills + 4 highlight words
+    assert layers.len() == 13u64
+    let pill0 = layers[5u64]
+    let pill2 = layers[9u64]
+    assert pill0.anims[0u64].track.sample(0.05) > 0.9
+    assert pill0.anims[0u64].track.sample(0.7) < 0.1
+    assert pill2.anims[0u64].track.sample(0.05) < 0.1
+}
+
+test "caption style registry resolves names and default sizes" {
+    let f = effects.captions.format.widescreen()
+    let s = effects.captions.render.style_by_name("tiktok") ?? effects.captions.render.Style.Boxed
+    assert effects.captions.render.style_name(s) == "tiktok-center"
+    assert effects.captions.render.style_by_name("boxed") is .Some(_)
+    assert effects.captions.render.style_by_name("nope") is .None
+    assert effects.captions.render.default_px(f, effects.captions.render.Style.TikTokCenter) > effects.captions.render.default_px(f, effects.captions.render.Style.Boxed)
+}

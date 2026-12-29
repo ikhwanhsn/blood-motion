@@ -1,0 +1,80 @@
+/// Lower-third caption bar: a rounded dark bar in the caption safe band with an accent tab, a
+/// sliding progress underline and wrapped white text; folds in and out with the cue.
+namespace effects.captions.caption_bar
+
+fn join_lines(lines: Vec<effects.captions.layout.Line>) -> str {
+    let out = ""
+    for i in 0..lines.len() {
+        if i > 0u64 { out.push("\n") }
+        out.push(lines[i].text.clone())
+    }
+    out
+}
+
+pub fn render_cue(c: effects.captions.caption.Cue, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let cr = effects.captions.format.caption_rect(f)
+    let words = effects.captions.caption.words_of(c)
+    let texts: Vec<str> = Vec.with_capacity<str>(words.len())
+    for w in words.view_of() { texts.push(w.text.clone()) }
+    let max_text_w = cr.w - px * 2.2
+    let lines = effects.captions.layout.wrap_words(fonts.clone(), font.clone(), texts, px, max_text_w)
+    if lines.len() == 0u64 { return out }
+    let maxw: f32 = 0.0
+    for ln in lines.view_of() { if ln.width > maxw { maxw = ln.width } }
+    let lead = 1.18
+    let text_h = lines.len().to_f32() * px * lead
+    let pad_x = px * 0.72
+    let pad_y = px * 0.42
+    let box_w = std.num.min(cr.w, maxw + pad_x * 2.0)
+    let box_h = text_h + pad_y * 2.0
+    let cx = cr.cx()
+    let cy = cr.cy()
+    let dur = c.duration()
+    let fi = 0.2
+    let fo = 0.16
+
+    let bar = blood_motion.layer.round_rect(box_w, box_h, px * 0.26)
+    bar.move_to(cx, cy)
+    bar.fill(th.bg)
+    bar.time(c.start, c.end)
+    bar.animate(.Opacity, effects.captions.render_common.cue_fade(dur, fi, fo))
+    bar.animate(.Y, effects.captions.render_common.enter_y(cy, px * 0.42))
+    out.push(bar)
+
+    let tab = blood_motion.layer.round_rect(px * 0.16, box_h * 0.58, px * 0.08)
+    tab.move_to(cx - box_w * 0.5 + px * 0.34, cy)
+    tab.fill(th.accent)
+    tab.time(c.start, c.end)
+    tab.animate(.Opacity, effects.captions.render_common.cue_fade(dur, fi, fo))
+    tab.animate(.Y, effects.captions.render_common.enter_y(cy, px * 0.42))
+    out.push(tab)
+
+    let prog = blood_motion.layer.line(box_w - pad_x * 2.2, 0.0)
+    prog.move_to(cx - box_w * 0.5 + pad_x * 1.1, cy + box_h * 0.5 - px * 0.22)
+    prog.stroke(th.accent, px * 0.06)
+    prog.time(c.start, c.end)
+    prog.animate(.TrimEnd, effects.captions.render_common.progress(dur))
+    prog.animate(.Opacity, effects.captions.render_common.cue_fade(dur, fi, fo))
+    out.push(prog)
+
+    let txt = blood_motion.layer.text(join_lines(lines), px, font)
+    txt.align("center")
+    txt.leading(lead)
+    txt.move_to(cx, cy - px * 0.04)
+    txt.fill(th.fg)
+    txt.time(c.start, c.end)
+    txt.animate(.Opacity, effects.captions.render_common.cue_fade(dur, fi + 0.05, fo + 0.05))
+    out.push(txt)
+    out
+}
+
+pub fn render(caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(caps.len() * 4u64)
+    for c in caps.cues.view_of() {
+        for l in render_cue(c.clone(), fonts.clone(), f.clone(), font.clone(), px, th.clone()).view_of() {
+            out.push(l.clone())
+        }
+    }
+    out
+}

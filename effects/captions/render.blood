@@ -1,0 +1,78 @@
+/// Caption renderer dispatcher: chooses a burn-in style and appends the layers to a scene.
+/// Styles: lower-third bar, karaoke highlight, word-by-word pop, TikTok centre captions and
+/// boxed subtitles. Sizing is in frame pixels; layout respects the format's caption safe band.
+namespace effects.captions.render
+
+pub enum Style {
+    LowerThirdBar
+    Karaoke
+    WordPop
+    TikTokCenter
+    Boxed
+}
+
+pub fn style_by_name(name: str) -> Option<Style> {
+    match blood_motion.textutil.normalize(name) {
+        "lowerthirdbar" => .Some(.LowerThirdBar),
+        "lowerthird" => .Some(.LowerThirdBar),
+        "bar" => .Some(.LowerThirdBar),
+        "karaoke" => .Some(.Karaoke),
+        "karaokehighlight" => .Some(.Karaoke),
+        "wordpop" => .Some(.WordPop),
+        "pop" => .Some(.WordPop),
+        "tiktok" => .Some(.TikTokCenter),
+        "tiktokcenter" => .Some(.TikTokCenter),
+        "center" => .Some(.TikTokCenter),
+        "centre" => .Some(.TikTokCenter),
+        "boxed" => .Some(.Boxed),
+        "boxedsubtitles" => .Some(.Boxed),
+        "boxes" => .Some(.Boxed),
+        _ => .None
+    }
+}
+
+pub fn style_name(s: Style) -> str {
+    match s {
+        .LowerThirdBar => "lower-third-bar",
+        .Karaoke => "karaoke",
+        .WordPop => "word-pop",
+        .TikTokCenter => "tiktok-center",
+        .Boxed => "boxed"
+    }
+}
+
+/// Default caption size in pixels for a format and style (usable without a theme).
+pub fn default_px(f: effects.captions.format.Format, s: Style) -> f32 {
+    let w = f.w.to_f32()
+    match s {
+        .LowerThirdBar => w * 0.034,
+        .Karaoke => w * 0.036,
+        .WordPop => w * 0.038,
+        .TikTokCenter => w * 0.10,
+        .Boxed => w * 0.040
+    }
+}
+
+pub fn render_with(caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, s: Style, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    match s {
+        .LowerThirdBar => effects.captions.caption_bar.render(caps, fonts, f, font, px, th),
+        .Karaoke => effects.captions.caption_karaoke.render(caps, fonts, f, font, px, th),
+        .WordPop => effects.captions.caption_word_pop.render(caps, fonts, f, font, px, th),
+        .TikTokCenter => effects.captions.caption_tiktok.render(caps, fonts, f, font, px, th),
+        .Boxed => effects.captions.caption_boxed.render(caps, fonts, f, font, px, th)
+    }
+}
+
+/// Renders all cues in `s` style using `th`. `px <= 0` picks `default_px`.
+pub fn render(caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, s: Style, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let size = if px > 0.0 { px } else { default_px(f.clone(), s) }
+    render_with(caps, fonts, f, s, font, size, th)
+}
+
+/// Appends the rendered caption layers to `sc` (returning the layer count).
+pub fn add_to_scene(mut sc: blood_motion.scene.Scene, caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, s: Style, font: str, px: f32, th: effects.captions.theme.Theme) -> u64 {
+    let layers = render(caps, fonts, f, s, font, px, th)
+    let n = layers.len()
+    for l in layers.view_of() { sc.add(l.clone()) }
+    n
+}

@@ -1,0 +1,149 @@
+/// Caption model: timed cues, optional per-word timings, and the helpers that derive word
+/// timings for cues that only carry cue-level timestamps. Pure data, no host access.
+namespace effects.captions.caption
+
+pub struct Word {
+    pub text: str
+    pub start: f32
+    pub end: f32
+}
+
+pub struct Cue {
+    pub index: u64
+    pub start: f32
+    pub end: f32
+    pub text: str
+    pub words: Vec<Word>
+}
+
+pub struct Captions {
+    pub cues: Vec<Cue>
+}
+
+pub fn captions() -> Captions { Captions { cues: [] } }
+
+pub fn Captions.push(mut c: Captions, cue: Cue) { c.cues.push(cue.clone()) }
+
+pub fn Captions.len(c: Captions) -> u64 { c.cues.len() }
+
+/// End time of the last cue (0 when empty).
+pub fn Captions.duration(c: Captions) -> f32 {
+    let out: f32 = 0.0
+    for cue in c.cues.view_of() {
+        if cue.end > out { out = cue.end }
+    }
+    out
+}
+
+pub fn Cue.duration(cue: Cue) -> f32 {
+    let d = cue.end - cue.start
+    if d < 0.0 { 0.0 } else { d }
+}
+
+pub fn word(text: str, start: f32, end: f32) -> Word {
+    Word { text: text.clone(), start, end }
+}
+
+pub fn cue(index: u64, start: f32, end: f32, text: str, words: Vec<Word>) -> Cue {
+    Cue { index, start, end, text: text.clone(), words: words.clone() }
+}
+
+pub fn pick(s: str, i: u64) -> str {
+    if i < s.len() { s[i..i + 1u64].clone() } else { "" }
+}
+
+/// Splits on spaces, tabs and newlines (empty tokens dropped).
+pub fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(8)
+    let cur = ""
+    let i: u64 = 0u64
+    let n = s.len()
+    while i < n {
+        let c = pick(s, i)
+        if c == " " || c == "\n" || c == "\r" || c == "\t" {
+            if cur.len() > 0u64 {
+                out.push(cur.clone())
+                cur = ""
+            }
+        } else {
+            cur.push(c)
+        }
+        i += 1u64
+    }
+    if cur.len() > 0u64 { out.push(cur.clone()) }
+    out
+}
+
+/// Joins word texts with single spaces.
+pub fn join_words(words: Vec<Word>) -> str {
+    let out = ""
+    let first = true
+    for w in words.view_of() {
+        if !first { out.push(" ") }
+        out.push(w.text.clone())
+        first = false
+    }
+    out
+}
+
+/// Distributes [start, end] over `texts` proportionally to their lengths (plus one space each),
+/// producing deterministic word timings. Used when a cue carries no word-level timestamps.
+pub fn derive_words(texts: Vec<str>, start: f32, end: f32) -> Vec<Word> {
+    let out: Vec<Word> = Vec.with_capacity<Word>(texts.len())
+    let n = texts.len()
+    if n == 0u64 { return out }
+    let span = end - start
+    let total: f32 = 0.0
+    for t in texts.view_of() { total += (t.len() + 1u64).to_f32() }
+    if total <= 0.0 {
+        for t in texts.view_of() {
+            out.push(word(t.clone(), start, end))
+        }
+        return out
+    }
+    let cursor = start
+    let i: u64 = 0u64
+    while i < n {
+        let share = span * (texts[i].len() + 1u64).to_f32() / total
+        let e = if i + 1u64 == n { end } else { cursor + share }
+        out.push(word(texts[i].clone(), cursor, e))
+        cursor = e
+        i += 1u64
+    }
+    out
+}
+
+/// Fills in word timings for a cue that has none (splits its text and distributes the duration).
+pub fn with_word_timings(c: Cue) -> Cue {
+    if c.words.len() > 0u64 { return c.clone() }
+    let texts = split_ws(c.text.clone())
+    let ws = derive_words(texts, c.start, c.end)
+    Cue { index: c.index, start: c.start, end: c.end, text: c.text.clone(), words: ws }
+}
+
+/// Word timings for a cue, derived on the fly when absent.
+pub fn words_of(c: Cue) -> Vec<Word> {
+    if c.words.len() > 0u64 { return c.words.clone() }
+    derive_words(split_ws(c.text.clone()), c.start, c.end)
+}
+
+/// Returns a copy where every cue has explicit word timings.
+pub fn normalized(c: Captions) -> Captions {
+    let out = captions()
+    for c in c.cues.view_of() {
+        out.push(with_word_timings(c.clone()))
+    }
+    out
+}
+
+/// The cue active at time `t` (`None` in gaps, on exact end, or outside the range).
+pub fn Cue.at(c: Cue, t: f32) -> bool {
+    t >= c.start && t < c.end
+}
+
+pub fn active_cue(c: Captions, t: f32) -> Option<Cue> {
+    for c in c.cues.view_of() {
+        if c.at(t) { return .Some(c.clone()) }
+    }
+    .None
+}

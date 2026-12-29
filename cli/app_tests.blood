@@ -226,3 +226,53 @@ test "media cache dir resolves from flag, env or default" {
         assert fallback.len() > 0u64
     }
 }
+
+test "export pack: png sequence, gif, webm and format pack smoke" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let fonts = test_font() ?? blood_motion.layer.FontBook.new()
+        let sc = tiny_scene("#22cc88")
+        sc.duration = 0.3
+
+        let frame_args: Vec<str> = Vec.with_capacity<str>(9)
+        frame_args.push("frames")
+        frame_args.push("--out-dir"); frame_args.push("/tmp/blood_motion_frames_smoke")
+        frame_args.push("--every"); frame_args.push("3")
+        frame_args.push("--workers"); frame_args.push("2")
+        blood_motion_cli.app.run(frame_args.view_of(), sc, fonts.clone())?
+        let png = std.sys.Fs.read("/tmp/blood_motion_frames_smoke/frame_00003.png") ?? Vec.with_capacity<u8>(0)
+        assert png.len() > 100u64
+        assert png[0u64] == 137u8 && png[1u64] == 80u8 && png[2u64] == 78u8 && png[3u64] == 71u8
+
+        let gif_args: Vec<str> = Vec.with_capacity<str>(11)
+        gif_args.push("gif")
+        gif_args.push("--out"); gif_args.push("/tmp/blood_motion_smoke.gif")
+        gif_args.push("--gif-fps"); gif_args.push("10")
+        gif_args.push("--gif-width"); gif_args.push("160")
+        gif_args.push("--workers"); gif_args.push("2")
+        blood_motion_cli.app.run(gif_args.view_of(), sc, fonts.clone())?
+        let gif = std.sys.Fs.read("/tmp/blood_motion_smoke.gif") ?? Vec.with_capacity<u8>(0)
+        assert gif.len() > 500u64
+        assert gif[0u64] == 71u8 && gif[1u64] == 73u8 && gif[2u64] == 70u8 && gif[3u64] == 56u8
+
+        let webm_args: Vec<str> = Vec.with_capacity<str>(10)
+        webm_args.push("webm")
+        webm_args.push("--out"); webm_args.push("/tmp/blood_motion_smoke.webm")
+        webm_args.push("--preset"); webm_args.push("draft")
+        webm_args.push("--workers"); webm_args.push("2")
+        blood_motion_cli.app.run(webm_args.view_of(), sc, fonts.clone())?
+        let webm = std.sys.Fs.read("/tmp/blood_motion_smoke.webm") ?? Vec.with_capacity<u8>(0)
+        assert webm.len() > 500u64
+        assert webm[0u64] == 26u8 && webm[1u64] == 69u8 && webm[2u64] == 223u8 && webm[3u64] == 163u8
+
+        let pack_args: Vec<str> = Vec.with_capacity<str>(11)
+        pack_args.push("pack")
+        pack_args.push("--out-dir"); pack_args.push("/tmp/blood_motion_pack_smoke")
+        pack_args.push("--formats"); pack_args.push("16:9,9:16")
+        pack_args.push("--kind"); pack_args.push("still")
+        pack_args.push("--scale"); pack_args.push("0.1")
+        pack_args.push("--at"); pack_args.push("0.1")
+        blood_motion_cli.app.run(pack_args.view_of(), sc, fonts)?
+        assert std.sys.Fs.exists("/tmp/blood_motion_pack_smoke/pack-16x9.png") ?? false
+        assert std.sys.Fs.exists("/tmp/blood_motion_pack_smoke/pack-9x16.png") ?? false
+    }
+}

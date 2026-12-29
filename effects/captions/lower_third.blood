@@ -1,0 +1,68 @@
+/// Animated lower third: a rounded dark card in the bottom-left action-safe corner with an
+/// accent tab, a bold name and a secondary role line, sliding in and fading out over `dur`.
+namespace effects.captions.lower_third
+
+pub fn render(fonts: blood_motion.layer.FontBook, name: str, role: str, f: effects.captions.format.Format, at: f32, dur: f32, font: str, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    if name.len() == 0u64 { return out }
+    let ar = effects.captions.format.action_rect(f)
+    let name_px = f.w.to_f32() * 0.040
+    let role_px = f.w.to_f32() * 0.025
+    let pad = name_px * 0.62
+    let gap = name_px * 0.25
+    let max_avail = ar.w * 0.68
+    let nw = effects.captions.layout.measure(fonts.clone(), font.clone(), name.clone(), name_px, 0.0)
+    let rw = effects.captions.layout.measure(fonts.clone(), font.clone(), role.clone(), role_px, 0.0)
+    let text_w = std.num.max(nw, rw)
+    let fit = if text_w + pad * 2.6 > max_avail && text_w > 0.0 { (max_avail - pad * 2.6) / text_w } else { 1.0 }
+    let npx = name_px * fit
+    let rpx = role_px * fit
+    let text_w_fit = text_w * fit
+    let accent_w = pad * 0.22
+    let bar_w = text_w_fit + pad * 2.0 + accent_w
+    let bar_h = npx + rpx + gap + pad * 1.7
+    let x0 = ar.x + pad * 0.45
+    let y0 = ar.y + ar.h - bar_h - pad * 0.45
+    let cx = x0 + bar_w * 0.5
+    let cy = y0 + bar_h * 0.5
+    let end_at = at + dur
+
+    let bar = blood_motion.layer.round_rect(bar_w, bar_h, npx * 0.42)
+    bar.move_to(cx, cy)
+    bar.fill(th.bg)
+    bar.time(at, end_at)
+    bar.animate(.X, effects.captions.render_common.slide_x(cx, -bar_w * 0.7, 0.6, blood_motion.ease.OUT_EXPO))
+    bar.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.3, 0.25))
+    out.push(bar)
+
+    let tab = blood_motion.layer.round_rect(accent_w, bar_h - pad * 1.0, accent_w * 0.5)
+    tab.move_to(x0 + pad * 0.55 + accent_w * 0.5, cy)
+    tab.fill(th.accent)
+    tab.time(at, end_at)
+    tab.animate(.X, effects.captions.render_common.slide_x(x0 + pad * 0.55 + accent_w * 0.5, -bar_w * 0.7, 0.6, blood_motion.ease.OUT_EXPO))
+    tab.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.3, 0.25))
+    out.push(tab)
+
+    let tx = x0 + pad * 1.25 + accent_w
+    let ty = y0 + pad * 0.78
+    let nm = blood_motion.layer.text(name.clone(), npx, font.clone())
+    nm.anchor(.TopLeft)
+    nm.move_to(tx, ty)
+    nm.fill(th.fg)
+    nm.time(at, end_at)
+    nm.animate(.Y, effects.captions.render_common.enter_y(ty, npx * 0.35))
+    nm.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.08, 0.3, 0.2))
+    out.push(nm)
+
+    if role.len() > 0u64 {
+        let rl = blood_motion.layer.text(role.clone(), rpx, font.clone())
+        rl.anchor(.TopLeft)
+        rl.move_to(tx, ty + npx * 1.06)
+        rl.fill(th.accent)
+        rl.time(at, end_at)
+        rl.animate(.Y, effects.captions.render_common.enter_y(ty + npx * 1.06, npx * 0.3))
+        rl.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.16, 0.3, 0.2))
+        out.push(rl)
+    }
+    out
+}

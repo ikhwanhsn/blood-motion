@@ -1,0 +1,52 @@
+/// TikTok-style centre captions: one big bold word at a time centred in the safe area, with a
+/// heavy outline, an accent underline bar and a per-character elastic pop from typeanim.
+namespace effects.captions.caption_tiktok
+
+pub fn render_cue(c: effects.captions.caption.Cue, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let sr = effects.captions.format.safe_rect(f)
+    let words = effects.captions.caption.words_of(c)
+    if words.len() == 0u64 { return out }
+    let cx = f.w.to_f32() * 0.5
+    let cy = sr.cy() - sr.h * 0.02
+    let max_w = sr.w * 0.86
+    for w in words.view_of() {
+        let start = std.num.min(c.end - 0.04, std.num.max(c.start, w.start))
+        let end = std.num.max(start + 0.08, std.num.min(c.end, w.end))
+        let raw_w = effects.captions.layout.measure(fonts.clone(), font.clone(), w.text.clone(), px, 0.0)
+        let fit = if raw_w > max_w && raw_w > 0.0 { max_w / raw_w } else { 1.0 }
+        let use_px = px * fit
+        let ww = raw_w * fit
+        let back = blood_motion.layer.text(w.text.clone(), use_px, font.clone())
+        back.move_to(cx, cy)
+        back.fill(th.soft)
+        back.stroke(th.soft, use_px * 0.16)
+        back.time(start, end)
+        back.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.018, 0.4, blood_motion.ease.BOUNCY))
+        out.push(back)
+        let txt = blood_motion.layer.text(w.text.clone(), use_px, font.clone())
+        txt.move_to(cx, cy)
+        txt.fill(th.fg)
+        txt.time(start, end)
+        txt.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.018, 0.4, blood_motion.ease.BOUNCY))
+        out.push(txt)
+        let bar = blood_motion.layer.round_rect(std.num.min(max_w, ww * 0.86), use_px * 0.11, use_px * 0.055)
+        bar.move_to(cx, cy + use_px * 0.68)
+        bar.fill(th.accent)
+        bar.time(start, end)
+        bar.animate(.Scale, effects.captions.render_common.pop_scale(0.2, blood_motion.ease.BOUNCY))
+        bar.animate(.Opacity, effects.captions.render_common.enter_opacity())
+        out.push(bar)
+    }
+    out
+}
+
+pub fn render(caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(caps.len() * 6u64)
+    for c in caps.cues.view_of() {
+        for l in render_cue(c.clone(), fonts.clone(), f.clone(), font.clone(), px, th.clone()).view_of() {
+            out.push(l.clone())
+        }
+    }
+    out
+}

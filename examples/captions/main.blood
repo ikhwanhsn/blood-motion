@@ -1,0 +1,372 @@
+/// Captions + formats demo: an SRT-captioned short scene (karaoke captions, animated title
+/// and accents), a five-style caption contact sheet, a four-format comparison sheet and a
+/// titles sheet (lower third, name strap, chapter title, ticker tape).
+///
+///   blood run examples.captions.main -- still --at 0.9 --out renders/BLMO-19/styles.png
+///   blood run examples.captions.main -- still --at 0.9 --out renders/BLMO-19/formats.png formats
+///   blood run examples.captions.main -- still --at 1.0 --out renders/BLMO-19/titles.png titles
+///   blood run examples.captions.main -- demo render --fps 30 --muted --out renders/BLMO-19/demo.mp4
+namespace examples.captions
+
+fn col(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn demo_srt_fallback() -> str {
+    "1\n00:00:00,300 --> 00:00:01,800\nMotion sells the idea\n\n2\n00:00:02,000 --> 00:00:03,500\nEvery word lands on time\n\n3\n00:00:03,700 --> 00:00:05,200\nBuilt with Blood Motion\n"
+}
+
+fn demo_srt() -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read("examples/captions/demo.srt") ?? Vec.with_capacity<u8>(0)
+    let txt = std.text.from_utf8(bytes) ?? demo_srt_fallback()
+    if txt.len() == 0u64 { demo_srt_fallback() } else { txt }
+}
+
+fn demo_caps() -> effects.captions.caption.Captions needs { std.sys.Fs } {
+    effects.captions.parse.parse(demo_srt())
+}
+
+/// Translates a layer (base position and X/Y animation keys) by (dx, dy) so a mini-scene can be
+/// placed inside a contact-sheet cell.
+fn shift_layer(mut l: blood_motion.layer.Layer, dx: f32, dy: f32) {
+    l.x += dx
+    l.y += dy
+    for i in 0..l.anims.len() {
+        if l.anims[i].prop == .X {
+            for j in 0..l.anims[i].track.keys.len() { l.anims[i].track.keys[j].value += dx }
+        }
+        if l.anims[i].prop == .Y {
+            for j in 0..l.anims[i].track.keys.len() { l.anims[i].track.keys[j].value += dy }
+        }
+    }
+}
+
+fn add_shifted(mut sc: blood_motion.scene.Scene, layers: Vec<blood_motion.layer.Layer>, dx: f32, dy: f32) {
+    for l in layers.view_of() {
+        let c = l.clone()
+        shift_layer(mut c, dx, dy)
+        sc.add(c)
+    }
+}
+
+fn grid_bg(mut sc: blood_motion.scene.Scene, w: f32, h: f32) {
+    let bg = blood_motion.layer.rect(w, h)
+    bg.move_to(w * 0.5, h * 0.5)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#070b16"), col("#101a33")).angle(135.0)))
+    sc.add(bg)
+    let i: u64 = 0u64
+    while i < 12u64 {
+        let dot = blood_motion.layer.circle(2.0)
+        dot.move_to(40.0 + (i * 137u64 % 1180u64).to_f32(), 40.0 + (i * 89u64 % 620u64).to_f32())
+        dot.fill(col("#3b4a7a"))
+        dot.alpha(0.45)
+        sc.add(dot)
+        i += 1u64
+    }
+}
+
+// ------------------------------------------------------------------ 1. captioned demo scene
+
+fn scene_demo(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene needs { std.sys.Fs } {
+    let caps = demo_caps()
+    let sc = blood_motion.scene.scene(960u64, 540u64, 30u64, 5.6)
+    grid_bg(mut sc, 960.0, 540.0)
+
+    let glow = blood_motion.layer.circle(210.0)
+    glow.move_to(740.0, 170.0)
+    glow.fill(col("#4f46e5"))
+    glow.alpha(0.34)
+    glow.loop_breathe(0.08, 3.0)
+    sc.add(glow)
+    let ring = blood_motion.layer.circle(130.0)
+    ring.move_to(740.0, 170.0)
+    ring.stroke(col("#ffd23f"), 7.0)
+    ring.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(1.4, 1.0, blood_motion.ease.OUT_EXPO)
+    ]))
+    ring.loop_spin(1.0, 14.0)
+    sc.add(ring)
+
+    let kicker = blood_motion.layer.text("BRAND CAMPAIGN / 2026", 17.0, "bold")
+    kicker.move_to(78.0, 100.0)
+    kicker.anchor(.TopLeft)
+    kicker.fill(col("#ffd23f"))
+    kicker.tracking(3.0)
+    kicker.enter_fade(0.4)
+    sc.add(kicker)
+    let title = blood_motion.layer.text("MAKE\nIT MOVE", 104.0, "black")
+    title.move_to(74.0, 208.0)
+    title.anchor(.TopLeft)
+    title.align("left")
+    title.leading(0.92)
+    title.fill(col("#ffffff"))
+    title.set_text_anim(blood_motion.api.anim_rise(0.03, 0.6, 42.0))
+    title.start_at(0.1)
+    sc.add(title)
+
+    let sub = blood_motion.layer.text("A short scene captioned from an SRT file", 22.0, "regular")
+    sub.move_to(78.0, 392.0)
+    sub.anchor(.TopLeft)
+    sub.fill(col("#a9b6dd"))
+    sub.enter_fade(0.5)
+    sub.start_at(0.55)
+    sc.add(sub)
+
+    let bar = blood_motion.layer.line(240.0, 0.0)
+    bar.move_to(78.0, 116.0)
+    bar.stroke(col("#ffd23f"), 4.0)
+    bar.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.15, 0.0),
+        blood_motion.track.ke(1.0, 1.0, blood_motion.ease.OUT_EXPO)
+    ]))
+    sc.add(bar)
+
+    let f = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.5)
+    let th = effects.captions.theme.dark()
+    let cue_layers = effects.captions.render.render(caps, fonts, f, .Karaoke, "bold", 22.0, th)
+    for l in cue_layers.view_of() { sc.add(l.clone()) }
+    sc
+}
+
+// ------------------------------------------------------------------ 2. caption style contact sheet
+
+fn scene_styles(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene needs { std.sys.Fs } {
+    let caps = demo_caps()
+    let cell_w = 600u64
+    let cell_h = 338u64
+    let pad = 24.0
+    let header = 86.0
+    let sheet_w = 2.0 * cell_w.to_f32() + 3.0 * pad
+    let sheet_h = header + 3.0 * cell_h.to_f32() + 4.0 * pad
+    let sc = blood_motion.scene.scene(sheet_w.to_u64(), sheet_h.to_u64(), 30u64, 2.0)
+    sc.background(col("#070b16"))
+    let title = blood_motion.layer.text("Caption styles", 34.0, "black")
+    title.move_to(pad, 52.0)
+    title.anchor(.TopLeft)
+    title.fill(col("#ffffff"))
+    sc.add(title)
+    let sub = blood_motion.layer.text("effects.captions · 5 burn-in styles on one SRT cue", 16.0, "regular")
+    sub.move_to(pad + 340.0, 60.0)
+    sub.anchor(.TopLeft)
+    sub.fill(col("#8ea0c9"))
+    sc.add(sub)
+
+    let styles = [
+        effects.captions.render.Style.LowerThirdBar,
+        effects.captions.render.Style.Karaoke,
+        effects.captions.render.Style.WordPop,
+        effects.captions.render.Style.TikTokCenter,
+        effects.captions.render.Style.Boxed
+    ]
+    let cell_fmt = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.3125)
+    let th = effects.captions.theme.dark()
+    for i in 0..styles.len() {
+        let sx = pad + (i % 2u64).to_f32() * (cell_w.to_f32() + pad)
+        let sy = header + (i / 2u64).to_f32() * (cell_h.to_f32() + pad)
+        let bg = blood_motion.layer.round_rect(cell_w.to_f32(), cell_h.to_f32(), 18.0)
+        bg.move_to(sx + cell_w.to_f32() * 0.5, sy + cell_h.to_f32() * 0.5)
+        bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#16203d"), col("#0d1428")).angle(120.0)))
+        bg.stroke(col("#27365e"), 2.0)
+        sc.add(bg)
+        let sk = blood_motion.layer.circle(86.0)
+        sk.move_to(sx + cell_w.to_f32() * 0.82, sy + cell_h.to_f32() * 0.34)
+        sk.fill(col("#4f46e5"))
+        sk.alpha(0.28)
+        sc.add(sk)
+        let lab = blood_motion.layer.text(effects.captions.render.style_name(styles[i].clone()), 15.0, "bold")
+        lab.move_to(sx + 16.0, sy + 30.0)
+        lab.anchor(.TopLeft)
+        lab.fill(col("#9fb3e8"))
+        lab.tracking(1.0)
+        sc.add(lab)
+        let layers = effects.captions.render.render(caps.clone(), fonts.clone(), cell_fmt.clone(), styles[i].clone(), "bold", 0.0, th.clone())
+        add_shifted(mut sc, layers, sx, sy)
+    }
+    sc
+}
+
+// ------------------------------------------------------------------ 3. format comparison sheet
+
+fn source_16x9(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene needs { std.sys.Fs } {
+    let caps = demo_caps()
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 2.0)
+    sc.background(col("#0a0f22"))
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#1b2450"), col("#0a0f22")).angle(135.0)))
+    sc.add(bg)
+    let blob = blood_motion.layer.circle(170.0)
+    blob.move_to(980.0, 200.0)
+    blob.fill(col("#ff7a59"))
+    blob.alpha(0.75)
+    sc.add(blob)
+    let ring = blood_motion.layer.circle(110.0)
+    ring.move_to(980.0, 200.0)
+    ring.stroke(col("#ffffff"), 6.0)
+    sc.add(ring)
+    let kicker = blood_motion.layer.text("FORMAT ADAPT · 16:9 MASTER", 18.0, "bold")
+    kicker.move_to(84.0, 84.0)
+    kicker.anchor(.TopLeft)
+    kicker.fill(col("#ffd23f"))
+    kicker.tracking(2.0)
+    sc.add(kicker)
+    let title = blood_motion.layer.text("ONE SCENE\nEVERY FORMAT", 78.0, "black")
+    title.move_to(80.0, 140.0)
+    title.anchor(.TopLeft)
+    title.align("left")
+    title.leading(0.96)
+    title.fill(col("#ffffff"))
+    sc.add(title)
+    let f = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.6667)
+    let th = effects.captions.theme.dark()
+    let layers = effects.captions.render.render(caps, fonts, f, .Boxed, "bold", 0.0, th)
+    for l in layers.view_of() { sc.add(l.clone()) }
+    sc
+}
+
+fn scene_formats(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene needs { std.sys.Fs } {
+    let src = source_16x9(fonts)
+    let formats = effects.captions.format.all()
+    let sheet_w = 1600u64
+    let sheet_h = 820u64
+    let pad = 26.0
+    let header = 86.0
+    let slot_w = 340.0
+    let slot_h = 640.0
+    let sc = blood_motion.scene.scene(sheet_w, sheet_h, 30u64, 2.0)
+    sc.background(col("#070b16"))
+    let title = blood_motion.layer.text("Format comparison", 34.0, "black")
+    title.move_to(pad, 52.0)
+    title.anchor(.TopLeft)
+    title.fill(col("#ffffff"))
+    sc.add(title)
+    let sub = blood_motion.layer.text("same 16:9 scene adapted to 16:9 · 1:1 · 9:16 · 4:5 with safe zones", 16.0, "regular")
+    sub.move_to(pad + 390.0, 60.0)
+    sub.anchor(.TopLeft)
+    sub.fill(col("#8ea0c9"))
+    sc.add(sub)
+
+    for i in 0..formats.len() {
+        let fmt = formats[i]
+        let fw = fmt.w.to_f32()
+        let fh = fmt.h.to_f32()
+        let fit = std.num.min(slot_w / fw, slot_h / fh)
+        let sf = effects.captions.format.scaled(fmt.clone(), fit)
+        let adapted = effects.captions.format.adapt_scene(src.clone(), sf.clone())
+        let slot_x = pad + i.to_f32() * (slot_w + pad)
+        let slot_cx = slot_x + slot_w * 0.5
+        let frame_x = slot_x + (slot_w - sf.w.to_f32()) * 0.5
+        let frame_y = header + (slot_h - sf.h.to_f32()) * 0.5
+        let halo = blood_motion.layer.round_rect(slot_w + 12.0, slot_h + 12.0, 14.0)
+        halo.move_to(slot_cx, header + slot_h * 0.5)
+        halo.fill(col("#0c1326"))
+        halo.stroke(col("#1f2b4c"), 2.0)
+        sc.add(halo)
+        let frame = blood_motion.layer.rect(sf.w.to_f32(), sf.h.to_f32())
+        frame.move_to(frame_x + sf.w.to_f32() * 0.5, frame_y + sf.h.to_f32() * 0.5)
+        frame.fill(col("#0a0f22"))
+        frame.stroke(col("#3b4f86"), 2.0)
+        sc.add(frame)
+        for l in adapted.layers.view_of() {
+            let c = l.clone()
+            shift_layer(mut c, frame_x, frame_y)
+            sc.add(c)
+        }
+        let label = blood_motion.layer.text("${fmt.name} · ${fmt.w}×${fmt.h}", 16.0, "bold")
+        label.move_to(slot_cx, frame_y + sf.h.to_f32() + 20.0)
+        label.fill(col("#9fb3e8"))
+        sc.add(label)
+    }
+    sc
+}
+
+// ------------------------------------------------------------------ 4. titles sheet
+
+fn scene_titles(fonts: blood_motion.layer.FontBook) -> blood_motion.scene.Scene {
+    let panel_w = 800u64
+    let panel_h = 450u64
+    let pad = 24.0
+    let header = 84.0
+    let w = 2.0 * panel_w.to_f32() + 3.0 * pad
+    let h = header + 2.0 * panel_h.to_f32() + 3.0 * pad
+    let sc = blood_motion.scene.scene(w.to_u64(), h.to_u64(), 30u64, 2.2)
+    sc.background(col("#070b16"))
+    let title = blood_motion.layer.text("Titles & lower thirds", 34.0, "black")
+    title.move_to(pad, 52.0)
+    title.anchor(.TopLeft)
+    title.fill(col("#ffffff"))
+    sc.add(title)
+    let sub = blood_motion.layer.text("lower third · name strap · chapter title · ticker tape", 16.0, "regular")
+    sub.move_to(pad + 390.0, 60.0)
+    sub.anchor(.TopLeft)
+    sub.fill(col("#8ea0c9"))
+    sc.add(sub)
+
+    let f = effects.captions.format.scaled(effects.captions.format.widescreen(), 0.4167)
+    let th = effects.captions.theme.dark()
+    let thw = effects.captions.theme.warm()
+    let labels = ["lower_third", "name_strap", "chapter_title", "ticker_tape"]
+    for i in 0..4u64 {
+        let sx = pad + (i % 2u64).to_f32() * (panel_w.to_f32() + pad)
+        let sy = header + (i / 2u64).to_f32() * (panel_h.to_f32() + pad)
+        let bg = blood_motion.layer.round_rect(panel_w.to_f32(), panel_h.to_f32(), 18.0)
+        bg.move_to(sx + panel_w.to_f32() * 0.5, sy + panel_h.to_f32() * 0.5)
+        bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(col("#18223f"), col("#0c1224")).angle(130.0)))
+        bg.stroke(col("#27365e"), 2.0)
+        sc.add(bg)
+        let lab = blood_motion.layer.text(labels[i], 15.0, "bold")
+        lab.move_to(sx + 16.0, sy + 30.0)
+        lab.anchor(.TopLeft)
+        lab.fill(col("#9fb3e8"))
+        sc.add(lab)
+        let layers: Vec<blood_motion.layer.Layer> = match i {
+            0u64 => effects.captions.lower_third.render(fonts.clone(), "Ava Stone", "Creative Director", f.clone(), 0.05, 2.0, "bold", th.clone()),
+            1u64 => effects.captions.name_strap.render(fonts.clone(), "Ava Stone", "Creative Director", "AS", f.clone(), 0.05, 2.0, "bold", th.clone()),
+            2u64 => effects.captions.chapter_title.render(fonts.clone(), "02", "The Big Idea", "how motion sells", f.clone(), 0.05, 2.0, "bold", thw.clone()),
+            _ => effects.captions.ticker_tape.render(fonts.clone(), effects.captions.caption.split_ws("NEW DROP LIVE NOW SHOP THE COLLECTION"), f.clone(), 0.86, 150.0, 0.05, 2.0, "bold", th.clone())
+        }
+        add_shifted(mut sc, layers, sx, sy)
+    }
+    sc
+}
+
+fn has_arg(args: [str], key: str) -> bool {
+    for a in args {
+        if a == key { return true }
+    }
+    false
+}
+
+fn clean_args(args: [str]) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity<str>(args.len())
+    for a in args {
+        if a == "demo" || a == "formats" || a == "titles" || a == "styles" || a == "sheet" { continue }
+        out.push(a.clone())
+    }
+    out
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    let clean = clean_args(args)
+    if has_arg(args, "demo") {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(clean.view_of(), scene_demo(fonts), fonts)? }
+    } else if has_arg(args, "formats") {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(clean.view_of(), scene_formats(fonts), fonts)? }
+    } else if has_arg(args, "titles") {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(clean.view_of(), scene_titles(fonts), fonts)? }
+    } else {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(clean.view_of(), scene_styles(fonts), fonts)? }
+    }
+}

@@ -1,0 +1,67 @@
+namespace effects.captions.captions_format_tests
+
+test "formats resolve aliases and expose expected dimensions" {
+    assert effects.captions.format.by_name("16:9") is .Some(_)
+    let wide = effects.captions.format.by_name("wide") ?? effects.captions.format.widescreen()
+    assert wide.w == 1920u64 && wide.h == 1080u64
+    let sq = effects.captions.format.by_name("square") ?? effects.captions.format.square()
+    assert sq.w == 1080u64 && sq.h == 1080u64
+    let vert = effects.captions.format.by_name("9:16") ?? effects.captions.format.vertical()
+    assert vert.w == 1080u64 && vert.h == 1920u64
+    let port = effects.captions.format.by_name("portrait") ?? effects.captions.format.portrait()
+    assert port.w == 1080u64 && port.h == 1350u64
+    assert effects.captions.format.by_name("nope") is .None
+    assert effects.captions.format.all().len() == 4u64
+}
+
+test "safe zones sit inside the frame and keep vertical captions above platform UI" {
+    let wide = effects.captions.format.widescreen()
+    let vert = effects.captions.format.vertical()
+    let ws = effects.captions.format.safe_rect(wide)
+    let vs = effects.captions.format.safe_rect(vert)
+    assert ws.x > 0.0 && ws.y > 0.0
+    assert ws.x + ws.w < 1920.0 && ws.y + ws.h < 1080.0
+    assert vs.x + vs.w < 1080.0 && vs.y + vs.h < 1920.0
+    let wc = effects.captions.format.caption_rect(wide)
+    let vc = effects.captions.format.caption_rect(vert)
+    assert wc.y + wc.h < 1080.0 && vc.y + vc.h < 1920.0
+    // vertical captions leave a larger bottom clear zone for platform chrome
+    assert 1920.0 - (vc.y + vc.h) > 1080.0 - (wc.y + wc.h) + 100.0
+    assert effects.captions.format.action_rect(vert).h > effects.captions.format.safe_rect(vert).h
+}
+
+test "adapt_scene recentres a 16:9 scene in 9:16" {
+    provide { std.sys.Host } {
+        let fb = blood_motion.layer.FontBook.new()
+        let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.2)
+        sc.background(blood_motion.color.hex("#000000"))
+        let box = blood_motion.layer.rect(24.0, 24.0)
+        box.move_to(80.0, 45.0)
+        box.fill(blood_motion.color.hex("#ffffff"))
+        sc.add(box)
+        let f = effects.captions.format.scaled(effects.captions.format.vertical(), 0.1)
+        let ad = effects.captions.format.adapt_scene(sc, f)
+        assert ad.w == 108u64 && ad.h == 192u64
+        let buf = blood_motion.scene.render_frame(ad, fb, 0u64)
+        let centre = (96u64 * 108u64 + 54u64) * 4u64
+        assert buf[centre] > 220u8
+        let top = (8u64 * 108u64 + 54u64) * 4u64
+        assert buf[top] < 30u8
+        let left = (96u64 * 108u64 + 4u64) * 4u64
+        assert buf[left] < 30u8
+    }
+}
+
+test "adapt_timeline preserves durations and transitions at the new size" {
+    let a = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    let b = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    let tl = blood_motion.timeline.Timeline.new(160u64, 90u64, 30u64)
+    tl.add_for(a, 0.4)
+    tl.link(blood_motion.timeline.fade(0.2))
+    tl.add_for(b, 0.4)
+    let f = effects.captions.format.scaled(effects.captions.format.square(), 0.2)
+    let ad = effects.captions.format.adapt_timeline(tl, f)
+    assert ad.w == 216u64 && ad.h == 216u64
+    assert ad.duration() > 0.59 && ad.duration() < 0.61
+    assert ad.shots.len() == 2u64
+}

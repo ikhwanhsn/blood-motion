@@ -1,0 +1,62 @@
+/// Deterministic ticker tape: a full-width band in the action-safe area with repeating items
+/// scrolling right-to-left at `speed` px/s. Enough copies are laid out to cover the duration.
+namespace effects.captions.ticker_tape
+
+fn join_items(items: Vec<str>) -> str {
+    let out = ""
+    for i in 0..items.len() {
+        if i > 0u64 { out.push("   /   ") }
+        out.push(items[i].clone())
+    }
+    out
+}
+
+pub fn render(fonts: blood_motion.layer.FontBook, items: Vec<str>, f: effects.captions.format.Format, y_frac: f32, speed: f32, at: f32, dur: f32, font: str, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(12)
+    if items.len() == 0u64 { return out }
+    let ar = effects.captions.format.action_rect(f)
+    let px = f.w.to_f32() * 0.027
+    let bar_h = px * 2.05
+    let yc = ar.y + ar.h * std.num.max(0.0, std.num.min(1.0, y_frac)) - bar_h * 0.5
+    let end_at = at + dur
+
+    let band = blood_motion.layer.rect(f.w.to_f32() + 8.0, bar_h)
+    band.move_to(f.w.to_f32() * 0.5, yc)
+    band.fill(th.bg)
+    band.time(at, end_at)
+    band.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.28, 0.22))
+    out.push(band)
+
+    let top_line = blood_motion.layer.rect(f.w.to_f32() + 8.0, std.num.max(2.0, px * 0.08))
+    top_line.move_to(f.w.to_f32() * 0.5, yc - bar_h * 0.5)
+    top_line.fill(th.accent)
+    top_line.time(at, end_at)
+    top_line.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.28, 0.22))
+    out.push(top_line)
+
+    let content = join_items(items)
+    let gap = px * 2.4
+    let cw = effects.captions.layout.measure(fonts.clone(), font.clone(), content.clone(), px, 0.0)
+    let loop_w = cw + gap
+    if loop_w <= 0.0 { return out }
+    let travel = std.num.max(1.0, speed) * dur
+    let raw_copies = ((f.w.to_f32() + travel + loop_w) / loop_w).to_u64() + 1u64
+    let copies = std.num.min(64u64, raw_copies)
+    let k: u64 = 0u64
+    while k < copies {
+        let left_start = f.w.to_f32() + 4.0 - loop_w + k.to_f32() * loop_w
+        let cx0 = left_start + cw * 0.5
+        let t = blood_motion.layer.text(content.clone(), px, font.clone())
+        t.move_to(cx0, yc)
+        t.fill(th.fg)
+        t.time(at, end_at)
+        t.animate(.X, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, cx0),
+            blood_motion.track.k(dur, cx0 - travel)
+        ]))
+        t.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.28, 0.22))
+        out.push(t)
+        k += 1u64
+    }
+    out
+}

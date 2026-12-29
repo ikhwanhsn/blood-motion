@@ -1,0 +1,25 @@
+/// Auto-detecting caption parser: WebVTT (`WEBVTT` header), SubRip (`-->` cues) or plain text
+/// with timestamps. Also offers `from_style` style normalisation for renderer callers.
+namespace effects.captions.parse
+
+pub fn parse(text: str) -> effects.captions.caption.Captions {
+    if text.contains("WEBVTT") {
+        effects.captions.parse_vtt.parse(text)
+    } else if text.contains("-->") {
+        effects.captions.parse_srt.parse(text)
+    } else {
+        effects.captions.parse_plain.parse(text)
+    }
+}
+
+pub fn parse_srt(text: str) -> effects.captions.caption.Captions {
+    effects.captions.parse_srt.parse(text)
+}
+
+pub fn parse_vtt(text: str) -> effects.captions.caption.Captions {
+    effects.captions.parse_vtt.parse(text)
+}
+
+pub fn parse_plain(text: str) -> effects.captions.caption.Captions {
+    effects.captions.parse_plain.parse(text)
+}

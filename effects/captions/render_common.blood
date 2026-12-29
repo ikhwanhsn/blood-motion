@@ -1,0 +1,88 @@
+/// Shared animation tracks for caption layers: deterministic fades, spring pops and active-word
+/// visibility windows, all in layer-local time.
+namespace effects.captions.render_common
+
+/// Fade in over `fade_in`, hold, fade out during the last `fade_out` seconds of `dur`.
+pub fn cue_fade(dur: f32, fade_in: f32, fade_out: f32) -> blood_motion.track.Track {
+    let d = std.num.max(0.05, dur)
+    let fi = std.num.min(fade_in, d * 0.45)
+    let fo = std.num.min(fade_out, d * 0.45)
+    let hold_end = std.num.max(fi, d - fo)
+    blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(fi, 1.0, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(hold_end, 1.0),
+        blood_motion.track.k(d, 0.0)
+    ])
+}
+
+/// Opacity track that is 1 only during `[t0, t1)` and 0 elsewhere (Hold keys).
+pub fn active_window(t0: f32, t1: f32) -> blood_motion.track.Track {
+    let a = std.num.max(0.0, t0)
+    let b = std.num.max(a + 0.05, t1)
+    let keys: Vec<blood_motion.track.Key> = Vec.with_capacity<blood_motion.track.Key>(4)
+    if a <= 0.001 {
+        keys.push(blood_motion.track.ke(0.0, 1.0, blood_motion.ease.HOLD))
+        keys.push(blood_motion.track.k(b, 0.0))
+    } else {
+        keys.push(blood_motion.track.ke(0.0, 0.0, blood_motion.ease.HOLD))
+        keys.push(blood_motion.track.k(a, 1.0))
+        keys.push(blood_motion.track.ke(a, 1.0, blood_motion.ease.HOLD))
+        keys.push(blood_motion.track.k(b, 0.0))
+    }
+    blood_motion.track.Track { keys }
+}
+
+/// Fade in starting after `delay`, hold, then fade out during the last `fade_out` seconds.
+pub fn delayed_fade(dur: f32, delay: f32, fade_in: f32, fade_out: f32) -> blood_motion.track.Track {
+    let d = std.num.max(0.05, dur)
+    let di = std.num.min(delay, d * 0.4)
+    let fi = std.num.max(0.01, std.num.min(fade_in, d * 0.3))
+    let fo = std.num.min(fade_out, d * 0.35)
+    let full = std.num.min(d - fo * 0.5, di + fi)
+    let hold_end = std.num.max(full, d - fo)
+    blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(di, 0.0),
+        blood_motion.track.ke(full, 1.0, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(hold_end, 1.0),
+        blood_motion.track.k(d, 0.0)
+    ])
+}
+
+/// Slide in from `base + dx` to `base` over `dur` with ease `e`.
+pub fn slide_x(base: f32, dx: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, base + dx, e),
+        blood_motion.track.k(dur, base)
+    ])
+}
+
+/// Spring pop scale from `from` to 1 starting at local time 0.
+pub fn pop_scale(from: f32, sp: blood_motion.ease.Spring) -> blood_motion.track.Track {
+    blood_motion.track.spring_track(0.0, from, 1.0, sp)
+}
+
+/// Quick fade-in opacity for a word/label layer (local time 0 -> 1 in 0.12 s).
+pub fn enter_opacity() -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(0.14, 1.0, blood_motion.ease.OUT_CUBIC)
+    ])
+}
+
+/// Slide-up y track from `y + dy` to `y` with OUT_EXPO.
+pub fn enter_y(y: f32, dy: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.ke(0.0, y + dy, blood_motion.ease.OUT_EXPO),
+        blood_motion.track.k(0.42, y)
+    ])
+}
+
+/// Thin progress bar track (0 -> 1) over `dur`.
+pub fn progress(dur: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(std.num.max(0.05, dur), 1.0)
+    ])
+}

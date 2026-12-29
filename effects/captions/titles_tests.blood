@@ -1,0 +1,41 @@
+namespace effects.captions.titles_tests
+
+test "lower third and name strap sit inside the bottom action-safe corner" {
+    let fb = blood_motion.layer.FontBook.new()
+    let f = effects.captions.format.widescreen()
+    let th = effects.captions.theme.dark()
+    let ar = effects.captions.format.action_rect(f)
+    let l3 = effects.captions.lower_third.render(fb.clone(), "Ava Stone", "Creative Director", f.clone(), 0.2, 2.5, "bold", th.clone())
+    assert l3.len() == 4u64
+    let bar = l3[0u64]
+    assert bar.x > ar.x && bar.x < f.w.to_f32() * 0.5
+    assert bar.y > ar.y + ar.h * 0.5 && bar.y < ar.y + ar.h
+    let strap = effects.captions.name_strap.render(fb.clone(), "Ava Stone", "Creative Director", "AS", f.clone(), 0.0, 2.0, "bold", th.clone())
+    assert strap.len() == 5u64
+    let sb = strap[0u64]
+    assert sb.x > ar.x && sb.y < ar.y + ar.h
+    let empty = effects.captions.lower_third.render(fb, "", "", f, 0.0, 1.0, "bold", th)
+    assert empty.len() == 0u64
+}
+
+test "chapter title and ticker tape build animated layers" {
+    let fb = blood_motion.layer.FontBook.new()
+    let f = effects.captions.format.vertical()
+    let th = effects.captions.theme.warm()
+    let ct = effects.captions.chapter_title.render(fb.clone(), "01", "The Big Idea", "how motion sells", f.clone(), 0.0, 2.0, "bold", th.clone())
+    assert ct.len() == 4u64
+    let tick = effects.captions.ticker_tape.render(fb.clone(), effects.captions.caption.split_ws("NEW DROP LIVE NOW SHOP"), f.clone(), 1.0, 180.0, 0.0, 3.0, "bold", th.clone())
+    assert tick.len() >= 4u64
+    // scrolling copy moves left over time
+    let copy = tick[2u64]
+    assert copy.anims[0u64].track.sample(0.0) > copy.anims[0u64].track.sample(3.0)
+    let empty = effects.captions.ticker_tape.render(fb, [], f, 1.0, 100.0, 0.0, 1.0, "bold", th)
+    assert empty.len() == 0u64
+}
+
+test "registry lists caption and format names" {
+    assert effects.captions.registry.has("parse_srt")
+    assert effects.captions.registry.has("adapt_scene")
+    assert effects.captions.registry.styles().len() == 5u64
+    assert effects.captions.registry.formats().len() == 4u64
+}

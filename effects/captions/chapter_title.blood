@@ -1,0 +1,64 @@
+/// Animated chapter title: eyebrow label, big title with a per-character rise, subtitle and a
+/// drawing accent line, all centred in the title-safe area and fading out with `dur`.
+namespace effects.captions.chapter_title
+
+pub fn render(fonts: blood_motion.layer.FontBook, number: str, title: str, subtitle: str, f: effects.captions.format.Format, at: f32, dur: f32, font: str, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(6)
+    let sr = effects.captions.format.safe_rect(f)
+    let cx = sr.cx()
+    let cy = sr.cy()
+    let eye_px = f.w.to_f32() * 0.022
+    let title_px = f.w.to_f32() * 0.085
+    let sub_px = f.w.to_f32() * 0.029
+    let max_w = sr.w * 0.82
+    let tw = effects.captions.layout.measure(fonts.clone(), font.clone(), title.clone(), title_px, 0.0)
+    let fit = if tw > max_w && tw > 0.0 { max_w / tw } else { 1.0 }
+    let tpx = title_px * fit
+    let end_at = at + dur
+
+    if number.len() > 0u64 {
+        let eyebrow = if number.starts_with("CHAPTER") || number.starts_with("Chapter") { number.clone() } else { "CHAPTER ${number}" }
+        let eb = blood_motion.layer.text(eyebrow, eye_px, font.clone())
+        eb.move_to(cx, cy - tpx * 0.78)
+        eb.fill(th.accent)
+        eb.tracking(eye_px * 0.14)
+        eb.time(at, end_at)
+        eb.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.0, 0.32, 0.22))
+        eb.animate(.Y, effects.captions.render_common.enter_y(cy - tpx * 0.78, eye_px * 0.8))
+        out.push(eb)
+    }
+
+    if title.len() > 0u64 {
+        let tt = blood_motion.layer.text(title.clone(), tpx, font.clone())
+        tt.move_to(cx, cy)
+        tt.fill(th.fg)
+        tt.time(at, end_at)
+        tt.set_text_anim(blood_motion.api.anim_rise(0.022, 0.55, tpx * 0.42))
+        tt.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.2, 0.25))
+        out.push(tt)
+    }
+
+    if subtitle.len() > 0u64 {
+        let st = blood_motion.layer.text(subtitle.clone(), sub_px, font.clone())
+        st.move_to(cx, cy + tpx * 0.66)
+        st.fill(th.fg)
+        st.alpha(0.82)
+        st.time(at, end_at)
+        st.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.18, 0.35, 0.22))
+        st.animate(.Y, effects.captions.render_common.enter_y(cy + tpx * 0.66, sub_px * 0.6))
+        out.push(st)
+    }
+
+    let line_w = std.num.min(max_w * 0.32, tpx * 2.6)
+    let li = blood_motion.layer.line(line_w, 0.0)
+    li.move_to(cx - line_w * 0.5, cy + tpx * 1.02)
+    li.stroke(th.accent, std.num.max(2.0, tpx * 0.035))
+    li.time(at, end_at)
+    li.animate(.TrimEnd, blood_motion.track.Track.of([
+        blood_motion.track.k(0.12, 0.0),
+        blood_motion.track.ke(0.75, 1.0, blood_motion.ease.OUT_EXPO)
+    ]))
+    li.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.2, 0.25))
+    out.push(li)
+    out
+}

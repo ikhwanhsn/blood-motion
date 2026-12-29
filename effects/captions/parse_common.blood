@@ -1,0 +1,60 @@
+/// Shared parsing helpers: timestamp parsing (`hh:mm:ss,mmm`, `mm:ss.mmm`, `ss.mmm`), line
+/// splitting, and character search. ASCII indexing matches the rest of the repository.
+namespace effects.captions.parse_common
+
+pub fn pick(s: str, i: u64) -> str {
+    if i < s.len() { s[i..i + 1u64].clone() } else { "" }
+}
+
+pub fn find_char(s: str, from: u64, ch: str) -> Option<u64> {
+    let i = from
+    let n = s.len()
+    while i < n {
+        if pick(s, i) == ch { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Parses `[hh:]mm:ss[.,]mmm` (or plain seconds) into seconds. Returns `None` on garbage.
+pub fn parse_time(raw: str) -> Option<f32> {
+    let s = raw.trim()
+    if s.len() == 0u64 { return .None }
+    let parts = std.text.split(s, ":")
+    let n = parts.len()
+    if n > 3u64 { return .None }
+    let mut_out: f32 = 0.0
+    let extra = "0.0"
+    let sec_raw = parts[n - 1u64].trim()
+    let sec_str = sec_raw.replace(",", ".")
+    let sec = std.num.parse_f32(sec_str) ?? -1.0
+    if sec < 0.0 { return .None }
+    let mins_str = if n >= 2u64 { parts[n - 2u64].trim() } else { extra }
+    let mins = std.text.parse_u64(mins_str) ?? 0u64
+    let hrs_str = if n == 3u64 { parts[0u64].trim() } else { extra }
+    let hrs = std.text.parse_u64(hrs_str) ?? 0u64
+    mut_out = hrs.to_f32() * 3600.0 + mins.to_f32() * 60.0 + sec
+    .Some(mut_out)
+}
+
+/// First whitespace-delimited token of `s`.
+pub fn first_token(s: str) -> str {
+    let t = s.trim()
+    let i: u64 = 0u64
+    let out = ""
+    while i < t.len() {
+        let c = pick(t, i)
+        if c == " " || c == "\t" { break }
+        out.push(c)
+        i += 1u64
+    }
+    out
+}
+
+/// Removes `\r` and trims surrounding whitespace.
+pub fn clean(s: str) -> str { s.trim() }
+
+pub fn is_blank(s: str) -> bool { s.trim().len() == 0u64 }
+
+/// Advances `i` over one blank-line block boundary (unused placeholder for readability).
+pub fn at_end(i: u64, n: u64) -> bool { i >= n }

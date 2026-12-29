@@ -1,0 +1,220 @@
+/// Export pipeline helpers shared by the CLI commands: re-framing a timeline to an output
+/// size, streaming frames into ffmpeg encoders (MP4/WebM/GIF with palette) and writing a PNG
+/// sequence. Everything here is host-facing (CLI only); scenes and frames stay frame-pure.
+namespace blood_motion_cli.pipeline
+
+pub struct VideoSpec {
+    pub w: u64
+    pub h: u64
+    pub fps: u64
+    pub workers: u64
+    pub from: f32
+    pub to: f32
+}
+
+/// Maps `[f0, f1)` frame range from `from`/`to` seconds (full range when empty).
+pub fn frame_range(tl: blood_motion.timeline.Timeline, spec: VideoSpec) -> (u64, u64) {
+    let total = tl.frame_count()
+    let f0 = std.num.min(total, (spec.from * spec.fps.to_f32() + 0.5).to_u64())
+    let f1 = std.num.min(total, (spec.to * spec.fps.to_f32() + 0.5).to_u64())
+    if f1 > f0 { (f0, f1) } else { (0u64, total) }
+}
+
+/// Wraps a scene in a centred, aspect-preserved group when the requested output size differs.
+pub fn reframe_scene(sc: blood_motion.scene.Scene, w: u64, h: u64, fps: u64) -> blood_motion.scene.Scene {
+    if w == sc.w && h == sc.h && fps == sc.fps { return sc.clone() }
+    let fw = w.to_f32()
+    let fh = h.to_f32()
+    let sx = fw / sc.w.to_f32()
+    let sy = fh / sc.h.to_f32()
+    let s = std.num.min(sx, sy)
+    let g = blood_motion.layer.group(sc.layers.clone())
+    g.animate(.Scale, blood_motion.track.still(s))
+    g.animate(.X, blood_motion.track.still(fw * 0.5 - s * sc.w.to_f32() * 0.5))
+    g.animate(.Y, blood_motion.track.still(fh * 0.5 - s * sc.h.to_f32() * 0.5))
+    let out = blood_motion.scene.scene(w, h, fps, sc.duration)
+    out.background(sc.bg)
+    out.add(g)
+    out.fx = sc.fx.clone()
+    out.audio = sc.audio.clone()
+    out
+}
+
+pub fn reframe_timeline(tl: blood_motion.timeline.Timeline, w: u64, h: u64, fps: u64) -> blood_motion.timeline.Timeline {
+    let out = blood_motion.timeline.Timeline.new(w, h, fps)
+    out.audio = tl.audio.clone()
+    for i in 0..tl.shots.len() {
+        if i > 0u64 && i - 1u64 < tl.transitions.len() { out.link(tl.transitions[i - 1u64]) }
+        let s = tl.shots[i]
+        out.add_for(reframe_scene(s.scene, w, h, fps), s.duration)
+    }
+    out
+}
+
+pub fn write_png(path: str, buf: Vec<u8>, w: u64, h: u64) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let img = image.Image { w: w.to_u32(), h: h.to_u32(), pixels: buf.clone() }
+    let png: Vec<u8> = image.png_encode(img) ?? Vec.with_capacity<u8>(0)
+    if png.len() == 0u64 {
+        std.sys.Stdio.eprintln("png encode failed")
+    } else {
+        std.sys.Fs.write(path, png)?
+    }
+}
+
+/// Streams frames `[f0, f1)` of `tl` as raw RGBA into the already-configured ffmpeg child.
+fn spawn_and_stream(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, spec: VideoSpec, cmd: std.sys.Command, label: str) -> bool needs { std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let (f0, f1) = frame_range(tl, spec)
+    let total = f1 - f0
+    let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("cannot start ffmpeg for ${label}"); return false } }
+    let width = std.tasks.Tasks.width()
+    let chunk: u64 = if spec.workers > 0u64 { spec.workers } else if width > 0u64 { width * 2u64 } else { 2u64 }
+    let t0 = std.time.Timer.start()
+    let done: u64 = 0u64
+    while done < total {
+        let end = if done + chunk < total { done + chunk } else { total }
+        let count = end - done
+        let idxs: Vec<u64> = Vec.with_capacity<u64>(count)
+        for k in 0..count { idxs.push(f0 + done + k) }
+        let frames = std.tasks.par_map(idxs.view_of(), { idx => blood_motion.timeline.render_frame(tl, fonts.clone(), idx) })
+        for k in 0..frames.len() {
+            let wrote = try { child.write_all(frames[k].view_of())?; true } catch { std.sys.IoError { .. } => false }
+            if !wrote {
+                child.abort()
+                std.sys.Stdio.eprintln("ffmpeg closed its input early while encoding ${label}")
+                return false
+            }
+        }
+        done = end
+        if total >= 60u64 && (done % (total / 10u64 + 1u64) == 0u64 || done == total) {
+            let _msg = try { std.sys.Stdio.write_out("  rendered ${done}/${total} frames (${t0.elapsed_ms()} ms)\n")?; true } catch { std.sys.IoError { .. } => false }
+        }
+    }
+    child.close_stdin()
+    let out = child.close()?
+    if out.stderr.len > 0u64 { std.sys.Stdio.eprintln(out.stderr) }
+    let _ms = t0.elapsed_ms()
+    true
+}
+
+fn raw_input_args(mut cmd: std.sys.Command, w: u64, h: u64, fps: u64) {
+    std.sys.arg(mut cmd, "-y")
+    std.sys.arg(mut cmd, "-hide_banner")
+    std.sys.arg(mut cmd, "-loglevel"); std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-f"); std.sys.arg(mut cmd, "rawvideo")
+    std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "rgba")
+    std.sys.arg(mut cmd, "-s"); std.sys.arg(mut cmd, "${w}x${h}")
+    std.sys.arg(mut cmd, "-r"); std.sys.arg(mut cmd, "${fps}")
+    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, "-")
+}
+
+/// Encodes the timeline to an H.264 MP4 (no audio track).
+pub fn mp4_silent(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, spec: VideoSpec, crf: u64, preset: str, out_path: str) -> bool needs { std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    raw_input_args(mut cmd, spec.w, spec.h, spec.fps)
+    std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "libx264")
+    std.sys.arg(mut cmd, "-preset"); std.sys.arg(mut cmd, preset.clone())
+    std.sys.arg(mut cmd, "-crf"); std.sys.arg(mut cmd, "${crf}")
+    std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "yuv420p")
+    std.sys.arg(mut cmd, "-movflags"); std.sys.arg(mut cmd, "+faststart")
+    std.sys.arg(mut cmd, out_path.clone())
+    spawn_and_stream(tl, fonts, spec, cmd, "mp4")?
+}
+
+/// Encodes the timeline to WebM (VP9, CRF `crf`, no audio).
+pub fn webm_silent(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, spec: VideoSpec, crf: u64, out_path: str) -> bool needs { std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    raw_input_args(mut cmd, spec.w, spec.h, spec.fps)
+    std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "libvpx-vp9")
+    std.sys.arg(mut cmd, "-b:v"); std.sys.arg(mut cmd, "0")
+    std.sys.arg(mut cmd, "-crf"); std.sys.arg(mut cmd, "${crf}")
+    std.sys.arg(mut cmd, "-row-mt"); std.sys.arg(mut cmd, "1")
+    std.sys.arg(mut cmd, "-deadline"); std.sys.arg(mut cmd, "good")
+    std.sys.arg(mut cmd, "-cpu-used"); std.sys.arg(mut cmd, "4")
+    std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "yuv420p")
+    std.sys.arg(mut cmd, out_path.clone())
+    spawn_and_stream(tl, fonts, spec, cmd, "webm")?
+}
+
+/// Encodes the timeline to an animated GIF using ffmpeg's two-pass palette filters in one graph.
+pub fn gif(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, spec: VideoSpec, gif_fps: u64, gif_width: u64, out_path: str) -> bool needs { std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    raw_input_args(mut cmd, spec.w, spec.h, spec.fps)
+    let gw = if gif_width > 0u64 { gif_width } else { spec.w }
+    let filt = "[0:v]fps=${gif_fps},scale=${gw}:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=256:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4"
+    std.sys.arg(mut cmd, "-filter_complex"); std.sys.arg(mut cmd, filt)
+    std.sys.arg(mut cmd, "-an")
+    std.sys.arg(mut cmd, "-loop"); std.sys.arg(mut cmd, "0")
+    std.sys.arg(mut cmd, out_path.clone())
+    spawn_and_stream(tl, fonts, spec, cmd, "gif")?
+}
+
+/// Writes PNG frames `frame_00000.png` into `dir` (every `every`-th frame, at least 1).
+pub fn png_sequence(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, spec: VideoSpec, dir: str, every: u64) -> u64 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let step = if every < 1u64 { 1u64 } else { every }
+    std.sys.Fs.make_dir_all(dir)?
+    let (f0, f1) = frame_range(tl, spec)
+    let width = std.tasks.Tasks.width()
+    let chunk: u64 = if spec.workers > 0u64 { spec.workers } else if width > 0u64 { width * 2u64 } else { 2u64 }
+    let written: u64 = 0u64
+    let f = f0
+    while f < f1 {
+        let end = if f + chunk * step < f1 { f + chunk * step } else { f1 }
+        let idxs: Vec<u64> = Vec.with_capacity<u64>(chunk)
+        let g = f
+        while g < end { idxs.push(g); g += step }
+        let frames = std.tasks.par_map(idxs.view_of(), { idx => blood_motion.timeline.render_frame(tl, fonts.clone(), idx) })
+        for k in 0..idxs.len() {
+            let name = format_png_name(dir.clone(), idxs[k])
+            write_png(name, frames[k].clone(), spec.w, spec.h)?
+            written += 1u64
+        }
+        f = end
+    }
+    std.sys.Stdio.write_out("wrote ${written} PNG frames -> ${dir}\n")?
+    written
+}
+
+fn format_png_name(dir: str, frame: u64) -> str {
+    let n = "${frame}"
+    while n.len() < 5u64 { n = "0${n}" }
+    "${dir}/frame_${n}.png"
+}
+
+/// Copies a WAV soundtrack onto a silent video using `acodec` (aac / libopus).
+pub fn mux_audio(video_path: str, wav_path: str, out_path: str, acodec: str, abitrate: str) -> bool needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    std.sys.arg(mut cmd, "-y")
+    std.sys.arg(mut cmd, "-hide_banner")
+    std.sys.arg(mut cmd, "-loglevel"); std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, video_path)
+    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, wav_path)
+    std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "copy")
+    std.sys.arg(mut cmd, "-c:a"); std.sys.arg(mut cmd, acodec)
+    std.sys.arg(mut cmd, "-b:a"); std.sys.arg(mut cmd, abitrate)
+    std.sys.arg(mut cmd, "-shortest")
+    std.sys.arg(mut cmd, out_path)
+    let ok = try { std.sys.Process.run(cmd)?; true } catch { std.sys.IoError { .. } => false, std.sys.Nonzero { .. } => false }
+    if !ok { std.sys.Stdio.eprintln("ffmpeg mux failed") }
+    ok
+}
+
+/// Quality preset table: `(crf, x264 preset)`. Unknown names fall back to the caller's CRF.
+pub fn quality_preset(name: str) -> Option<(u64, str)> {
+    match blood_motion.textutil.normalize(name) {
+        "draft" => .Some((28u64, "veryfast")),
+        "high" => .Some((18u64, "medium")),
+        "master" => .Some((12u64, "slow")),
+        _ => .None
+    }
+}
+
+/// Maps a format name to a slug used in pack filenames (`16:9` -> `16x9`).
+pub fn format_slug(name: str) -> str {
+    match blood_motion.textutil.normalize(name) {
+        "169" => "16x9",
+        "11" => "1x1",
+        "916" => "9x16",
+        "45" => "4x5",
+        _ => "format"
+    }
+}
