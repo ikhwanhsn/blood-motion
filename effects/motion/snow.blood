@@ -1,0 +1,44 @@
+/// Snow: flakes falling through a `spread`-wide column with sideways sway, wrapped into pass-
+/// aligned layers so the motion loops seamlessly when the clip repeats.
+namespace effects.motion.snow
+
+pub fn snow(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count * 2u64)
+    let span = pr.spread
+    let height = pr.spread * 0.7
+    let margin = pr.size * 2.0 + 8.0
+    let i: u64 = 0u64
+    while i < pr.count {
+        let x0 = pr.x + effects.motion.rng.signed(pr.seed, i, 1u64) * span
+        let v = pr.speed * (0.45 + 0.7 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let sway = pr.size * (0.8 + 2.2 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let sway_f = 0.4 + 0.9 * effects.motion.rng.unit(pr.seed, i, 4u64)
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 5u64)
+        let r = pr.size * (0.28 + 0.55 * effects.motion.rng.unit(pr.seed, i, 6u64))
+        let y_top = pr.y - height * 0.5 - margin
+        let y_end = pr.y + height * 0.5 + margin
+        let travel = y_end - y_top
+        let period = travel / v
+        let phase_span = if period < pr.duration { period } else { pr.duration }
+        let phi = effects.motion.rng.unit(pr.seed, i, 7u64) * phase_span
+        let color = effects.motion.preset.tone(pr, i)
+        let pass: u64 = 0u64
+        while phi + pass.to_f32() * period < pr.duration {
+            let l = blood_motion.layer.circle(r)
+            l.fill(color)
+            l.start_at(phi + pass.to_f32() * period)
+            l.animate(.X, effects.motion.kinetics.wave(x0, sway, sway_f, phase, period, 6u64))
+            l.animate(.Y, effects.motion.kinetics.ramp(y_top, y_end, period))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(period * 0.12, pr.alpha),
+                blood_motion.track.k(period * 0.88, pr.alpha),
+                blood_motion.track.k(period, 0.0),
+            ]))
+            out.push(l)
+            pass += 1u64
+        }
+        i += 1u64
+    }
+    out
+}

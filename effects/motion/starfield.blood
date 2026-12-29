@@ -1,0 +1,30 @@
+/// Star field twinkle: a wide scatter of tiny stars across a `spread` half-size box, each
+/// twinkling on its own phase and drifting almost imperceptibly — a deep-space backdrop.
+namespace effects.motion.starfield
+
+pub fn starfield(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let bx = pr.x + effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread
+        let by = pr.y + effects.motion.rng.signed(pr.seed, i, 2u64) * pr.spread * 0.62
+        let big = effects.motion.rng.unit(pr.seed, i, 3u64) > 0.82
+        let r = pr.size * (0.16 + 0.3 * effects.motion.rng.unit(pr.seed, i, 4u64))
+        let l = if big { blood_motion.layer.star(4u64, r * 2.4, r * 0.55) } else { blood_motion.layer.circle(r) }
+        l.fill(effects.motion.preset.tone(pr, i))
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 5u64)
+        let freq = 0.3 + 0.9 * effects.motion.rng.unit(pr.seed, i, 6u64)
+        l.move_to(bx, by)
+        l.animate(.X, effects.motion.kinetics.wave(bx, pr.size * 0.6, 0.08 + 0.1 * effects.motion.rng.unit(pr.seed, i, 7u64), phase, pr.duration, n))
+        l.animate(.Y, effects.motion.kinetics.wave(by, pr.size * 0.4, 0.07, phase + 1.0, pr.duration, n))
+        l.animate(.Scale, effects.motion.kinetics.pulse(0.7, 0.55, freq, phase, pr.duration, n))
+        l.animate(.Opacity, effects.motion.kinetics.pulse(pr.alpha * 0.25, pr.alpha * 0.75, freq, phase + 0.3, pr.duration, n))
+        if big {
+            l.animate(.Rotate, effects.motion.kinetics.ramp(0.0, 45.0, pr.duration))
+        }
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

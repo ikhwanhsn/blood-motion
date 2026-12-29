@@ -1,0 +1,410 @@
+/// Data-viz gallery: renders every `effects.dataviz` builder into a labelled contact-sheet
+/// PNG and a short 1280x720 showcase MP4 animating them.
+///
+///   blood run examples.datavizgallery.main -- sheet --out renders/BLMO-15/dataviz-contact-sheet.png
+///   blood run examples.datavizgallery.main -- render --out renders/BLMO-15/dataviz-showcase.mp4
+namespace examples.datavizgallery
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    let black = std.sys.Fs.read("assets/fonts/Roboto-Black.ttf")?
+    fb.add("black", move black)
+    let regular = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move regular)
+    fb
+}
+
+fn names() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(40u64)
+    v.push("barChart")
+    v.push("barChartH")
+    v.push("groupedBarChart")
+    v.push("stackedBarChart")
+    v.push("comparisonBars")
+    v.push("rankingList")
+    v.push("lineChart")
+    v.push("multiLineChart")
+    v.push("areaChart")
+    v.push("sparkline")
+    v.push("scatterChart")
+    v.push("bubbleChart")
+    v.push("pieChart")
+    v.push("donutChart")
+    v.push("radialProgress")
+    v.push("percentageRing")
+    v.push("gauge")
+    v.push("progressBar")
+    v.push("segmentedProgress")
+    v.push("stackedProgress")
+    v.push("stepProgress")
+    v.push("counter")
+    v.push("odometer")
+    v.push("statCard")
+    v.push("statTiles")
+    v.push("wordCountTiles")
+    v.push("sentimentTiles")
+    v.push("heatmap")
+    v.push("calendarHeatmap")
+    v.push("miniTable")
+    v.push("funnelChart")
+    v.push("pyramidChart")
+    v.push("timeline")
+    v.push("chartCard")
+    v.push("cardFrame")
+    v
+}
+
+fn labels5() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(5u64)
+    v.push("Q1")
+    v.push("Q2")
+    v.push("Q3")
+    v.push("Q4")
+    v.push("Q5")
+    v
+}
+
+fn labels6() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(6u64)
+    v.push("Jan")
+    v.push("Feb")
+    v.push("Mar")
+    v.push("Apr")
+    v.push("May")
+    v.push("Jun")
+    v
+}
+
+fn months7() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(7u64)
+    v.push("Mon")
+    v.push("Tue")
+    v.push("Wed")
+    v.push("Thu")
+    v.push("Fri")
+    v.push("Sat")
+    v.push("Sun")
+    v
+}
+
+fn three_parts() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(3u64)
+    v.push(50.0)
+    v.push(30.0)
+    v.push(20.0)
+    v
+}
+
+fn three_labels() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(3u64)
+    v.push("A")
+    v.push("B")
+    v.push("C")
+    v
+}
+
+fn chart_for(index: u64) -> blood_motion.layer.Layer {
+    match index {
+        0u64 => effects.dataviz.bars.bar_chart(effects.dataviz.bars.BarChartOpts { width: 292.0, height: 150.0, labels: labels5(), label_size: 10.0, value_size: 10.0, bar_radius: 6.0, ticks: 4u64 })
+        1u64 => effects.dataviz.bars.bar_chart_h(effects.dataviz.bars.BarChartOpts { width: 292.0, height: 150.0, labels: labels5(), label_size: 10.0, value_size: 10.0 })
+        2u64 => effects.dataviz.bars.grouped_bar_chart(effects.dataviz.bars.GroupedBarOpts { width: 292.0, height: 150.0, label_size: 10.0, value_size: 9.0, series_names: ["A", "B"] })
+        3u64 => effects.dataviz.bars.stacked_bar_chart(effects.dataviz.bars.GroupedBarOpts { width: 292.0, height: 150.0, label_size: 10.0, value_size: 9.0, series_names: ["A", "B"], categories: ["X", "Y", "Z"] })
+        4u64 => effects.dataviz.bars.comparison_bars(effects.dataviz.bars.ComparisonOpts { width: 292.0, height: 150.0, label_size: 10.0, value_size: 9.0, categories: ["Web", "App", "API", "Docs"] })
+        5u64 => effects.dataviz.bars.ranking_list(effects.dataviz.bars.RankingOpts { width: 292.0, row_height: 28.0, label_size: 10.0, value_size: 10.0, stagger: 0.05 })
+        6u64 => effects.dataviz.lines.line_chart(effects.dataviz.lines.LineChartOpts { width: 292.0, height: 150.0, label_size: 10.0, value_size: 9.0, labels: months7() })
+        7u64 => effects.dataviz.lines.multi_line_chart(effects.dataviz.lines.MultiLineOpts { width: 292.0, height: 150.0, label_size: 9.0, value_size: 9.0, categories: labels6(), series_names: ["Open", "Paid"] })
+        8u64 => effects.dataviz.lines.area_chart(effects.dataviz.lines.AreaChartOpts { width: 292.0, height: 150.0, label_size: 10.0, labels: months7() })
+        9u64 => effects.dataviz.lines.sparkline(effects.dataviz.lines.SparklineOpts { width: 250.0, height: 92.0, stroke_width: 3.5, dot_radius: 5.0 })
+        10u64 => effects.dataviz.lines.scatter_chart(effects.dataviz.lines.ScatterOpts { width: 292.0, height: 150.0, label_size: 9.0, value_size: 9.0 })
+        11u64 => effects.dataviz.lines.bubble_chart(effects.dataviz.lines.BubbleOpts { width: 292.0, height: 150.0, label_size: 8.0, min_radius: 6.0, max_radius: 24.0, show_labels: false })
+        12u64 => effects.dataviz.radial.pie_chart(effects.dataviz.radial.PieOpts { width: 300.0, height: 150.0, radius: 48.0, label_size: 9.0, gap_deg: 1.0 })
+        13u64 => effects.dataviz.radial.donut_chart(effects.dataviz.radial.DonutOpts { width: 300.0, height: 150.0, radius: 44.0, thickness: 14.0, label_size: 9.0, font: "bold", center_label: "", center_decimals: 0u64, gap_deg: 2.0 })
+        14u64 => effects.dataviz.radial.radial_progress(effects.dataviz.radial.RadialProgressOpts { value: 0.72, radius: 50.0, thickness: 10.0, label: "Goal", label_size: 10.0 })
+        15u64 => effects.dataviz.radial.percentage_ring(effects.dataviz.radial.PercentageRingOpts { percent: 72.0, radius: 48.0, thickness: 9.0, caption: "Complete", label_size: 10.0, tick_count: 30u64 })
+        16u64 => effects.dataviz.radial.gauge(effects.dataviz.radial.GaugeOpts { width: 292.0, height: 170.0, radius: 54.0, thickness: 10.0, value: 72.0, label: "Speed", value_size: 26.0, label_size: 10.0, ticks: 10u64 })
+        17u64 => effects.dataviz.progress.progress_bar(effects.dataviz.progress.ProgressBarOpts { width: 250.0, height: 14.0, label: "Hiring", label_size: 10.0, value_size: 11.0, value: 0.72 })
+        18u64 => effects.dataviz.progress.segmented_progress(effects.dataviz.progress.SegmentedProgressOpts { width: 250.0, height: 13.0, segments: 12u64, value: 0.72, label: "Setup", label_size: 10.0, value_size: 11.0 })
+        19u64 => effects.dataviz.progress.stacked_progress(effects.dataviz.progress.StackedProgressOpts { width: 250.0, height: 14.0, label_size: 9.0, parts: three_parts(), labels: three_labels() })
+        20u64 => effects.dataviz.progress.step_progress(effects.dataviz.progress.StepProgressOpts { width: 292.0, label_size: 10.0, radius: 13.0, current: 2u64 })
+        21u64 => effects.dataviz.counters.counter(effects.dataviz.counters.CounterOpts { value: 12840.0, size: 50.0, duration: 0.8 })
+        22u64 => effects.dataviz.counters.odometer(effects.dataviz.counters.OdometerOpts { value: 12840.0, size: 50.0, duration: 0.9 })
+        23u64 => effects.dataviz.stats.stat_card(effects.dataviz.stats.StatCardOpts { width: 250.0, height: 138.0, value_size: 34.0, label_size: 11.0, show_spark: true, pad: 16.0 })
+        24u64 => effects.dataviz.grid.stat_tiles(effects.dataviz.grid.TileOpts { tile_w: 92.0, tile_h: 88.0, gap: 8.0, radius: 14.0, value_size: 22.0, label_size: 9.0, duration: 0.8 })
+        25u64 => effects.dataviz.grid.word_count_tiles(effects.dataviz.grid.TileOpts { tile_w: 92.0, tile_h: 88.0, gap: 8.0, radius: 14.0, value_size: 22.0, label_size: 9.0, duration: 0.8 })
+        26u64 => effects.dataviz.grid.sentiment_tiles(effects.dataviz.grid.TileOpts { tile_w: 92.0, tile_h: 88.0, gap: 8.0, radius: 14.0, value_size: 22.0, label_size: 9.0, duration: 0.8 })
+        27u64 => effects.dataviz.grid.heatmap(effects.dataviz.grid.HeatmapOpts { rows: 4u64, cols: 9u64, cell: 22.0, gap: 4.0, radius: 5.0, label_size: 9.0 })
+        28u64 => effects.dataviz.grid.calendar_heatmap(effects.dataviz.grid.CalendarHeatmapOpts { weeks: 12u64, cell: 13.0, gap: 3.0, radius: 3.0, label_size: 8.0, show_legend: false, month_labels: ["Sep", "Nov"] })
+        29u64 => effects.dataviz.grid.mini_table(effects.dataviz.grid.MiniTableOpts { width: 292.0, row_height: 25.0, label_size: 9.0, pad: 8.0, cols: 3u64, right_cols: [1u64, 2u64], stagger: 0.04 })
+        30u64 => effects.dataviz.flows.funnel_chart(effects.dataviz.flows.FunnelOpts { width: 292.0, height: 150.0, label_size: 10.0, value_size: 9.0, gap: 4.0 })
+        31u64 => effects.dataviz.flows.pyramid_chart(effects.dataviz.flows.PyramidOpts { width: 292.0, height: 150.0, label_size: 10.0, value_size: 9.0, gap: 4.0 })
+        32u64 => effects.dataviz.flows.timeline(effects.dataviz.flows.TimelineOpts { width: 292.0, height: 154.0, label_size: 10.0, date_size: 8.0, dot_radius: 6.0, active: 2i64 })
+        33u64 => {
+            let inner = effects.dataviz.progress.progress_bar(effects.dataviz.progress.ProgressBarOpts { width: 190.0, height: 12.0, label: "Activation", label_size: 10.0, value_size: 10.0 })
+            effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 252.0, height: 138.0, title: "Activation", subtitle: "This week", title_size: 15.0, subtitle_size: 9.0, pad: 16.0, header: 54.0 }, inner)
+        }
+        _ => blood_motion.layer.group(effects.dataviz.cards.card_frame(effects.dataviz.cards.CardFrameOpts { width: 252.0, height: 138.0, title: "Revenue", subtitle: "Last 30 days", title_size: 18.0, subtitle_size: 10.0, pad: 18.0 }))
+    }
+}
+
+fn field_scene(w: u64, h: u64, fps: u64, duration: f32) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(w, h, fps, duration)
+    sc.background(blood_motion.color.hex("#edecf3"))
+    let bg = blood_motion.layer.rect(w.to_f32(), h.to_f32())
+    bg.move_to(w.to_f32() * 0.5, h.to_f32() * 0.5)
+    bg.fill_paint(effects.dataviz.theme.grad(blood_motion.color.hex("#f1f0f7"), blood_motion.color.hex("#d9def0"), 120.0))
+    sc.add(bg)
+    sc
+}
+
+fn tile_scene(index: u64, name: str) -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(320u64, 200u64, 60u64, 2.0)
+    sc.background(blood_motion.color.hex("#f3f4fc"))
+    let c = chart_for(index)
+    c.move_to(160.0, 84.0)
+    sc.add(c)
+    let strip = blood_motion.layer.rect(320.0, 26.0)
+    strip.move_to(160.0, 187.0)
+    strip.fill(blood_motion.color.hex("#15162b").with_alpha(0.92))
+    sc.add(strip)
+    let lab = effects.dataviz.theme.txt_left(name, 12.0, "bold", blood_motion.color.WHITE)
+    lab.move_to(10.0, 181.0)
+    sc.add(lab)
+    let tag = effects.dataviz.theme.txt_left("effects.dataviz", 8.0, "regular", blood_motion.color.hex("#9aa6d8"))
+    tag.move_to(248.0, 183.0)
+    sc.add(tag)
+    sc
+}
+
+fn blit(mut dst: Vec<u8>, dst_w: u64, src: Vec<u8>, sw: u64, sh: u64, x0: u64, y0: u64) {
+    let y: u64 = 0u64
+    while y < sh {
+        let x: u64 = 0u64
+        while x < sw {
+            let s = (y * sw + x) * 4u64
+            let d = ((y0 + y) * dst_w + (x0 + x)) * 4u64
+            dst[d] = src[s]
+            dst[d + 1u64] = src[s + 1u64]
+            dst[d + 2u64] = src[s + 2u64]
+            dst[d + 3u64] = src[s + 3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+fn render_sheet(path: str, fonts: blood_motion.layer.FontBook) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let names_list = names()
+    let cols: u64 = 4u64
+    let cw: u64 = 320u64
+    let ch: u64 = 200u64
+    let header: u64 = 76u64
+    let total = names_list.len()
+    let rows = (total + cols - 1u64) / cols
+    let sheet_w = cols * cw
+    let sheet_h = header + rows * ch
+    let sheet: Vec<u8> = Vec.filled(sheet_w * sheet_h * 4u64, 0u8)
+    let i: u64 = 0u64
+    while i < sheet_w * sheet_h {
+        sheet[i * 4u64] = 15u8
+        sheet[i * 4u64 + 1u64] = 18u8
+        sheet[i * 4u64 + 2u64] = 34u8
+        sheet[i * 4u64 + 3u64] = 255u8
+        i += 1u64
+    }
+    for idx in 0..total {
+        let sc = tile_scene(idx, names_list[idx])
+        let tile = blood_motion.scene.render_frame(sc, fonts, 75u64)
+        let col = idx % cols
+        let row = idx / cols
+        blit(mut sheet, sheet_w, tile, cw, ch, col * cw, header + row * ch)
+    }
+    let head = blood_motion.scene.scene(sheet_w, header, 60u64, 1.0)
+    head.background(blood_motion.color.hex("#0f1222"))
+    let title = blood_motion.layer.text("Blood Motion — data-visualisation kit", 30.0, "black")
+    title.move_to(26.0, 16.0)
+    title.anchor(.TopLeft)
+    title.fill(blood_motion.color.WHITE)
+    head.add(title)
+    let sub = blood_motion.layer.text("${total} animated builders · charts · counters · gauges · heatmaps · cards", 14.0, "regular")
+    sub.move_to(28.0, 50.0)
+    sub.anchor(.TopLeft)
+    sub.fill(blood_motion.color.hex("#9aa6d8"))
+    head.add(sub)
+    let hb = blood_motion.scene.render_frame(head, fonts, 0u64)
+    blit(mut sheet, sheet_w, hb, sheet_w, header, 0u64, 0u64)
+    let img = image.Image { w: sheet_w.to_u32(), h: sheet_h.to_u32(), pixels: sheet.clone() }
+    let png: Vec<u8> = image.png_encode(img) ?? Vec.with_capacity<u8>(0)
+    if png.len() == 0u64 {
+        std.sys.Stdio.eprintln("contact sheet PNG encode failed")
+        false
+    } else {
+        std.sys.Fs.write(path, png)?
+        std.sys.Stdio.write_out("wrote ${path} (${sheet_w}x${sheet_h}, ${total} builders)\n")?
+        true
+    }
+}
+
+fn heading(mut sc: blood_motion.scene.Scene, eyebrow: str, title: str, sub: str) {
+    let eb = effects.dataviz.theme.txt_left(eyebrow, 14.0, "bold", effects.dataviz.theme.ACCENT_DEEP)
+    eb.move_to(76.0, 54.0)
+    sc.add(eb)
+    let t = effects.dataviz.theme.txt_left(title, 46.0, "black", effects.dataviz.theme.INK)
+    t.move_to(76.0, 82.0)
+    sc.add(t)
+    if sub.len() > 0u64 {
+        let s = effects.dataviz.theme.txt_left(sub, 16.0, "regular", effects.dataviz.theme.INK_SOFT)
+        s.move_to(76.0, 144.0)
+        sc.add(s)
+    }
+}
+
+fn shot_bars() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "ANALYTICS", "Weekly signups", "Animated bar chart inside a product-UI card")
+    let chart = effects.dataviz.bars.bar_chart(effects.dataviz.bars.BarChartOpts {
+        width: 620.0, height: 300.0, labels: labels5(), suffix: "k",
+        stagger: 0.05, dur: 0.65,
+    })
+    let card = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 720.0, height: 430.0, title: "Signups", subtitle: "Last 5 quarters", delay: 0.03, dur: 0.4 }, chart)
+    card.move_to(640.0, 400.0)
+    sc.add(card)
+    sc
+}
+
+fn shot_donut() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "TRAFFIC", "Where visitors come from", "Donut chart with an animated centre total")
+    let chart = effects.dataviz.radial.donut_chart(effects.dataviz.radial.DonutOpts {
+        width: 660.0, height: 340.0, radius: 118.0, thickness: 36.0,
+        center_label: "Visits", center_value: 48200.0, legend_decimals: 0u64,
+        dur: 0.7, stagger: 0.09,
+    })
+    let card = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 780.0, height: 430.0, title: "Traffic sources", subtitle: "Share of sessions", delay: 0.03, dur: 0.4 }, chart)
+    card.move_to(640.0, 400.0)
+    sc.add(card)
+    sc
+}
+
+fn shot_stats() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "REVENUE", "Odometer + KPI cards", "Rolling digits and count-up stat cards")
+    let odo = effects.dataviz.counters.odometer(effects.dataviz.counters.OdometerOpts { value: 1284500.0, size: 68.0, font: "black", currency: "$", duration: 0.9 })
+    odo.move_to(640.0, 238.0)
+    sc.add(odo)
+    let c1 = effects.dataviz.stats.stat_card(effects.dataviz.stats.StatCardOpts { label: "Monthly active", value: 48200.0, delta: 12.4, delay: 0.08, show_spark: true, width: 336.0, height: 186.0 })
+    c1.move_to(260.0, 480.0)
+    sc.add(c1)
+    let c2 = effects.dataviz.stats.stat_card(effects.dataviz.stats.StatCardOpts { label: "Conversion", value: 98.2, suffix: "%", decimals: 1u64, delta: 3.1, delay: 0.16, show_spark: true, width: 336.0, height: 186.0, colors: [] })
+    c2.move_to(640.0, 480.0)
+    sc.add(c2)
+    let c3 = effects.dataviz.stats.stat_card(effects.dataviz.stats.StatCardOpts { label: "Avg. order", value: 1284.0, currency: "$", delta: 8.6, delay: 0.24, show_spark: true, width: 336.0, height: 186.0 })
+    c3.move_to(1020.0, 480.0)
+    sc.add(c3)
+    sc
+}
+
+fn shot_radial() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "HEALTH", "Gauge and progress rings", "Speedometer needle, sweep arc and percentage ring")
+    let g = effects.dataviz.radial.gauge(effects.dataviz.radial.GaugeOpts { value: 72.0, max: 100.0, label: "Performance", radius: 108.0, thickness: 16.0, width: 380.0, height: 280.0, value_size: 48.0, dur: 0.8 })
+    let card1 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 520.0, height: 400.0, title: "Performance", subtitle: "Current quarter", delay: 0.03, dur: 0.4, header: 86.0 }, g)
+    card1.move_to(390.0, 400.0)
+    sc.add(card1)
+    let r = effects.dataviz.radial.radial_progress(effects.dataviz.radial.RadialProgressOpts { value: 0.72, radius: 88.0, thickness: 15.0, label: "Goal", dur: 0.8 })
+    let card2 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 360.0, height: 400.0, title: "Quarter goal", subtitle: "72 of 100", delay: 0.1, dur: 0.4, header: 86.0 }, r)
+    card2.move_to(880.0, 400.0)
+    sc.add(card2)
+    sc
+}
+
+fn shot_lines() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "GROWTH", "Active users", "Multi-series line chart drawn on with trim paths")
+    let chart = effects.dataviz.lines.multi_line_chart(effects.dataviz.lines.MultiLineOpts {
+        width: 640.0, height: 300.0, series_count: 2u64,
+        series_names: ["Organic", "Paid"], show_end_labels: true, dur: 0.7,
+        label_size: 16.0, value_size: 15.0, stroke_width: 4.0, dot_radius: 6.0,
+    })
+    let card = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 800.0, height: 440.0, title: "Active users", subtitle: "Last 6 months", delay: 0.03, dur: 0.4 }, chart)
+    card.move_to(640.0, 400.0)
+    sc.add(card)
+    sc
+}
+
+fn shot_flows() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "PIPELINE", "Funnel and pyramid", "Tapering stages and stacked hierarchy levels")
+    let f = effects.dataviz.flows.funnel_chart(effects.dataviz.flows.FunnelOpts { width: 340.0, height: 300.0, label_size: 15.0, value_size: 12.0, gap: 8.0, dur: 0.55, stagger: 0.08 })
+    let c1 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 520.0, height: 430.0, title: "Conversion", subtitle: "Visitors → retained", delay: 0.03, dur: 0.4, header: 86.0 }, f)
+    c1.move_to(390.0, 400.0)
+    sc.add(c1)
+    let p = effects.dataviz.flows.pyramid_chart(effects.dataviz.flows.PyramidOpts { width: 340.0, height: 300.0, label_size: 14.0, value_size: 12.0, gap: 6.0, dur: 0.55, stagger: 0.08 })
+    let c2 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 520.0, height: 430.0, title: "Strategy", subtitle: "Five levels", delay: 0.1, dur: 0.4, header: 86.0 }, p)
+    c2.move_to(890.0, 400.0)
+    sc.add(c2)
+    sc
+}
+
+fn shot_timeline() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "ROADMAP", "From research to scale", "Milestone timeline drawn left to right")
+    let ms: Vec<str> = Vec.with_capacity<str>(5u64)
+    ms.push("Research")
+    ms.push("Prototype")
+    ms.push("Beta")
+    ms.push("Launch")
+    ms.push("Scale")
+    let chart = effects.dataviz.flows.timeline(effects.dataviz.flows.TimelineOpts { milestones: ms, active: 2i64, width: 640.0, height: 200.0, label_size: 17.0, date_size: 13.0, dur: 0.7, stagger: 0.12 })
+    let card = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 800.0, height: 420.0, title: "Product roadmap", subtitle: "2026 milestones", delay: 0.03, dur: 0.4, header: 86.0 }, chart)
+    card.move_to(640.0, 400.0)
+    sc.add(card)
+    sc
+}
+
+fn shot_grid() -> blood_motion.scene.Scene {
+    let sc = field_scene(1280u64, 720u64, 30u64, 1.4)
+    heading(mut sc, "ENGAGEMENT", "Heatmaps and rankings", "Activity calendar beside an animated ranking list")
+    let cal = effects.dataviz.grid.calendar_heatmap(effects.dataviz.grid.CalendarHeatmapOpts { weeks: 14u64, cell: 22.0, gap: 5.0, radius: 5.0, label_size: 11.0, month_labels: ["Sep", "Oct", "Nov", "Dec"], stagger: 0.025 })
+    let c1 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 620.0, height: 380.0, title: "Activity", subtitle: "Daily sessions", delay: 0.03, dur: 0.4, header: 86.0 }, cal)
+    c1.move_to(440.0, 400.0)
+    sc.add(c1)
+    let rank = effects.dataviz.bars.ranking_list(effects.dataviz.bars.RankingOpts { width: 380.0, row_height: 48.0, label_size: 15.0, value_size: 14.0, stagger: 0.07 })
+    let c2 = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { width: 520.0, height: 380.0, title: "Top channels", subtitle: "Share of signups", delay: 0.1, dur: 0.4, header: 86.0 }, rank)
+    c2.move_to(930.0, 400.0)
+    sc.add(c2)
+    sc
+}
+
+fn showcase_timeline() -> blood_motion.timeline.Timeline {
+    let tl = blood_motion.timeline.Timeline.new(1280u64, 720u64, 30u64)
+    tl.add(shot_bars())
+    tl.link(blood_motion.timeline.wipe(0.2, 0.0, 0.04))
+    tl.add(shot_donut())
+    tl.link(blood_motion.timeline.blur(0.2, 0.35))
+    tl.add(shot_stats())
+    tl.link(blood_motion.timeline.wipe(0.2, 90.0, 0.04))
+    tl.add(shot_radial())
+    tl.link(blood_motion.timeline.wipe(0.2, 0.0, 0.04))
+    tl.add(shot_lines())
+    tl.link(blood_motion.timeline.blur(0.2, 0.35))
+    tl.add(shot_flows())
+    tl.link(blood_motion.timeline.wipe(0.2, 0.0, 0.04))
+    tl.add(shot_timeline())
+    tl.link(blood_motion.timeline.wipe(0.2, 90.0, 0.04))
+    tl.add(shot_grid())
+    tl
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    if args.len() > 0u64 && args[0u64] == "sheet" {
+        let out = if args.len() > 2u64 && args[1u64] == "--out" { args[2u64] } else { "renders/dataviz-contact-sheet.png" }
+        let ok = render_sheet(out, fonts)?
+        if !ok { return }
+    } else {
+        provide { std.tasks.PoolTasks } { blood_motion_cli.app.run_timeline(args, showcase_timeline(), fonts)? }
+    }
+}

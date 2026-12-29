@@ -1,0 +1,70 @@
+/// Track-building helpers shared by every data-viz builder: grow-from-baseline tracks,
+/// staggered fades, entrance scales and value-count progress.
+namespace effects.dataviz.animate
+
+pub fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+/// A 0 → 1 scale track that starts at `delay` and settles over `dur` seconds.
+pub fn grow_scale(delay: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.ke(delay, 0.0, e),
+        blood_motion.track.k(delay + dur, 1.0),
+    ])
+}
+
+/// A fade-in opacity track from `delay` to `delay + dur`.
+pub fn fade_in(delay: f32, dur: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.k(delay, 0.0),
+        blood_motion.track.ke(delay + dur, 1.0, blood_motion.ease.OUT_CUBIC),
+    ])
+}
+
+/// A two-key value track from `from` to `to`, starting at `delay` and easing out.
+pub fn tween(from: f32, to: f32, delay: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.ke(delay, from, e),
+        blood_motion.track.k(delay + dur, to),
+    ])
+}
+
+/// Pop-in scale track around the base value (1.0 → overshoot → 1.0 via a spring).
+pub fn pop_in(delay: f32, from_scale: f32, sp: blood_motion.ease.Spring) -> blood_motion.track.Track {
+    blood_motion.track.spring_track(delay, from_scale, 1.0, sp)
+}
+
+/// Opacity track that fades from 0 to 1 and holds (with a delayed start).
+pub fn appear(delay: f32, dur: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([
+        blood_motion.track.k(delay, 0.0),
+        blood_motion.track.ke(delay + dur * 0.7, 1.0, blood_motion.ease.OUT_QUAD),
+    ])
+}
+
+/// Progress (0..1) of a counter at time `t`: eased or spring-driven, clamped for easing.
+pub fn progress_at(t: f32, delay: f32, dur: f32, e: blood_motion.ease.Ease) -> f32 {
+    let span = std.num.max(0.0001, dur)
+    let x = (t - delay) / span
+    if x <= 0.0 { return 0.0 }
+    if x >= 1.0 { return 1.0 }
+    blood_motion.ease.apply(e, x)
+}
+
+/// Progress (0..1) with a spring curve evaluated over `dur` seconds (springs may overshoot).
+pub fn spring_progress_at(t: f32, delay: f32, dur: f32, sp: blood_motion.ease.Spring) -> f32 {
+    let lt = t - delay
+    if lt <= 0.0 { return 0.0 }
+    if lt >= dur { return 1.0 }
+    blood_motion.ease.spring_at(sp, lt)
+}
+
+/// The value of a count-up animation at local time `t`.
+pub fn count_value_at(t: f32, from: f32, to: f32, delay: f32, dur: f32, e: blood_motion.ease.Ease, spring: Option<blood_motion.ease.Spring>) -> f32 {
+    let p = match spring {
+        .Some(sp) => spring_progress_at(t, delay, dur, sp),
+        .None => progress_at(t, delay, dur, e),
+    }
+    from + (to - from) * p
+}

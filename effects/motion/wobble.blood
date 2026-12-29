@@ -1,0 +1,13 @@
+/// Wobble: a damped rotational shudder around the layer's own pivot — a tap, a hit, an error
+/// buzz — where `freq` is in cycles per second and `decay` controls how fast it dies out.
+namespace effects.motion.wobble
+
+pub fn wobble(l: blood_motion.layer.Layer, amp_deg: f32, freq: f32, decay: f32, dur: f32) -> blood_motion.layer.Layer {
+    let child = l.clone()
+    child.x = 0.0
+    child.y = 0.0
+    let g = blood_motion.layer.group([child])
+    g.move_to(l.x, l.y)
+    g.animate(.Rotate, effects.motion.kinetics.decay_wave(0.0, amp_deg, freq, 0.0, decay, dur, effects.motion.kinetics.steps(dur)))
+    g
+}

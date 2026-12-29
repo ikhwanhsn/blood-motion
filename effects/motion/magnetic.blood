@@ -1,0 +1,45 @@
+/// Magnetic / attractor particles: dots start on an outer ring and spiral inward toward the
+/// origin, accelerating as they get pulled in — an energy-suck or "collect" effect.
+namespace effects.motion.magnetic
+
+pub fn magnetic(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 1u64)
+        let r0 = pr.spread * (0.65 + 0.35 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let r1 = pr.spread * (0.03 + 0.06 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let turns = (0.55 + 0.75 * effects.motion.rng.unit(pr.seed, i, 4u64)) * if effects.motion.rng.unit(pr.seed, i, 5u64) > 0.5 { 1.0 } else { -1.0 }
+        let delay = pr.duration * 0.25 * effects.motion.rng.unit(pr.seed, i, 6u64)
+        let span = pr.duration - delay
+        let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let kk = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let j: u64 = 0u64
+        while j <= n {
+            let t = delay + span * j.to_f32() / n.to_f32()
+            let u = blood_motion.ease.apply(blood_motion.ease.IN_CUBIC, effects.motion.kinetics.clamp01((t - delay) / span))
+            let r = r0 + (r1 - r0) * u
+            let th = phase + turns * 6.2831853 * u
+            kx.push(blood_motion.track.k(t, pr.x + std.f32.cos(th) * r))
+            ky.push(blood_motion.track.k(t, pr.y + std.f32.sin(th) * r))
+            kk.push(blood_motion.track.k(t, 1.0 - 0.72 * u))
+            j += 1u64
+        }
+        let l = blood_motion.layer.circle(pr.size * (0.4 + 0.5 * effects.motion.rng.unit(pr.seed, i, 7u64)))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+        l.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+        l.animate(.Scale, blood_motion.track.Track.of(kk.view_of()))
+        l.animate(.Opacity, blood_motion.track.Track.of([
+            blood_motion.track.k(0.0, 0.0),
+            blood_motion.track.k(delay + span * 0.12, pr.alpha),
+            blood_motion.track.k(delay + span * 0.85, pr.alpha),
+            blood_motion.track.k(pr.duration, 0.0),
+        ]))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

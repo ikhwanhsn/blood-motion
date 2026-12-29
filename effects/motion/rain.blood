@@ -1,0 +1,42 @@
+/// Rain: fast slanted streaks falling through a `spread`-wide band, wrapped into pass-aligned
+/// layers so the downpour loops without a seam.
+namespace effects.motion.rain
+
+pub fn rain(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count * 3u64)
+    let span = pr.spread
+    let height = pr.spread * 0.8
+    let margin = pr.size * 4.0 + 12.0
+    let slant = 0.16
+    let i: u64 = 0u64
+    while i < pr.count {
+        let x0 = pr.x + effects.motion.rng.signed(pr.seed, i, 1u64) * span
+        let v = pr.speed * (0.8 + 0.8 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let len = pr.size * (1.6 + 2.4 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let y_top = pr.y - height * 0.5 - margin
+        let y_end = pr.y + height * 0.5 + margin
+        let period = (y_end - y_top) / v
+        let phase_span = if period < pr.duration { period } else { pr.duration }
+        let phi = effects.motion.rng.unit(pr.seed, i, 4u64) * phase_span
+        let color = effects.motion.preset.tone(pr, i)
+        let pass: u64 = 0u64
+        while phi + pass.to_f32() * period < pr.duration {
+            let l = blood_motion.layer.line(slant * len, len)
+            l.fill_paint(blood_motion.color.Paint.None)
+            l.stroke(color.with_alpha(effects.motion.kinetics.clamp01(pr.alpha * 0.8)), pr.size * 0.14)
+            l.start_at(phi + pass.to_f32() * period)
+            l.animate(.X, effects.motion.kinetics.ramp(x0, x0 - slant * (y_end - y_top), period))
+            l.animate(.Y, effects.motion.kinetics.ramp(y_top, y_end, period))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, 0.0),
+                blood_motion.track.k(period * 0.12, pr.alpha),
+                blood_motion.track.k(period * 0.88, pr.alpha),
+                blood_motion.track.k(period, 0.0),
+            ]))
+            out.push(l)
+            pass += 1u64
+        }
+        i += 1u64
+    }
+    out
+}

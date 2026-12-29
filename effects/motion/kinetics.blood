@@ -1,0 +1,154 @@
+/// Track-building helpers shared by every particle, camera and micro-motion module: dense
+/// sampled curves, sine waves, pulses, ballistic arcs and fades — all pure functions of time.
+namespace effects.motion.kinetics
+
+pub fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+pub fn rad(deg: f32) -> f32 { deg * 0.0174532925 }
+
+/// Positive modulo: wraps `v` into `lo..hi` (never negative).
+pub fn wrap(v: f32, lo: f32, hi: f32) -> f32 {
+    let span = hi - lo
+    if span <= 0.00001 { return lo }
+    let x = v
+    while x < lo { x += span }
+    while x >= hi { x -= span }
+    x
+}
+
+/// Sample steps for a dense track covering `dur` seconds at 30 Hz (minimum 2).
+pub fn steps(dur: f32) -> u64 {
+    let n = (dur * 30.0).to_u64()
+    if n < 2u64 { 2u64 } else { n }
+}
+
+/// Two-key linear ramp from `from` to `to` over `dur`.
+pub fn ramp(from: f32, to: f32, dur: f32) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(0.0, from), blood_motion.track.k(dur, to)])
+}
+
+/// Eased ramp from `from` to `to` over `dur`.
+pub fn eased(from: f32, to: f32, dur: f32, e: blood_motion.ease.Ease) -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.ke(0.0, from, e), blood_motion.track.k(dur, to)])
+}
+
+/// Constant-acceleration arc: `base + v*t + 0.5*accel*t^2`, sampled densely.
+pub fn curve(base: f32, v: f32, accel: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + v * t + 0.5 * accel * t * t))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Sine oscillation around `base`: `base + amp * sin(2*pi*freq*t + phase)`.
+pub fn wave(base: f32, amp: f32, freq: f32, phase: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + amp * std.f32.sin(6.2831853 * freq * t + phase)))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Decaying oscillation (impulse then settle): `base + amp*exp(-decay*t)*sin(2*pi*freq*t + phase)`.
+pub fn decay_wave(base: f32, amp: f32, freq: f32, phase: f32, decay: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + amp * std.f32.exp(-decay * t) * std.f32.sin(6.2831853 * freq * t + phase)))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Unipolar pulse around `base`: `base + amp * (0.5 + 0.5*sin(2*pi*freq*t + phase))`.
+pub fn pulse(base: f32, amp: f32, freq: f32, phase: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, base + amp * (0.5 + 0.5 * std.f32.sin(6.2831853 * freq * t + phase))))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Continuous rotation: `from` at t=0 to `from + 360*turns` at t=dur.
+pub fn spin(from: f32, turns: f32, dur: f32) -> blood_motion.track.Track {
+    ramp(from, from + 360.0 * turns, dur)
+}
+
+/// Opacity envelope: fade in over `in_dur`, hold `alpha`, fade out over `out_dur` ending at `dur`.
+pub fn fade(alpha: f32, in_dur: f32, out_dur: f32, dur: f32) -> blood_motion.track.Track {
+    let hold_until = if dur - out_dur > in_dur { dur - out_dur } else { in_dur }
+    blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.k(in_dur, alpha),
+        blood_motion.track.k(hold_until, alpha),
+        blood_motion.track.k(dur, 0.0),
+    ])
+}
+
+/// Fade in quickly then out at the end (for burst particles): 0 → alpha by `attack` → alpha until
+/// `dur - out_dur` → 0.
+pub fn burst_fade(alpha: f32, attack: f32, out_dur: f32, dur: f32) -> blood_motion.track.Track {
+    let stop = if dur - out_dur > attack { dur - out_dur } else { attack }
+    blood_motion.track.Track.of([
+        blood_motion.track.k(0.0, 0.0),
+        blood_motion.track.ke(attack, alpha, blood_motion.ease.OUT_CUBIC),
+        blood_motion.track.k(stop, alpha),
+        blood_motion.track.ke(dur, 0.0, blood_motion.ease.IN_CUBIC),
+    ])
+}
+
+/// A shifted copy of a track, resampled on a dense grid (`value(t) + offset`).
+pub fn offset_track(tr: blood_motion.track.Track, offset: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        ks.push(blood_motion.track.k(t, tr.sample(t) + offset))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Sum of several tracks, resampled densely on `0..dur`.
+pub fn sum_tracks(tracks: Vec<blood_motion.track.Track>, dur: f32, n: u64) -> blood_motion.track.Track {
+    let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        let v: f32 = 0.0
+        for tr in tracks.view_of() {
+            v += tr.sample(t)
+        }
+        ks.push(blood_motion.track.k(t, v))
+        i += 1u64
+    }
+    blood_motion.track.Track.of(ks.view_of())
+}
+
+/// Circular/elliptical path: x and y tracks around `(cx, cy)`.
+pub fn orbit_x(cx: f32, rx: f32, freq: f32, phase: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    wave(cx, rx, freq, phase, dur, n)
+}
+
+pub fn orbit_y(cy: f32, ry: f32, freq: f32, phase: f32, dur: f32, n: u64) -> blood_motion.track.Track {
+    wave(cy, ry, freq, phase + 1.5707963, dur, n)
+}

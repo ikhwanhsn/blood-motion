@@ -1,0 +1,117 @@
+/// Product-UI card wrapper: a rounded white card with a soft drop shadow, optional title and
+/// subtitle, and a `chart_card` helper that hosts any data-viz builder inside the card.
+namespace effects.dataviz.cards
+
+pub struct CardFrameOpts {
+    pub width: f32 = 520.0
+    pub height: f32 = 340.0
+    pub radius: f32 = 28.0
+    pub title: str = ""
+    pub subtitle: str = ""
+    pub title_size: f32 = 20.0
+    pub subtitle_size: f32 = 13.0
+    pub pad: f32 = 28.0
+    pub surface: blood_motion.color.Rgba = effects.dataviz.theme.SURFACE
+    pub border: bool = true
+    pub border_color: blood_motion.color.Rgba = effects.dataviz.theme.LINE
+    pub shadow: bool = true
+    pub shadow_opacity: f32 = 0.16
+    pub font: str = "bold"
+    pub body_font: str = "regular"
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.5
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+/// A standalone rounded card frame: returns the surface layer (with shadow), optional
+/// subtitle and optional title, all centred on the origin.
+pub fn card_frame(o: CardFrameOpts) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(3u64)
+    let bg = blood_motion.layer.round_rect(o.width, o.height, o.radius)
+    bg.fill(o.surface)
+    if o.border { bg.stroke(o.border_color, 1.5) }
+    if o.shadow { bg.add_fx(blood_motion.layer.shadow(0.0, 18.0, 38.0, o.shadow_opacity)) }
+    if o.animate {
+        bg.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay, 0.35))
+        bg.animate(.Scale, effects.dataviz.animate.pop_in(o.delay, 0.96, o.pop_spring))
+    }
+    out.push(bg)
+    let left = -o.width * 0.5 + o.pad
+    let mut_y = -o.height * 0.5 + o.pad
+    if o.subtitle.len() > 0u64 {
+        let s = effects.dataviz.theme.txt_left(o.subtitle, o.subtitle_size, o.body_font, effects.dataviz.theme.MUTED)
+        s.move_to(left, mut_y)
+        if o.animate { s.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.05, 0.3)) }
+        out.push(s)
+        mut_y += o.subtitle_size * 1.9
+    }
+    if o.title.len() > 0u64 {
+        let t = effects.dataviz.theme.txt_left(o.title, o.title_size, o.font, effects.dataviz.theme.INK)
+        t.move_to(left, mut_y)
+        if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.08, 0.3)) }
+        out.push(t)
+    }
+    out
+}
+
+pub struct ChartCardOpts {
+    pub width: f32 = 560.0
+    pub height: f32 = 400.0
+    pub radius: f32 = 28.0
+    pub title: str = ""
+    pub subtitle: str = ""
+    pub title_size: f32 = 20.0
+    pub subtitle_size: f32 = 13.0
+    pub pad: f32 = 26.0
+    pub header: f32 = 82.0
+    pub surface: blood_motion.color.Rgba = effects.dataviz.theme.SURFACE
+    pub border: bool = true
+    pub border_color: blood_motion.color.Rgba = effects.dataviz.theme.LINE
+    pub shadow: bool = true
+    pub shadow_opacity: f32 = 0.16
+    pub font: str = "bold"
+    pub body_font: str = "regular"
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.5
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+/// Host any data-viz builder inside a rounded product-UI card with title/subtitle header and
+/// a soft drop shadow. The chart is centred in the area below the header.
+pub fn chart_card(o: ChartCardOpts, chart: blood_motion.layer.Layer) -> blood_motion.layer.Layer {
+    let inner: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(5u64)
+    let bg = blood_motion.layer.round_rect(o.width, o.height, o.radius)
+    bg.fill(o.surface)
+    if o.border { bg.stroke(o.border_color, 1.5) }
+    inner.push(bg)
+    let left = -o.width * 0.5 + o.pad
+    let mut_y = -o.height * 0.5 + o.pad - 2.0
+    if o.subtitle.len() > 0u64 {
+        let s = effects.dataviz.theme.txt_left(o.subtitle, o.subtitle_size, o.body_font, effects.dataviz.theme.MUTED)
+        s.move_to(left, mut_y)
+        if o.animate { s.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.08, 0.3)) }
+        inner.push(s)
+        mut_y += o.subtitle_size * 1.8
+    }
+    if o.title.len() > 0u64 {
+        let t = effects.dataviz.theme.txt_left(o.title, o.title_size, o.font, effects.dataviz.theme.INK)
+        t.move_to(left, mut_y)
+        if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + 0.1, 0.3)) }
+        inner.push(t)
+    }
+    let content_top = -o.height * 0.5 + o.header
+    let content_bottom = o.height * 0.5 - o.pad
+    let cy = (content_top + content_bottom) * 0.5
+    let c = chart.clone()
+    c.move_to(0.0, cy)
+    inner.push(c)
+    let g = blood_motion.layer.group(inner)
+    if o.shadow { g.add_fx(blood_motion.layer.shadow(0.0, 18.0, 38.0, o.shadow_opacity)) }
+    if o.animate {
+        g.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay, 0.35))
+        g.animate(.Scale, effects.dataviz.animate.pop_in(o.delay, 0.96, o.pop_spring))
+    }
+    g
+}

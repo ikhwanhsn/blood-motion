@@ -1,0 +1,47 @@
+namespace effects.dataviz.radial_tests
+
+test "pie_chart sweeps wedges with percent labels and a legend" {
+    let opts = effects.dataviz.radial.PieOpts { values: [50.0, 30.0, 20.0], labels: ["Search", "Direct", "Social"] }
+    let l = effects.dataviz.radial.pie_chart(opts)
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 3u64
+    assert effects.dataviz.testutil.count_path(l) >= 3u64
+    assert effects.dataviz.testutil.has_text(l, "50%")
+    assert effects.dataviz.testutil.has_text(l, "Search")
+}
+
+test "donut_chart sweeps ring arcs and counts the total in the centre" {
+    let opts = effects.dataviz.radial.DonutOpts { values: [50.0, 30.0, 20.0], labels: ["A", "B", "C"], center_label: "Total" }
+    let l = effects.dataviz.radial.donut_chart(opts)
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 3u64
+    assert effects.dataviz.testutil.has_text(l, "Total")
+    assert effects.dataviz.testutil.has_text(l, "100")
+    assert effects.dataviz.testutil.count_timed(l) >= 10u64
+}
+
+test "radial_progress sweeps an arc and counts the percentage" {
+    let opts = effects.dataviz.radial.RadialProgressOpts { value: 0.72, label: "Goal" }
+    let l = effects.dataviz.radial.radial_progress(opts)
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+    assert effects.dataviz.testutil.has_text(l, "72%")
+    assert effects.dataviz.testutil.has_text(l, "Goal")
+}
+
+test "percentage_ring builds a tick dial, swept arc and caption" {
+    let opts = effects.dataviz.radial.PercentageRingOpts { percent: 72.0, caption: "Complete" }
+    let l = effects.dataviz.radial.percentage_ring(opts)
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+    assert effects.dataviz.testutil.has_text(l, "Complete")
+    assert effects.dataviz.testutil.has_text(l, "72%")
+    assert effects.dataviz.testutil.count_path(l) >= 36u64
+}
+
+test "gauge rotates the needle and counts the value" {
+    let opts = effects.dataviz.radial.GaugeOpts { value: 50.0, max: 100.0, label: "Speed" }
+    let l = effects.dataviz.radial.gauge(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Rotate) >= 1u64
+    assert std.f32.abs(effects.dataviz.testutil.min_sample(l, .Rotate, 0.0) + 135.0) < 0.01
+    assert std.f32.abs(effects.dataviz.testutil.max_sample(l, .Rotate, 3.0) - 0.0) < 0.01
+    assert effects.dataviz.testutil.has_text(l, "50")
+    assert effects.dataviz.testutil.has_text(l, "Speed")
+    assert effects.dataviz.testutil.count_prop(l, .TrimEnd) >= 1u64
+}

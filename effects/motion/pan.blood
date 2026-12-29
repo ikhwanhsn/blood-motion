@@ -1,0 +1,21 @@
+/// Pan and tilt: slide the camera horizontally (`pan`) or vertically (`tilt`) from `at` over
+/// `dur` seconds, with any ease. Values are world px offsets; the layers move the opposite way.
+namespace effects.motion.pan
+
+pub fn pan(c: effects.motion.camera.Cam, dx: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let tr = blood_motion.track.Track.of([
+        blood_motion.track.k(at, 0.0),
+        blood_motion.track.ke(at + dur, dx, e),
+    ])
+    base_cam.add_x(tr)
+}
+
+pub fn tilt(c: effects.motion.camera.Cam, dy: f32, at: f32, dur: f32, e: blood_motion.ease.Ease) -> effects.motion.camera.Cam {
+    let base_cam = c.clone()
+    let tr = blood_motion.track.Track.of([
+        blood_motion.track.k(at, 0.0),
+        blood_motion.track.ke(at + dur, dy, e),
+    ])
+    base_cam.add_y(tr)
+}

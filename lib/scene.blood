@@ -90,37 +90,44 @@ fn mask_buffer(m: blood_motion.layer.Mask, t: f32, defs: str, w: u64, h: u64) ->
     mut_mb
 }
 
+/// Applies layer effects, mask and blend mode to an already-rasterised pass buffer.
+fn apply_pass(mut frame: Vec<u8>, move buf: Vec<u8>, mb: [u8], fx_list: [blood_motion.layer.Fx], blend: blood_motion.fx.Blend, t: f32, w: u64, h: u64) {
+    if buf.len() != frame.len() { return }
+    // Layer blur folds into the pass buffer; each shadow is a tinted, blurred, offset silhouette
+    // drawn underneath; the main buffer is composited with the layer's blend mode; each glow is
+    // a blurred screen of the pass over the result.
+    let body = buf
+    for f in fx_list {
+        if f is .Blur(r) { body = blood_motion.fx.blurred(body, w, h, r) }
+    }
+    for f in fx_list {
+        if f is .Pixel(op) { body = blood_motion.fx.apply_pixel(body, w, h, op, t, t.to_u64()) }
+    }
+    for f in fx_list {
+        if f is .Shadow(s) {
+            let sil = blood_motion.fx.tinted(blood_motion.fx.blurred(body.clone(), w, h, s.blur), s.color.r, s.color.g, s.color.b)
+            let shifted = blood_motion.fx.shifted(sil, w, h, s.dx.to_i64(), s.dy.to_i64())
+            blood_motion.fx.composite_into(mut frame, shifted, mb, s.opacity, .Normal)
+        }
+    }
+    blood_motion.fx.composite_into(mut frame, body, mb, 1.0, blend)
+    for f in fx_list {
+        if f is .Glow(g) {
+            let halo = blood_motion.fx.blurred(body.clone(), w, h, g.radius)
+            blood_motion.fx.composite_into(mut frame, halo, mb, g.intensity * g.opacity, .Screen)
+        }
+    }
+}
+
 fn draw_pass(mut frame: Vec<u8>, body: str, defs: str, m: Option<blood_motion.layer.Mask>, fx_list: [blood_motion.layer.Fx], blend: blood_motion.fx.Blend, t: f32, w: u64, h: u64) {
     if body.len() == 0u64 { return }
     let buf = raster(body, defs, w, h)
     if buf.len() != frame.len() { return }
     let mb: Vec<u8> = match m {
-        .Some(mk) => mask_buffer(mk, t, defs, w, h)
+        .Some(mk) => mask_buffer(mk, t, defs, w, h),
         .None => Vec.with_capacity<u8>(0)
     }
-    // Layer blur folds into the pass buffer; each shadow is a tinted, blurred, offset silhouette
-    // drawn underneath; the main buffer is composited with the layer's blend mode; each glow is
-    // a blurred screen of the pass over the result.
-    for f in fx_list {
-        if f is .Blur(r) { buf = blood_motion.fx.blurred(buf, w, h, r) }
-    }
-    for f in fx_list {
-        if f is .Pixel(op) { buf = blood_motion.fx.apply_pixel(buf, w, h, op, t, t.to_u64()) }
-    }
-    for f in fx_list {
-        if f is .Shadow(s) {
-            let sil = blood_motion.fx.tinted(blood_motion.fx.blurred(buf.clone(), w, h, s.blur), s.color.r, s.color.g, s.color.b)
-            let shifted = blood_motion.fx.shifted(sil, w, h, s.dx.to_i64(), s.dy.to_i64())
-            blood_motion.fx.composite_into(mut frame, shifted, mb.view_of(), s.opacity, .Normal)
-        }
-    }
-    blood_motion.fx.composite_into(mut frame, buf, mb.view_of(), 1.0, blend)
-    for f in fx_list {
-        if f is .Glow(g) {
-            let halo = blood_motion.fx.blurred(buf.clone(), w, h, g.radius)
-            blood_motion.fx.composite_into(mut frame, halo, mb.view_of(), g.intensity * g.opacity, .Screen)
-        }
-    }
+    apply_pass(mut frame, move buf, mb.view_of(), fx_list, blend, t, w, h)
 }
 
 /// Renders one frame of a scene (frames are 0-based; time = frame / fps).
@@ -133,7 +140,18 @@ pub fn render_frame(sc: Scene, fonts: blood_motion.layer.FontBook, frame: u64) -
     if sc.bg.a > 0.001 { fill_bg(mut frame_buf, sc.bg) }
     let group = ""
     for l in sc.layers.view_of() {
-        if blood_motion.layer.is_simple(l) {
+        if blood_motion.layer.is_media(l) {
+            if group.len() > 0u64 {
+                draw_pass(mut frame_buf, group, defs.body, .None, [], .Normal, t, w, h)
+                group = ""
+            }
+            let buf = blood_motion.media_draw.render_layer(l, t, w, h)
+            let mb: Vec<u8> = match l.mask {
+                .Some(mk) => mask_buffer(mk, t, defs.body, w, h),
+                .None => Vec.with_capacity<u8>(0)
+            }
+            apply_pass(mut frame_buf, move buf, mb.view_of(), l.fx.view_of(), l.blend, t, w, h)
+        } else if blood_motion.layer.is_simple(l) {
             let frag = blood_motion.layer.emit(l, fonts, t, mut defs)
             group.push(frag)
         } else {

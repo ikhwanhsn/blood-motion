@@ -1,0 +1,114 @@
+/// Cartesian plot helpers shared by bar, line, area, scatter and bubble charts: chart padding,
+/// value → pixel mapping, band centres, grid lines and axis labels.
+namespace effects.dataviz.axes
+
+pub struct Plot {
+    pub left: f32
+    pub right: f32
+    pub top: f32
+    pub bottom: f32
+}
+
+/// Plot rectangle centred on the origin with the given padding.
+pub fn plot(w: f32, h: f32, pl: f32, pr: f32, pt: f32, pb: f32) -> Plot {
+    Plot { left: -w * 0.5 + pl, right: w * 0.5 - pr, top: -h * 0.5 + pt, bottom: h * 0.5 - pb }
+}
+
+pub fn plot_w(p: Plot) -> f32 { p.right - p.left }
+pub fn plot_h(p: Plot) -> f32 { p.bottom - p.top }
+
+/// Value → Y pixel inside the plot (0 at the bottom baseline, `max_v` at the top).
+pub fn y_of(p: Plot, v: f32, max_v: f32) -> f32 {
+    if max_v <= 0.0 { return p.bottom }
+    p.bottom - (v / max_v) * plot_h(p)
+}
+
+/// Band left edge and width in the plot for category `i` of `n`.
+pub fn band(p: Plot, i: u64, n: u64) -> (f32, f32) {
+    let bw = plot_w(p) / n.to_f32()
+    (p.left + bw * i.to_f32(), bw)
+}
+
+/// Evenly spaced X position for point `i` of `n` (used by line/scatter charts).
+pub fn x_at(p: Plot, i: u64, n: u64) -> f32 {
+    if n <= 1u64 { return p.left + plot_w(p) * 0.5 }
+    p.left + plot_w(p) * (i.to_f32() / (n - 1u64).to_f32())
+}
+
+pub fn fade_all(layers: Vec<blood_motion.layer.Layer>, delay: f32, dur: f32, animate: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(layers.len())
+    for l in layers.view_of() {
+        let c = l.clone()
+        if animate { c.animate(.Opacity, effects.dataviz.animate.fade_in(delay, dur)) }
+        out.push(c)
+    }
+    out
+}
+
+/// Horizontal grid lines (`ticks` steps) + y-axis value labels + optional x baseline.
+pub fn grid_lines(p: Plot, max_v: f32, ticks: u64, value_size: f32, font: str, decimals: u64, prefix: str, suffix: str, currency: str, show_grid: bool, show_axis: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(ticks * 2u64 + 2u64)
+    let vals = effects.dataviz.geom.tick_values(max_v, ticks)
+    for v in vals.view_of() {
+        let y = y_of(p, v, max_v)
+        if show_grid && v > 0.0001 {
+            let line = blood_motion.layer.rect(plot_w(p), 1.5)
+            line.move_to((p.left + p.right) * 0.5, y)
+            line.fill(effects.dataviz.theme.GRID)
+            out.push(line)
+        }
+        let label = effects.dataviz.theme.fmt_value(v, decimals, prefix, suffix, currency, true)
+        let t = effects.dataviz.theme.txt_left(label, value_size, font, effects.dataviz.theme.MUTED)
+        let tw = effects.dataviz.theme.text_w(label, value_size)
+        t.move_to(p.left - 10.0 - tw, y - value_size * 0.55)
+        out.push(t)
+    }
+    if show_axis {
+        let axis = blood_motion.layer.rect(plot_w(p), 2.0)
+        axis.move_to((p.left + p.right) * 0.5, p.bottom)
+        axis.fill(effects.dataviz.theme.LINE)
+        out.push(axis)
+    }
+    out
+}
+
+/// Vertical grid lines for `ticks` columns across the plot (no labels).
+pub fn v_grid_lines(p: Plot, cols: u64, show: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(cols)
+    if !show { return out }
+    for i in 1..cols {
+        let x = p.left + plot_w(p) * i.to_f32() / cols.to_f32()
+        let line = blood_motion.layer.rect(1.5, plot_h(p))
+        line.move_to(x, (p.top + p.bottom) * 0.5)
+        line.fill(effects.dataviz.theme.GRID)
+        out.push(line)
+    }
+    out
+}
+
+/// X-axis category labels centred under each band.
+pub fn band_labels(p: Plot, labels: Vec<str>, n: u64, size: f32, font: str, delay: f32, stagger: f32, animate: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    for i in 0..n {
+        if i >= labels.len() { continue }
+        let (bx, bw) = band(p, i, n)
+        let l = effects.dataviz.theme.txt(labels[i], size, font, effects.dataviz.theme.INK_SOFT)
+        l.move_to(bx + bw * 0.5, p.bottom + size * 0.85 + 4.0)
+        if animate { l.animate(.Opacity, effects.dataviz.animate.fade_in(delay + i.to_f32() * stagger, 0.3)) }
+        out.push(l)
+    }
+    out
+}
+
+/// X-axis labels under evenly spaced points (line/scatter charts).
+pub fn point_labels(p: Plot, labels: Vec<str>, n: u64, size: f32, font: str, delay: f32, stagger: f32, animate: bool) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n)
+    for i in 0..n {
+        if i >= labels.len() { continue }
+        let l = effects.dataviz.theme.txt(labels[i], size, font, effects.dataviz.theme.INK_SOFT)
+        l.move_to(x_at(p, i, n), p.bottom + size * 0.85 + 4.0)
+        if animate { l.animate(.Opacity, effects.dataviz.animate.fade_in(delay + i.to_f32() * stagger, 0.3)) }
+        out.push(l)
+    }
+    out
+}

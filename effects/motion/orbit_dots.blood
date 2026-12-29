@@ -1,0 +1,24 @@
+/// Orbit dots: satellites circling the origin on tilted elliptical orbits at different radii,
+/// speeds and phases, gently pulsing in size.
+namespace effects.motion.orbit_dots
+
+pub fn orbit_dots(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let rx = pr.spread * (0.28 + 0.7 * effects.motion.rng.unit(pr.seed, i, 1u64))
+        let ry = rx * (0.32 + 0.38 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let freq = (0.25 + 0.6 * effects.motion.rng.unit(pr.seed, i, 3u64)) * (0.7 + pr.speed / 300.0)
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 4u64)
+        let l = blood_motion.layer.circle(pr.size * (0.3 + 0.45 * effects.motion.rng.unit(pr.seed, i, 5u64)))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, effects.motion.kinetics.orbit_x(pr.x, rx, freq, phase, pr.duration, n))
+        l.animate(.Y, effects.motion.kinetics.orbit_y(pr.y, ry, freq, phase, pr.duration, n))
+        l.animate(.Scale, effects.motion.kinetics.pulse(0.8, 0.4, freq * 2.0, phase, pr.duration, n))
+        l.animate(.Opacity, effects.motion.kinetics.pulse(pr.alpha * 0.55, pr.alpha * 0.45, freq * 1.5, phase, pr.duration, n))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

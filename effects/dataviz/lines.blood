@@ -1,0 +1,726 @@
+/// Line-family builders: single line chart with draw-on trim, multi-series lines, gradient
+/// area chart, sparkline, scatter chart and bubble chart. Groups are centred on the origin.
+namespace effects.dataviz.lines
+
+struct Pt {
+    x: f32
+    y: f32
+}
+
+fn polyline_path(pts: Vec<Pt>) -> str {
+    let out = ""
+    let n = pts.len()
+    for i in 0..n {
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        out.push("${cmd} ${blood_motion.doc.fmt(pts[i].x)} ${blood_motion.doc.fmt(pts[i].y)} ")
+    }
+    out
+}
+
+fn area_fill_path(pts: Vec<Pt>, base_y: f32) -> str {
+    let out = ""
+    let n = pts.len()
+    if n == 0u64 { return out }
+    for i in 0..n {
+        let cmd = if i == 0u64 { "M" } else { "L" }
+        out.push("${cmd} ${blood_motion.doc.fmt(pts[i].x)} ${blood_motion.doc.fmt(pts[i].y)} ")
+    }
+    out.push("L ${blood_motion.doc.fmt(pts[n - 1u64].x)} ${blood_motion.doc.fmt(base_y)} ")
+    out.push("L ${blood_motion.doc.fmt(pts[0u64].x)} ${blood_motion.doc.fmt(base_y)} Z")
+    out
+}
+
+fn sample_line() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(7)
+    v.push(24.0)
+    v.push(38.0)
+    v.push(32.0)
+    v.push(56.0)
+    v.push(48.0)
+    v.push(74.0)
+    v.push(88.0)
+    v
+}
+
+fn sample_labels() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(7)
+    v.push("Mon")
+    v.push("Tue")
+    v.push("Wed")
+    v.push("Thu")
+    v.push("Fri")
+    v.push("Sat")
+    v.push("Sun")
+    v
+}
+
+fn max_f32(xs: Vec<f32>) -> f32 {
+    let m: f32 = 0.0
+    for v in xs.view_of() { if v > m { m = v } }
+    m
+}
+
+fn min_f32(xs: Vec<f32>) -> f32 {
+    if xs.len() == 0u64 { return 0.0 }
+    let m = xs[0u64]
+    for v in xs.view_of() { if v < m { m = v } }
+    m
+}
+
+pub struct LineChartOpts {
+    pub data: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 300.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 14.0
+    pub value_size: f32 = 13.0
+    pub stroke_width: f32 = 3.5
+    pub dot_radius: f32 = 5.5
+    pub show_values: bool = false
+    pub show_dots: bool = true
+    pub show_axis: bool = true
+    pub show_grid: bool = true
+    pub show_x_labels: bool = true
+    pub area: bool = true
+    pub max_value: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 1.0
+    pub stagger: f32 = 0.05
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+fn line_color(colors: Vec<blood_motion.color.Rgba>, i: u64) -> blood_motion.color.Rgba {
+    effects.dataviz.theme.color_at(colors, i)
+}
+
+/// Single-series line chart: grid, area wash, trim-draw line, popping point markers and
+/// optional value labels / x labels.
+pub fn line_chart(o: LineChartOpts) -> blood_motion.layer.Layer {
+    let data = if o.data.len() > 0u64 { o.data.clone() } else { sample_line() }
+    let labels = if o.labels.len() > 0u64 { o.labels.clone() } else { sample_labels() }
+    let n = data.len()
+    let p = effects.dataviz.axes.plot(o.width, o.height, 46.0, 16.0, 22.0, 38.0)
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(max_f32(data) * 1.08, o.ticks) }
+    let color = line_color(o.colors, 0u64)
+    let pts: Vec<Pt> = Vec.with_capacity<Pt>(n)
+    for i in 0..n {
+        let y = effects.dataviz.axes.y_of(p, data[i], max_v)
+        pts.push(Pt { x: effects.dataviz.axes.x_at(p, i, n), y })
+    }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 4u64 + 16u64)
+    let grid = effects.dataviz.axes.grid_lines(p, max_v, o.ticks, o.value_size, o.label_font, if o.max_value > 0.0 { o.decimals } else { 0u64 }, o.prefix, o.suffix, o.currency, o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    if o.area && n > 1u64 {
+        let ar = blood_motion.layer.path(area_fill_path(pts.clone(), p.bottom))
+        ar.fill_paint(effects.dataviz.theme.grad(color.with_alpha(0.28), color.with_alpha(0.02), 90.0))
+        if o.animate { ar.animate(.Opacity, effects.dataviz.animate.appear(o.delay + o.dur * 0.1, o.dur * 0.7)) }
+        children.push(ar)
+    }
+    let line = blood_motion.layer.path(polyline_path(pts.clone()))
+    line.stroke(color, o.stroke_width)
+    if o.animate {
+        line.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.ke(o.delay, 0.0, o.ease),
+            blood_motion.track.k(o.delay + o.dur, 1.0),
+        ]))
+    }
+    children.push(line)
+    if o.show_dots {
+        for i in 0..n {
+            let dot = blood_motion.layer.circle(o.dot_radius)
+            dot.move_to(pts[i].x, pts[i].y)
+            dot.fill(blood_motion.color.WHITE)
+            dot.stroke(color, 3.0)
+            if o.animate {
+                let dly = o.delay + o.dur * 0.15 + (o.dur * 0.85) * (i.to_f32() / std.num.max(1.0, (n - 1u64).to_f32()))
+                dot.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.0, o.pop_spring))
+                dot.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.12))
+            }
+            children.push(dot)
+        }
+    }
+    if o.show_values {
+        for i in 0..n {
+            let label = effects.dataviz.theme.fmt_value(data[i], o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt(label, o.value_size, o.font, effects.dataviz.theme.INK)
+            t.move_to(pts[i].x, pts[i].y - o.value_size * 1.4 - o.dot_radius)
+            if o.animate {
+                let dly = o.delay + o.dur * 0.15 + (o.dur * 0.85) * (i.to_f32() / std.num.max(1.0, (n - 1u64).to_f32())) + 0.05
+                if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.25)) }
+            }
+            children.push(t)
+        }
+    }
+    if o.show_x_labels {
+        for l in effects.dataviz.axes.point_labels(p, labels, n, o.label_size, o.label_font, o.delay + o.dur * 0.4, o.stagger, o.animate).view_of() {
+            children.push(l.clone())
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct MultiLineOpts {
+    pub values: Vec<f32> = []
+    pub categories: Vec<str> = []
+    pub series_count: u64 = 2u64
+    pub series_names: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 300.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 14.0
+    pub value_size: f32 = 12.0
+    pub stroke_width: f32 = 3.2
+    pub dot_radius: f32 = 4.5
+    pub show_dots: bool = true
+    pub show_axis: bool = true
+    pub show_grid: bool = true
+    pub show_x_labels: bool = true
+    pub show_legend: bool = true
+    pub show_end_labels: bool = false
+    pub area: bool = false
+    pub max_value: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 1.0
+    pub stagger: f32 = 0.05
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+fn sample_multi_values() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(12)
+    v.push(22.0)
+    v.push(36.0)
+    v.push(34.0)
+    v.push(41.0)
+    v.push(30.0)
+    v.push(48.0)
+    v.push(52.0)
+    v.push(64.0)
+    v.push(56.0)
+    v.push(72.0)
+    v.push(70.0)
+    v.push(88.0)
+    v
+}
+
+fn multi_count(o: MultiLineOpts) -> u64 {
+    if o.categories.len() > 0u64 { return o.categories.len() }
+    if o.series_count > 0u64 && o.values.len() >= o.series_count { return o.values.len() / o.series_count }
+    6u64
+}
+
+fn multi_values(o: MultiLineOpts, n: u64) -> Vec<f32> {
+    let k = if o.series_count == 0u64 { 1u64 } else { o.series_count }
+    if o.values.len() >= n * k { return o.values.clone() }
+    let s = sample_multi_values()
+    let out: Vec<f32> = Vec.with_capacity<f32>(n * k)
+    for i in 0..n * k { out.push(s[i % s.len()]) }
+    out
+}
+
+/// Multi-series line chart: one trim-drawn line per series with dots, optional area wash,
+/// legend and end-of-series value labels.
+pub fn multi_line_chart(o: MultiLineOpts) -> blood_motion.layer.Layer {
+    let n = multi_count(o)
+    let k = if o.series_count == 0u64 { 1u64 } else { o.series_count }
+    let values = multi_values(o, n)
+    let pt = if o.show_legend { 36.0 } else { 22.0 }
+    let p = effects.dataviz.axes.plot(o.width, o.height, 46.0, 44.0, pt, 38.0)
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(max_f32(values) * 1.08, o.ticks) }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * k * 3u64 + 32u64)
+    let grid = effects.dataviz.axes.grid_lines(p, max_v, o.ticks, o.value_size, o.label_font, if o.max_value > 0.0 { o.decimals } else { 0u64 }, o.prefix, o.suffix, o.currency, o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    if o.show_legend {
+        let y = -o.height * 0.5 + 18.0
+        let mut_x = p.left
+        for s in 0..k {
+            let c = line_color(o.colors, s)
+            let dot = blood_motion.layer.circle(5.0)
+            dot.move_to(mut_x + 5.0, y)
+            dot.fill(c)
+            children.push(dot)
+            let name = if s < o.series_names.len() { o.series_names[s].clone() } else { "Series ${s + 1u64}" }
+            let t = effects.dataviz.theme.txt_left(name, o.label_size * 0.85, o.label_font, effects.dataviz.theme.INK_SOFT)
+            t.move_to(mut_x + 16.0, y - o.label_size * 0.5)
+            children.push(t)
+            mut_x += 24.0 + effects.dataviz.theme.text_w(name, o.label_size * 0.85) + 16.0
+        }
+    }
+    for s in 0..k {
+        let color = line_color(o.colors, s)
+        let pts: Vec<Pt> = Vec.with_capacity<Pt>(n)
+        for i in 0..n {
+            let y = effects.dataviz.axes.y_of(p, values[i * k + s], max_v)
+            pts.push(Pt { x: effects.dataviz.axes.x_at(p, i, n), y })
+        }
+        let sdly = o.delay + s.to_f32() * 0.12
+        if o.area && n > 1u64 {
+            let ar = blood_motion.layer.path(area_fill_path(pts.clone(), p.bottom))
+            ar.fill_paint(effects.dataviz.theme.grad(color.with_alpha(0.16), color.with_alpha(0.01), 90.0))
+            if o.animate { ar.animate(.Opacity, effects.dataviz.animate.appear(sdly + o.dur * 0.15, o.dur * 0.6)) }
+            children.push(ar)
+        }
+        let line = blood_motion.layer.path(polyline_path(pts.clone()))
+        line.stroke(color, o.stroke_width)
+        if o.animate {
+            line.animate(.TrimEnd, blood_motion.track.Track.of([
+                blood_motion.track.ke(sdly, 0.0, o.ease),
+                blood_motion.track.k(sdly + o.dur, 1.0),
+            ]))
+        }
+        children.push(line)
+        if o.show_dots {
+            for i in 0..n {
+                let dot = blood_motion.layer.circle(o.dot_radius)
+                dot.move_to(pts[i].x, pts[i].y)
+                dot.fill(color)
+                if o.animate {
+                    let dly = sdly + o.dur * 0.15 + (o.dur * 0.85) * (i.to_f32() / std.num.max(1.0, (n - 1u64).to_f32()))
+                    dot.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.0, o.pop_spring))
+                    dot.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.12))
+                }
+                children.push(dot)
+            }
+        }
+        if o.show_end_labels && n > 0u64 {
+            let v = values[(n - 1u64) * k + s]
+            let label = effects.dataviz.theme.fmt_value(v, o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt_left(label, o.value_size, o.font, color)
+            let last = pts[n - 1u64]
+            t.move_to(last.x + 10.0, last.y - o.value_size * 0.58)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(sdly + o.dur * 0.8, 0.3)) }
+            children.push(t)
+        }
+    }
+    if o.show_x_labels {
+        for l in effects.dataviz.axes.point_labels(p, o.categories, n, o.label_size, o.label_font, o.delay + o.dur * 0.4, o.stagger, o.animate).view_of() {
+            children.push(l.clone())
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct AreaChartOpts {
+    pub data: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 300.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 14.0
+    pub value_size: f32 = 13.0
+    pub stroke_width: f32 = 3.5
+    pub dot_radius: f32 = 5.5
+    pub show_values: bool = false
+    pub show_dots: bool = true
+    pub show_axis: bool = true
+    pub show_grid: bool = true
+    pub show_x_labels: bool = true
+    pub max_value: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub decimals: u64 = 0u64
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub currency: str = ""
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.9
+    pub stagger: f32 = 0.05
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.SNAPPY
+}
+
+/// Area chart: a gradient-filled area that scales up from the left baseline while the line
+/// draws on top with trim.
+pub fn area_chart(o: AreaChartOpts) -> blood_motion.layer.Layer {
+    let data = if o.data.len() > 0u64 { o.data.clone() } else { sample_line() }
+    let labels = if o.labels.len() > 0u64 { o.labels.clone() } else { sample_labels() }
+    let n = data.len()
+    let p = effects.dataviz.axes.plot(o.width, o.height, 46.0, 16.0, 22.0, 38.0)
+    let max_v = if o.max_value > 0.0 { o.max_value } else { effects.dataviz.geom.nice_max(max_f32(data) * 1.08, o.ticks) }
+    let color = line_color(o.colors, 0u64)
+    let pts: Vec<Pt> = Vec.with_capacity<Pt>(n)
+    let local_pts: Vec<Pt> = Vec.with_capacity<Pt>(n)
+    for i in 0..n {
+        let y = effects.dataviz.axes.y_of(p, data[i], max_v)
+        let x = effects.dataviz.axes.x_at(p, i, n)
+        pts.push(Pt { x, y })
+        local_pts.push(Pt { x: x - p.left, y: y - p.bottom })
+    }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 3u64 + 16u64)
+    let grid = effects.dataviz.axes.grid_lines(p, max_v, o.ticks, o.value_size, o.label_font, if o.max_value > 0.0 { o.decimals } else { 0u64 }, o.prefix, o.suffix, o.currency, o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    let area = blood_motion.layer.path(area_fill_path(local_pts, 0.0))
+    area.move_to(p.left, p.bottom)
+    area.fill_paint(effects.dataviz.theme.grad(color.with_alpha(0.5), color.with_alpha(0.05), 90.0))
+    if o.animate { area.animate(.Scale, effects.dataviz.animate.grow_scale(o.delay, o.dur, o.ease)) }
+    children.push(area)
+    let line = blood_motion.layer.path(polyline_path(pts.clone()))
+    line.stroke(color, o.stroke_width)
+    if o.animate {
+        line.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.ke(o.delay, 0.0, o.ease),
+            blood_motion.track.k(o.delay + o.dur, 1.0),
+        ]))
+    }
+    children.push(line)
+    if o.show_dots {
+        for i in 0..n {
+            let dot = blood_motion.layer.circle(o.dot_radius)
+            dot.move_to(pts[i].x, pts[i].y)
+            dot.fill(blood_motion.color.WHITE)
+            dot.stroke(color, 3.0)
+            if o.animate {
+                let dly = o.delay + o.dur * 0.15 + (o.dur * 0.85) * (i.to_f32() / std.num.max(1.0, (n - 1u64).to_f32()))
+                dot.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.0, o.pop_spring))
+                dot.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.12))
+            }
+            children.push(dot)
+        }
+    }
+    if o.show_values {
+        for i in 0..n {
+            let label = effects.dataviz.theme.fmt_value(data[i], o.decimals, o.prefix, o.suffix, o.currency, true)
+            let t = effects.dataviz.theme.txt(label, o.value_size, o.font, effects.dataviz.theme.INK)
+            t.move_to(pts[i].x, pts[i].y - o.value_size * 1.4 - o.dot_radius)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + o.dur * 0.55, 0.3)) }
+            children.push(t)
+        }
+    }
+    if o.show_x_labels {
+        for l in effects.dataviz.axes.point_labels(p, labels, n, o.label_size, o.label_font, o.delay + o.dur * 0.4, o.stagger, o.animate).view_of() {
+            children.push(l.clone())
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct SparklineOpts {
+    pub data: Vec<f32> = []
+    pub width: f32 = 180.0
+    pub height: f32 = 48.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub fill: bool = true
+    pub show_end_dot: bool = true
+    pub stroke_width: f32 = 2.5
+    pub dot_radius: f32 = 4.0
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub ease: blood_motion.ease.Ease = .OutExpo
+}
+
+fn sample_spark() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(10)
+    v.push(8.0)
+    v.push(14.0)
+    v.push(11.0)
+    v.push(19.0)
+    v.push(17.0)
+    v.push(24.0)
+    v.push(22.0)
+    v.push(30.0)
+    v.push(28.0)
+    v.push(36.0)
+    v
+}
+
+/// A compact line-only chart with optional soft fill and an end dot; no axes or labels.
+pub fn sparkline(o: SparklineOpts) -> blood_motion.layer.Layer {
+    let data = if o.data.len() > 0u64 { o.data.clone() } else { sample_spark() }
+    let n = data.len()
+    let pad: f32 = 6.0
+    let left = -o.width * 0.5 + pad
+    let right = o.width * 0.5 - pad
+    let top = -o.height * 0.5 + pad
+    let bottom = o.height * 0.5 - pad
+    let lo = min_f32(data)
+    let hi = max_f32(data)
+    let span = if hi - lo < 0.00001 { 1.0 } else { hi - lo }
+    let color = line_color(o.colors, 0u64)
+    let pts: Vec<Pt> = Vec.with_capacity<Pt>(n)
+    for i in 0..n {
+        let t = if n <= 1u64 { 0.5 } else { i.to_f32() / (n - 1u64).to_f32() }
+        let x = left + (right - left) * t
+        let y = bottom - ((data[i] - lo) / span) * (bottom - top)
+        pts.push(Pt { x, y })
+    }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(4u64)
+    if o.fill && n > 1u64 && o.height >= 24.0 {
+        let ar = blood_motion.layer.path(area_fill_path(pts.clone(), bottom))
+        ar.fill_paint(effects.dataviz.theme.grad(color.with_alpha(0.22), color.with_alpha(0.0), 90.0))
+        if o.animate { ar.animate(.Opacity, effects.dataviz.animate.appear(o.delay, o.dur * 0.8)) }
+        children.push(ar)
+    }
+    let line = blood_motion.layer.path(polyline_path(pts.clone()))
+    line.stroke(color, o.stroke_width)
+    if o.animate {
+        line.animate(.TrimEnd, blood_motion.track.Track.of([
+            blood_motion.track.ke(o.delay, 0.0, o.ease),
+            blood_motion.track.k(o.delay + o.dur, 1.0),
+        ]))
+    }
+    children.push(line)
+    if o.show_end_dot && n > 0u64 {
+        let last = pts[n - 1u64]
+        let dot = blood_motion.layer.circle(o.dot_radius)
+        dot.move_to(last.x, last.y)
+        dot.fill(color)
+        if o.animate {
+            dot.animate(.Scale, effects.dataviz.animate.pop_in(o.delay + o.dur * 0.85, 0.0, blood_motion.ease.BOUNCY))
+            dot.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + o.dur * 0.85, 0.1))
+        }
+        children.push(dot)
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct ScatterOpts {
+    pub xs: Vec<f32> = []
+    pub ys: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 300.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 13.0
+    pub value_size: f32 = 12.0
+    pub dot_radius: f32 = 7.0
+    pub show_labels: bool = false
+    pub show_axis: bool = true
+    pub show_grid: bool = true
+    pub x_min: f32 = 0.0
+    pub x_max: f32 = 0.0
+    pub y_max: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub decimals: u64 = 0u64
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.05
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.BOUNCY
+}
+
+fn sample_scatter_x() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(10)
+    v.push(12.0)
+    v.push(24.0)
+    v.push(31.0)
+    v.push(42.0)
+    v.push(55.0)
+    v.push(61.0)
+    v.push(73.0)
+    v.push(80.0)
+    v.push(88.0)
+    v.push(95.0)
+    v
+}
+
+fn sample_scatter_y() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(10)
+    v.push(18.0)
+    v.push(34.0)
+    v.push(26.0)
+    v.push(51.0)
+    v.push(44.0)
+    v.push(66.0)
+    v.push(58.0)
+    v.push(79.0)
+    v.push(72.0)
+    v.push(92.0)
+    v
+}
+
+/// Scatter plot: dots pop in one after another over a lightly gridded axis.
+pub fn scatter_chart(o: ScatterOpts) -> blood_motion.layer.Layer {
+    let xs = if o.xs.len() > 0u64 { o.xs.clone() } else { sample_scatter_x() }
+    let ys = if o.ys.len() > 0u64 { o.ys.clone() } else { sample_scatter_y() }
+    let n = std.num.min(xs.len(), ys.len())
+    let p = effects.dataviz.axes.plot(o.width, o.height, 50.0, 18.0, 20.0, 38.0)
+    let x_lo = if o.x_min > 0.0 { o.x_min } else { min_f32(xs) }
+    let x_hi = if o.x_max > 0.0 { o.x_max } else { max_f32(xs) * 1.06 }
+    let y_hi = if o.y_max > 0.0 { o.y_max } else { effects.dataviz.geom.nice_max(max_f32(ys) * 1.08, o.ticks) }
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 2u64 + 20u64)
+    let grid = effects.dataviz.axes.grid_lines(p, y_hi, o.ticks, o.value_size, o.label_font, if o.y_max > 0.0 { o.decimals } else { 0u64 }, "", "", "", o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    let xl0 = effects.dataviz.theme.fmt_value(x_lo, o.decimals, "", "", "", true)
+    let xl1 = effects.dataviz.theme.fmt_value(x_hi, o.decimals, "", "", "", true)
+    let t0 = effects.dataviz.theme.txt_left(xl0, o.value_size, o.label_font, effects.dataviz.theme.MUTED)
+    t0.move_to(p.left, p.bottom + 12.0)
+    children.push(t0)
+    let t1 = effects.dataviz.theme.txt_left(xl1, o.value_size, o.label_font, effects.dataviz.theme.MUTED)
+    t1.move_to(p.right - effects.dataviz.theme.text_w(xl1, o.value_size), p.bottom + 12.0)
+    children.push(t1)
+    for i in 0..n {
+        let tx = (xs[i] - x_lo) / std.num.max(0.0001, x_hi - x_lo)
+        let x = p.left + std.num.max(0.0, std.num.min(1.0, tx)) * effects.dataviz.axes.plot_w(p)
+        let y = effects.dataviz.axes.y_of(p, ys[i], y_hi)
+        let dot = blood_motion.layer.circle(o.dot_radius)
+        dot.move_to(x, y)
+        dot.fill(effects.dataviz.theme.color_at(o.colors, i).with_alpha(0.88))
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            dot.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.0, o.pop_spring))
+            dot.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.12))
+        }
+        children.push(dot)
+        if o.show_labels && i < o.labels.len() {
+            let t = effects.dataviz.theme.txt(o.labels[i], o.label_size, o.font, effects.dataviz.theme.INK_SOFT)
+            t.move_to(x, y - o.dot_radius - o.label_size * 0.8)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + i.to_f32() * o.stagger + 0.1, 0.25)) }
+            children.push(t)
+        }
+    }
+    blood_motion.layer.group(children)
+}
+
+pub struct BubbleOpts {
+    pub xs: Vec<f32> = []
+    pub ys: Vec<f32> = []
+    pub sizes: Vec<f32> = []
+    pub labels: Vec<str> = []
+    pub width: f32 = 560.0
+    pub height: f32 = 320.0
+    pub colors: Vec<blood_motion.color.Rgba> = []
+    pub font: str = "bold"
+    pub label_font: str = "regular"
+    pub label_size: f32 = 12.0
+    pub min_radius: f32 = 10.0
+    pub max_radius: f32 = 42.0
+    pub show_labels: bool = true
+    pub show_axis: bool = true
+    pub show_grid: bool = true
+    pub x_max: f32 = 0.0
+    pub y_max: f32 = 0.0
+    pub ticks: u64 = 4u64
+    pub decimals: u64 = 0u64
+    pub animate: bool = true
+    pub delay: f32 = 0.0
+    pub dur: f32 = 0.8
+    pub stagger: f32 = 0.07
+    pub ease: blood_motion.ease.Ease = .OutExpo
+    pub pop_spring: blood_motion.ease.Spring = blood_motion.ease.BOUNCY
+}
+
+fn sample_bubble_x() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(8)
+    v.push(18.0)
+    v.push(32.0)
+    v.push(46.0)
+    v.push(58.0)
+    v.push(70.0)
+    v.push(82.0)
+    v.push(90.0)
+    v.push(26.0)
+    v
+}
+
+fn sample_bubble_y() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(8)
+    v.push(28.0)
+    v.push(58.0)
+    v.push(42.0)
+    v.push(72.0)
+    v.push(52.0)
+    v.push(86.0)
+    v.push(64.0)
+    v.push(84.0)
+    v
+}
+
+fn sample_bubble_sizes() -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity<f32>(8)
+    v.push(20.0)
+    v.push(45.0)
+    v.push(30.0)
+    v.push(64.0)
+    v.push(40.0)
+    v.push(78.0)
+    v.push(55.0)
+    v.push(36.0)
+    v
+}
+
+fn sample_bubble_labels() -> Vec<str> {
+    let v: Vec<str> = Vec.with_capacity<str>(8)
+    v.push("Alpha")
+    v.push("Beta")
+    v.push("Gamma")
+    v.push("Delta")
+    v.push("Epsilon")
+    v.push("Zeta")
+    v.push("Eta")
+    v.push("Theta")
+    v
+}
+
+/// Bubble chart: translucent bubbles sized by a third value, popping in with a spring.
+pub fn bubble_chart(o: BubbleOpts) -> blood_motion.layer.Layer {
+    let xs = if o.xs.len() > 0u64 { o.xs.clone() } else { sample_bubble_x() }
+    let ys = if o.ys.len() > 0u64 { o.ys.clone() } else { sample_bubble_y() }
+    let sizes = if o.sizes.len() > 0u64 { o.sizes.clone() } else { sample_bubble_sizes() }
+    let labels = if o.labels.len() > 0u64 { o.labels.clone() } else { sample_bubble_labels() }
+    let n = std.num.min(xs.len(), std.num.min(ys.len(), sizes.len()))
+    let p = effects.dataviz.axes.plot(o.width, o.height, 50.0, 24.0, 24.0, 38.0)
+    let x_hi = if o.x_max > 0.0 { o.x_max } else { effects.dataviz.geom.nice_max(max_f32(xs) * 1.1, o.ticks) }
+    let y_hi = if o.y_max > 0.0 { o.y_max } else { effects.dataviz.geom.nice_max(max_f32(ys) * 1.1, o.ticks) }
+    let s_lo = min_f32(sizes)
+    let s_hi = max_f32(sizes)
+    let children: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(n * 2u64 + 20u64)
+    let grid = effects.dataviz.axes.grid_lines(p, y_hi, o.ticks, o.label_size, o.label_font, if o.y_max > 0.0 { o.decimals } else { 0u64 }, "", "", "", o.show_grid, o.show_axis)
+    for g in effects.dataviz.axes.fade_all(grid, o.delay, 0.4, o.animate).view_of() { children.push(g.clone()) }
+    let xl0 = effects.dataviz.theme.fmt_value(0.0, o.decimals, "", "", "", true)
+    let xl1 = effects.dataviz.theme.fmt_value(x_hi, o.decimals, "", "", "", true)
+    let t0 = effects.dataviz.theme.txt_left(xl0, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+    t0.move_to(p.left, p.bottom + 12.0)
+    children.push(t0)
+    let t1 = effects.dataviz.theme.txt_left(xl1, o.label_size, o.label_font, effects.dataviz.theme.MUTED)
+    t1.move_to(p.right - effects.dataviz.theme.text_w(xl1, o.label_size), p.bottom + 12.0)
+    children.push(t1)
+    for i in 0..n {
+        let tx = std.num.max(0.0, std.num.min(1.0, xs[i] / x_hi))
+        let x = p.left + tx * effects.dataviz.axes.plot_w(p)
+        let y = effects.dataviz.axes.y_of(p, ys[i], y_hi)
+        let st = if s_hi - s_lo < 0.0001 { 0.5 } else { (sizes[i] - s_lo) / (s_hi - s_lo) }
+        let r = o.min_radius + (o.max_radius - o.min_radius) * std.num.max(0.0, std.num.min(1.0, st))
+        let color = effects.dataviz.theme.color_at(o.colors, i)
+        let bubble = blood_motion.layer.circle(r)
+        bubble.move_to(x, y)
+        bubble.fill(color.with_alpha(0.22))
+        bubble.stroke(color.with_alpha(0.85), 2.5)
+        if o.animate {
+            let dly = o.delay + i.to_f32() * o.stagger
+            bubble.animate(.Scale, effects.dataviz.animate.pop_in(dly, 0.0, o.pop_spring))
+            bubble.animate(.Opacity, effects.dataviz.animate.fade_in(dly, 0.14))
+        }
+        children.push(bubble)
+        if o.show_labels && i < labels.len() {
+            let t = effects.dataviz.theme.txt(labels[i], std.num.min(o.label_size, r * 0.55), o.font, effects.dataviz.theme.INK)
+            t.move_to(x, y)
+            if o.animate { t.animate(.Opacity, effects.dataviz.animate.fade_in(o.delay + i.to_f32() * o.stagger + 0.12, 0.3)) }
+            children.push(t)
+        }
+    }
+    blood_motion.layer.group(children)
+}

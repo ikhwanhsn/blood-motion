@@ -1,0 +1,133 @@
+/// Video clips decoded through ffmpeg into a deterministic per-frame cache, then wrapped as a
+/// pure `blood_motion.media.Clip` for video layers. Cache layout:
+///   `<cache_dir>/clip_<hash>/frame_000000.rgba`, `frame_000001.rgba`, ... and `count.txt`
+/// where `<hash>` is derived from the source path and decode options. Re-runs reuse the cache.
+namespace effects.media.video
+
+/// Decode options for a video clip. `fps` is the output frame rate, `w`/`h` the output size.
+/// `trim_start`/`trim_end` are source seconds, `offset` delays playback in layer-local seconds,
+/// `speed` scales playback, `looping` wraps instead of ending.
+pub struct VideoOptions {
+    pub w: u64 = 640
+    pub h: u64 = 360
+    pub fps: u64 = 30
+    pub speed: f32 = 1.0
+    pub trim_start: f32 = 0.0
+    pub trim_end: f32 = 0.0
+    pub offset: f32 = 0.0
+    pub looping: bool = false
+}
+
+pub fn VideoOptions.default() -> VideoOptions { VideoOptions {} }
+
+fn hash_str(s: str) -> u64 {
+    let h: u64 = 1469598103934665603u64
+    let i: u64 = 0u64
+    let n = s.len()
+    while i < n {
+        h = h ^ s.byte(i).to_u64()
+        h = h.wrapping_mul(1099511628211u64)
+        i += 1u64
+    }
+    h
+}
+
+fn pad6(i: u64) -> str {
+    if i >= 100000u64 { return "${i}" }
+    let s = ""
+    let digits = 6u64
+    let d = 100000u64
+    let v = i
+    while digits > 0u64 {
+        let q = v / d
+        s.push("${q % 10u64}")
+        d = d / 10u64
+        digits -= 1u64
+    }
+    s
+}
+
+fn frame_path(dir: str, index: u64) -> str {
+    std.path.join(dir, "frame_${pad6(index)}.rgba")
+}
+
+fn cache_dir_for(cache_dir: str, path: str, opts: VideoOptions) -> str {
+    let key = "${path}|${opts.w}x${opts.h}@${opts.fps}"
+    std.path.join(cache_dir, "clip_${hash_str(key)}")
+}
+
+fn empty_clip(opts: VideoOptions) -> blood_motion.media.Clip {
+    let frames: Vec<blood_motion.media.Raster> = Vec.with_capacity<blood_motion.media.Raster>(0)
+    let clip = blood_motion.media.Clip.new(move frames, opts.fps.to_f32())
+    clip.with_timing(opts.trim_start, opts.trim_end, opts.offset, opts.speed, opts.looping)
+    clip
+}
+
+fn exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+fn count_frames(dir: str) -> u64 needs { std.sys.Fs } {
+    loop (n: u64 = 0u64) {
+        if exists(frame_path(dir, n)) {
+            continue(n + 1u64)
+        } else {
+            break n
+        }
+    }
+}
+
+/// Decodes an MP4 (or any ffmpeg-readable file) into a frame cache and returns the clip.
+/// Deterministic: the same source and options map to the same cache folder, and each frame
+/// file is named by its frame index.
+pub fn decode(path: str, cache_dir: str, opts: VideoOptions) -> blood_motion.media.Clip needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let dir = cache_dir_for(cache_dir, path, opts)
+    let marker = std.path.join(dir, "count.txt")
+    let count: u64 = 0u64
+    if exists(marker) {
+        let txt = try { std.sys.Fs.read_text(marker)? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
+        count = std.text.parse_u64(txt.trim()) ?? 0u64
+    }
+    if count == 0u64 {
+        let mk = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false }
+        if !mk {
+            std.sys.Stdio.eprintln("effects.media: cannot create cache dir ${dir}")
+            return empty_clip(opts)
+        }
+        let cmd = std.sys.command("ffmpeg")
+        std.sys.arg(mut cmd, "-y")
+        std.sys.arg(mut cmd, "-hide_banner")
+        std.sys.arg(mut cmd, "-loglevel"); std.sys.arg(mut cmd, "error")
+        std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, path)
+        std.sys.arg(mut cmd, "-vf"); std.sys.arg(mut cmd, "fps=${opts.fps},scale=${opts.w}:${opts.h}:flags=bilinear")
+        std.sys.arg(mut cmd, "-f"); std.sys.arg(mut cmd, "image2")
+        std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "rawvideo")
+        std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "rgba")
+        std.sys.arg(mut cmd, "-start_number"); std.sys.arg(mut cmd, "0")
+        std.sys.arg(mut cmd, std.path.join(dir, "frame_%06d.rgba"))
+        let ok = try { std.sys.Process.run(cmd)?; true } catch { std.sys.IoError { .. } => false, std.sys.Nonzero { .. } => false }
+        if !ok {
+            std.sys.Stdio.eprintln("effects.media: ffmpeg decode failed for ${path}")
+            return empty_clip(opts)
+        }
+        count = count_frames(dir)
+        let _w = try { std.sys.write_text(marker, "${count}")?; true } catch { std.sys.IoError { .. } => false }
+    }
+    let frames: Vec<blood_motion.media.Raster> = Vec.with_capacity<blood_motion.media.Raster>(count)
+    let expected = opts.w * opts.h * 4u64
+    for i in 0..count {
+        let fp = frame_path(dir, i)
+        let bytes = try { std.sys.Fs.read(fp)? } catch { std.sys.IoError { .. } => { break } }
+        if bytes.len() == expected {
+            frames.push(blood_motion.media.Raster { w: opts.w, h: opts.h, pixels: bytes })
+        }
+    }
+    let clip = blood_motion.media.Clip.new(move frames, opts.fps.to_f32())
+    clip.with_timing(opts.trim_start, opts.trim_end, opts.offset, opts.speed, opts.looping)
+    clip
+}
+
+/// Convenience: decode a video and return a video layer (box = decoded frame size).
+pub fn layer(path: str, cache_dir: str, opts: VideoOptions) -> blood_motion.layer.Layer needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    blood_motion.layer.video(decode(path, cache_dir, opts))
+}

@@ -1,0 +1,39 @@
+/// Emoji-ish dot burst: chunky, warm-coloured dots each carrying a tiny white highlight, so the
+/// burst reads like a spray of reaction pills rather than plain circles.
+namespace effects.motion.emoji_dots
+
+pub fn emoji_dots(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let g = if pr.gravity == 0.0 { 360.0 } else { pr.gravity }
+    let palette: Vec<blood_motion.color.Rgba> = [
+        blood_motion.color.hex("#ffd166"), blood_motion.color.hex("#ff8fab"), blood_motion.color.hex("#ffb4a2"),
+        blood_motion.color.hex("#c3a6ff"), blood_motion.color.hex("#8ce99a"), blood_motion.color.hex("#74c0fc"),
+    ]
+    let i: u64 = 0u64
+    while i < pr.count {
+        let dir = effects.motion.kinetics.rad(-90.0 + effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread)
+        let v = pr.speed * (0.4 + 0.8 * effects.motion.rng.unit(pr.seed, i, 2u64))
+        let r = pr.size * (0.6 + 0.5 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let pick = (effects.motion.rng.unit(pr.seed, i, 4u64) * palette.len().to_f32()).to_u64()
+        let c = palette[pick % palette.len()]
+        let face = blood_motion.layer.circle(r)
+        face.fill(c)
+        let shine = blood_motion.layer.circle(r * 0.28)
+        shine.move_to(-r * 0.32, -r * 0.34)
+        shine.fill(blood_motion.color.WHITE.with_alpha(0.8))
+        let l = blood_motion.layer.group([face, shine])
+        l.animate(.X, effects.motion.kinetics.ramp(pr.x, pr.x + std.f32.cos(dir) * v * pr.duration * 0.75, pr.duration))
+        l.animate(.Y, effects.motion.kinetics.curve(pr.y, std.f32.sin(dir) * v, g, pr.duration, n))
+        l.animate(.Rotate, effects.motion.kinetics.spin(0.0, effects.motion.rng.signed(pr.seed, i, 5u64), pr.duration))
+        l.animate(.Scale, blood_motion.track.Track.of([
+            blood_motion.track.ke(0.0, 0.3, blood_motion.ease.OUT_BACK),
+            blood_motion.track.k(pr.duration * 0.25, 1.0),
+            blood_motion.track.k(pr.duration, 0.7),
+        ]))
+        l.animate(.Opacity, effects.motion.kinetics.burst_fade(pr.alpha, 0.04, pr.duration * 0.4, pr.duration))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

@@ -26,10 +26,12 @@ pub struct Options {
     pub entry: str
     pub thumbs: bool
     pub start_at: f32
+    pub media_cache: str
 }
 
 pub fn usage() -> str {
-    "usage: blood-motion <command> [options]\n  render [out.mp4]  --out <path> --fps <n> --size <WxH> --crf <n> --workers <n> --from <s> --to <s> --muted\n  still [out.png]    --at <seconds> --out <path>\n  audio [out.wav]    --out <path>\n  preview            --port <n> --name <label> --render-out <mp4> --thumb-width <px> --at <s> --no-thumbs\n"
+    "usage: blood-motion <command> [options]\n  render [out.mp4]  --out <path> --fps <n> --size <WxH> --crf <n> --workers <n> --from <s> --to <s> --muted --media-cache <dir>\n  still [out.png]    --at <seconds> --out <path>\n  audio [out.wav]    --out <path>\n  preview            --port <n> --name <label> --render-out <mp4> --thumb-width <px> --at <s> --no-thumbs\n  media frames are cached under --media-cache <dir> (default /tmp/blood-motion-media-cache, or $$BLOOD_MEDIA_CACHE)\n"
+
 }
 
 fn set_out(mut opts: Options, out: str) { opts.out = out.clone() }
@@ -47,7 +49,8 @@ fn set_size(mut opts: Options, s: str) {
 }
 
 fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options needs { std.sys.Stdio } {
-    let opts = Options { mode: "render", out: "", fps, w, h, crf: 18u64, workers: 0u64, from: 0.0, to: duration, at: -1.0, audio: true, port: 4321u16, name: "Blood Motion scene", render_out: "preview-render.mp4", thumb_width: 320u64, entry: "", thumbs: true, start_at: 0.0 }
+    let opts = Options { mode: "render", out: "", fps, w, h, crf: 18u64, workers: 0u64, from: 0.0, to: duration, at: -1.0, audio: true, port: 4321u16, name: "Blood Motion scene", render_out: "preview-render.mp4", thumb_width: 320u64, entry: "", thumbs: true, start_at: 0.0, media_cache: "" }
+
     let i: u64 = 0u64
     let n = args.len()
     while i < n {
@@ -103,6 +106,9 @@ fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options n
         } else if a == "--no-thumbs" {
             opts.thumbs = false
             i += 1u64
+        } else if a == "--media-cache" {
+            opts.media_cache = next.clone()
+            i += 2u64
         } else if a == "--muted" {
             opts.audio = false
             i += 1u64
@@ -115,6 +121,22 @@ fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options n
         }
     }
     opts
+}
+
+/// Resolves the media frame-cache directory: `--media-cache <dir>` from the composition's
+/// arguments, then `$BLOOD_MEDIA_CACHE`, then `/tmp/blood-motion-media-cache`. Scenes using
+/// video layers pass this to `effects.media.video.decode` / `.layer`.
+pub fn media_cache_dir(args: [str]) -> str needs { std.sys.Env } {
+    let i: u64 = 0u64
+    let n = args.len()
+    while i + 1u64 < n {
+        if args[i] == "--media-cache" { return args[i + 1u64].clone() }
+        i += 1u64
+    }
+    match std.sys.Env.var("BLOOD_MEDIA_CACHE") {
+        .Some(v) => v,
+        .None => "/tmp/blood-motion-media-cache".clone(),
+    }
 }
 
 /// Applies the CLI's fps / size override to a scene. A different size wraps the layer stack in

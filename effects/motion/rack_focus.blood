@@ -1,0 +1,31 @@
+/// Rack focus: animates blur on a layer group from `from_blur` to `to_blur` around time `at`.
+/// Because layer blur is a static pass effect, the animation is built from `steps` blurred copies
+/// of the group whose opacities crossfade triangle-style, so the blur ramps smoothly and the
+/// crisp/sharp copy never double-exposes (weights always sum to 1).
+namespace effects.motion.rack_focus
+
+pub fn rack_focus(layers: Vec<blood_motion.layer.Layer>, from_blur: f32, to_blur: f32, at: f32, dur: f32, steps: u64) -> Vec<blood_motion.layer.Layer> {
+    let count = if steps < 2u64 { 2u64 } else { steps }
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(count)
+    let n = effects.motion.kinetics.steps(dur + at)
+    let k: u64 = 0u64
+    while k < count {
+        let r = from_blur + (to_blur - from_blur) * k.to_f32() / (count - 1u64).to_f32()
+        let peak = k.to_f32() / (count - 1u64).to_f32()
+        let ks = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let i: u64 = 0u64
+        while i <= n {
+            let t = (dur + at) * i.to_f32() / n.to_f32()
+            let phase = effects.motion.kinetics.clamp01((t - at) / dur)
+            let w = 1.0 - std.f32.abs(phase - peak) * (count - 1u64).to_f32()
+            ks.push(blood_motion.track.k(t, if w > 0.0 { w } else { 0.0 }))
+            i += 1u64
+        }
+        let g = blood_motion.layer.group(layers.clone())
+        if r > 0.05 { g.add_fx(blood_motion.layer.blur_fx(r)) }
+        g.animate(.Opacity, blood_motion.track.Track.of(ks.view_of()))
+        out.push(g)
+        k += 1u64
+    }
+    out
+}

@@ -1,0 +1,77 @@
+/// The motion registry: every named particle system, 2.5D camera op and micro-motion helper in
+/// `effects.motion`, plus name → builder resolution for the particle systems.
+namespace effects.motion.registry
+
+pub fn particle_names() -> Vec<str> { [
+    "sparkle", "confetti", "dust", "blobs", "snow", "bubbles", "fireflies", "clickBurst",
+    "streaks", "speedLines", "hearts", "emojiDots", "shapesBurst", "radialGlow", "magnetic",
+    "driftField", "orbitDots", "rain", "petals", "pixelConfetti", "rippleRings", "comet", "starfield"
+] }
+
+pub fn camera_names() -> Vec<str> { [
+    "parallax", "dollyZoom", "pan", "tilt", "handheldDrift", "cameraShake", "rackFocus",
+    "zoomThrough", "floatingBob", "mouseDriftParallax", "spotlightFollow", "dutchRotate",
+    "pushIn", "swingTilt", "overshootSettle"
+] }
+
+pub fn micro_names() -> Vec<str> { [
+    "followThrough", "squashStretch", "anticipation", "wobble", "pendulum", "orbit",
+    "breathingPulse", "jiggle", "pathFollow"
+] }
+
+pub fn names() -> Vec<str> {
+    let out = Vec.with_capacity<str>(64u64)
+    for n in particle_names().view_of() { out.push(n.clone()) }
+    for n in camera_names().view_of() { out.push(n.clone()) }
+    for n in micro_names().view_of() { out.push(n.clone()) }
+    out
+}
+
+fn includes(list: Vec<str>, name: str) -> bool {
+    let q = blood_motion.textutil.normalize(name)
+    for x in list.view_of() {
+        if blood_motion.textutil.normalize(x) == q { return true }
+    }
+    false
+}
+
+pub fn has(name: str) -> bool {
+    includes(particle_names(), name) || includes(camera_names(), name) || includes(micro_names(), name)
+}
+
+/// "particle", "camera", "micro" or "" for an unknown name.
+pub fn kind_of(name: str) -> str {
+    if includes(particle_names(), name) { return "particle" }
+    if includes(camera_names(), name) { return "camera" }
+    if includes(micro_names(), name) { return "micro" }
+    ""
+}
+
+/// Build a particle system by name with the given preset (case/separator-insensitive).
+pub fn particle_by_name(name: str, pr: effects.motion.preset.P) -> Option<Vec<blood_motion.layer.Layer>> {
+    let q = blood_motion.textutil.normalize(name)
+    if q == "sparkle" { return .Some(effects.motion.sparkle.sparkle(pr)) }
+    if q == "confetti" { return .Some(effects.motion.confetti.confetti(pr)) }
+    if q == "dust" { return .Some(effects.motion.dust.dust(pr)) }
+    if q == "blobs" { return .Some(effects.motion.blobs.blobs(pr)) }
+    if q == "snow" { return .Some(effects.motion.snow.snow(pr)) }
+    if q == "bubbles" { return .Some(effects.motion.bubbles.bubbles(pr)) }
+    if q == "fireflies" { return .Some(effects.motion.fireflies.fireflies(pr)) }
+    if q == "clickburst" { return .Some(effects.motion.click_burst.click_burst(pr)) }
+    if q == "streaks" { return .Some(effects.motion.streaks.streaks(pr)) }
+    if q == "speedlines" { return .Some(effects.motion.speed_lines.speed_lines(pr, 0.0)) }
+    if q == "hearts" { return .Some(effects.motion.hearts.hearts(pr)) }
+    if q == "emojidots" { return .Some(effects.motion.emoji_dots.emoji_dots(pr)) }
+    if q == "shapesburst" { return .Some(effects.motion.shapes_burst.shapes_burst(pr)) }
+    if q == "radialglow" { return .Some(effects.motion.radial_glow.radial_glow(pr)) }
+    if q == "magnetic" { return .Some(effects.motion.magnetic.magnetic(pr)) }
+    if q == "driftfield" { return .Some(effects.motion.drift_field.drift_field(pr)) }
+    if q == "orbitdots" { return .Some(effects.motion.orbit_dots.orbit_dots(pr)) }
+    if q == "rain" { return .Some(effects.motion.rain.rain(pr)) }
+    if q == "petals" { return .Some(effects.motion.petals.petals(pr)) }
+    if q == "pixelconfetti" { return .Some(effects.motion.pixel_confetti.pixel_confetti(pr)) }
+    if q == "ripplerings" { return .Some(effects.motion.ripple_rings.ripple_rings(pr)) }
+    if q == "comet" { return .Some(effects.motion.comet.comet(pr)) }
+    if q == "starfield" { return .Some(effects.motion.starfield.starfield(pr)) }
+    .None
+}

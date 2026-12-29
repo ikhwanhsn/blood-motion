@@ -1,0 +1,31 @@
+/// Ripple ring emitter: staggered concentric outline rings expand from the origin, thinning and
+/// fading as they grow — a quiet sonar / pulse emitter.
+namespace effects.motion.ripple_rings
+
+pub fn ripple_rings(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let gap = pr.duration * 0.55 / pr.count.to_f32()
+        let at = gap * i.to_f32()
+        let span = pr.duration - at
+        if span > 0.05 {
+            let r = pr.size * (0.6 + 0.5 * effects.motion.rng.unit(pr.seed, i, 1u64))
+            let grow = std.num.max(1.2, pr.spread * (0.6 + 0.5 * effects.motion.rng.unit(pr.seed, i, 2u64)) / r)
+            let l = blood_motion.layer.circle(r)
+            l.fill_paint(blood_motion.color.Paint.None)
+            l.stroke(effects.motion.preset.tone(pr, i), r * 0.24)
+            l.move_to(pr.x, pr.y)
+            l.start_at(at)
+            l.animate(.Scale, effects.motion.kinetics.eased(0.6, grow, span, blood_motion.ease.OUT_CUBIC))
+            l.animate(.StrokeWidth, effects.motion.kinetics.ramp(r * 0.24, r * 0.04, span))
+            l.animate(.Opacity, blood_motion.track.Track.of([
+                blood_motion.track.k(0.0, pr.alpha),
+                blood_motion.track.ke(span, 0.0, blood_motion.ease.IN_QUAD),
+            ]))
+            out.push(l)
+        }
+        i += 1u64
+    }
+    out
+}

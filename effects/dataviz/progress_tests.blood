@@ -1,0 +1,35 @@
+namespace effects.dataviz.progress_tests
+
+test "progress_bar fills from the left and counts the percentage" {
+    let opts = effects.dataviz.progress.ProgressBarOpts { value: 0.72, label: "Hiring" }
+    let l = effects.dataviz.progress.progress_bar(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 1u64
+    assert effects.dataviz.testutil.count_prop(l, .X) >= 1u64
+    assert effects.dataviz.testutil.has_text(l, "Hiring")
+    assert effects.dataviz.testutil.has_text(l, "72%")
+}
+
+test "segmented_progress fills exactly the expected number of segments" {
+    let opts = effects.dataviz.progress.SegmentedProgressOpts { value: 0.5, segments: 10u64 }
+    let l = effects.dataviz.progress.segmented_progress(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) == 5u64
+    assert effects.dataviz.testutil.has_text(l, "50%")
+}
+
+test "stacked_progress grows segments left to right with a legend" {
+    let opts = effects.dataviz.progress.StackedProgressOpts { parts: [30.0, 20.0, 50.0], labels: ["A", "B", "C"] }
+    let l = effects.dataviz.progress.stacked_progress(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) == 3u64
+    assert effects.dataviz.testutil.has_text(l, "A")
+    assert effects.dataviz.testutil.has_text(l, "30%")
+    assert effects.dataviz.testutil.has_text(l, "50%")
+}
+
+test "step_progress checks completed steps and highlights the current one" {
+    let opts = effects.dataviz.progress.StepProgressOpts { steps: ["Upload", "Review", "Approve", "Publish"], current: 2u64 }
+    let l = effects.dataviz.progress.step_progress(opts)
+    assert effects.dataviz.testutil.has_text(l, "Approve")
+    assert effects.dataviz.testutil.has_text(l, "Publish")
+    assert effects.dataviz.testutil.count_path(l) >= 2u64
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 4u64
+}

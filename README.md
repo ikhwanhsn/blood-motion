@@ -24,6 +24,10 @@ blood run examples.promo.main -- render --out out.mp4
 - **Compositing.** Layer opacity, blend modes, alpha masks (with feather and inversion),
   layer effects (drop shadow, glow, blur) and frame-level post effects (vignette, grain,
   chroma split, glow).
+- **Media layers.** PNG/JPEG stills and mp4 clips as first-class layers: x/y/size/scale/rotate/
+  opacity tracks, cover/contain/fill fit, rounded-corner masks, colour grades, gradient scrims,
+  the full fx stack, and frame-accurate video playback (trim, offset, speed, loop) with a
+  deterministic ffmpeg frame cache.
 - **Timelines and transitions.** Shots overlap through transitions (fade, dip-to-colour, slide,
   wipe, zoom, blur, flash) — the timeline length is `sum(durations) - sum(overlaps)`.
 - **Sound.** A procedural audio plan (bed, risers, impacts, ticks) rendered to WAV and muxed as
@@ -53,6 +57,7 @@ blood test           # 22 tests: engine, renderer, masks, transitions, audio, ff
 blood run examples.hello.main   -- render --out demos/hello.mp4
 blood run examples.kinetic.main -- render --out demos/kinetic.mp4
 blood run examples.promo.main   -- render --out demos/promo.mp4
+blood run examples.mediademo.main -- render --out demos/media-demo.mp4
 
 # A single frame as PNG
 blood run examples.promo.main -- still --at 3.4 --out frame.png
@@ -101,12 +106,15 @@ The full API — every type, preset and flag — is in [docs/api.md](docs/api.md
 | [`examples/hello`](examples/hello/main.blood) · [hello.mp4](demos/hello.mp4) | 2.0 s · 1280×720@60 | gradient field, rounded card with blurred drop shadow, per-character title rise |
 | [`examples/kinetic`](examples/kinetic/main.blood) · [kinetic.mp4](demos/kinetic.mp4) | 4.1 s · 1280×720@60 · AAC | kinetic typography per word and per char, gradient text, trim-path ring, mask-revealed bar, dip-to-white transition |
 | [`examples/promo`](examples/promo/main.blood) · [promo.mp4](demos/promo.mp4) | 6.85 s · 1280×720@60 · AAC | three shots, wipe + zoom transitions, UI card with shadow, spring toasts, glow title, audio plan with audio-reactive scale |
+| [`examples/mediademo`](examples/mediademo/main.blood) · [media-demo.mp4](demos/media-demo.mp4) | 4.15 s · 1280×720@60 | graded JPEG hero still with gradient scrim, UI card over media, looping mp4 picture-in-picture, full-bleed video cutaway with cropped frame thumbnails |
 
 [![hello](demos/hello-frame.png)](demos/hello.mp4)
 [![kinetic 1](demos/kinetic-frame-1.png)](demos/kinetic.mp4)
 [![kinetic 2](demos/kinetic-frame-2.png)](demos/kinetic.mp4)
 [![promo 1](demos/promo-frame-1.png)](demos/promo.mp4)
 [![promo 3](demos/promo-frame-3.png)](demos/promo.mp4)
+[![media demo 1](demos/media-frame-1.png)](demos/media-demo.mp4)
+[![media demo 2](demos/media-frame-2.png)](demos/media-demo.mp4)
 
 ## Repository layout
 
@@ -125,11 +133,15 @@ workspace.blood        workspace members: lib, cli, vendor/text-font, examples/*
     timeline.blood     shots, overlap-aware transitions, render_frame
     audio.blood        AudioPlan → WAV, WAV analysis, audio-reactive tracks
     api.blood          shorthand helpers, presets, Choreo cursor
+    media.blood        image rasters: decode/encode, fit, crop, grade, scrim, clip timing
+    media_draw.blood   rasterise image/video layers into a frame pass buffer
     registry.blood     one place listing every named effect/transition/animator
   cli/                 blood_motion_cli — the render app (file IO, ffmpeg, parallel frames)
+  effects/media/       effects.media — host image loader, mp4 frame cache, still helpers
   vendor/text-font/    vendored pkg/text/font (TrueType parser; not in the package catalog)
   examples/            runnable compositions (one package per example)
   assets/fonts/        Roboto Black/Bold/Regular (Apache 2.0), used by the demos
+  assets/media/        sample still + clip used by the media demo
   demos/               rendered MP4s and frame screenshots
   docs/                api.md, CONTRIBUTING.md, adding-effects.md, roadmap.md
 ```

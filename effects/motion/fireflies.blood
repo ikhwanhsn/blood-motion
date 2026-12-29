@@ -1,0 +1,37 @@
+/// Fireflies: small warm dots wandering organically in a `spread`-px field (two lanes of smooth
+/// value noise per particle) while pulsing their glow in and out.
+namespace effects.motion.fireflies
+
+pub fn fireflies(pr: effects.motion.preset.P) -> Vec<blood_motion.layer.Layer> {
+    let out = Vec.with_capacity<blood_motion.layer.Layer>(pr.count)
+    let n = effects.motion.kinetics.steps(pr.duration)
+    let i: u64 = 0u64
+    while i < pr.count {
+        let sx = effects.motion.rng.mix(i, 11u64, pr.seed)
+        let sy = effects.motion.rng.mix(i, 23u64, pr.seed)
+        let bx = pr.x + effects.motion.rng.signed(pr.seed, i, 1u64) * pr.spread
+        let by = pr.y + effects.motion.rng.signed(pr.seed, i, 2u64) * pr.spread * 0.75
+        let amp = pr.spread * (0.1 + 0.16 * effects.motion.rng.unit(pr.seed, i, 3u64))
+        let f = 0.25 + 0.45 * effects.motion.rng.unit(pr.seed, i, 4u64)
+        let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+        let j: u64 = 0u64
+        while j <= n {
+            let t = pr.duration * j.to_f32() / n.to_f32()
+            kx.push(blood_motion.track.k(t, bx + amp * effects.motion.rng.noise(sx, t * f + 3.1, 1u64)))
+            ky.push(blood_motion.track.k(t, by + amp * 0.8 * effects.motion.rng.noise(sy, t * f + 7.3, 2u64)))
+            j += 1u64
+        }
+        let phase = 6.2831853 * effects.motion.rng.unit(pr.seed, i, 5u64)
+        let blink = 0.5 + 0.9 * effects.motion.rng.unit(pr.seed, i, 6u64)
+        let l = blood_motion.layer.circle(pr.size * (0.3 + 0.35 * effects.motion.rng.unit(pr.seed, i, 7u64)))
+        l.fill(effects.motion.preset.tone(pr, i))
+        l.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+        l.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+        l.animate(.Scale, effects.motion.kinetics.pulse(0.7, 0.6, blink, phase, pr.duration, n))
+        l.animate(.Opacity, effects.motion.kinetics.pulse(pr.alpha * 0.15, pr.alpha * 0.85, blink, phase, pr.duration, n))
+        out.push(l)
+        i += 1u64
+    }
+    out
+}

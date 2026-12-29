@@ -1,0 +1,58 @@
+namespace effects.dataviz.bars_tests
+
+test "bar_chart builds bars, labels and value text and grows from the baseline" {
+    let l = effects.dataviz.bars.bar_chart(effects.dataviz.bars.BarChartOpts { labels: ["Q1", "Q2", "Q3", "Q4", "Q5"] })
+    assert effects.dataviz.testutil.count_layers(l) > 20u64
+    assert effects.dataviz.testutil.has_text(l, "42")
+    assert effects.dataviz.testutil.has_text(l, "86")
+    assert effects.dataviz.testutil.has_text(l, "Q1")
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 5u64
+    assert effects.dataviz.testutil.count_prop(l, .Y) >= 5u64
+    assert effects.dataviz.testutil.max_sample(l, .Scale, 0.0) == 0.0
+    assert effects.dataviz.testutil.min_sample(l, .Scale, 2.0) == 1.0
+}
+
+test "bar_chart_h grows bars horizontally with value and category labels" {
+    let opts = effects.dataviz.bars.BarChartOpts { labels: ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"], data: [10.0, 20.0, 30.0, 40.0, 50.0] }
+    let l = effects.dataviz.bars.bar_chart_h(opts)
+    assert effects.dataviz.testutil.has_text(l, "Alpha")
+    assert effects.dataviz.testutil.has_text(l, "50")
+    assert effects.dataviz.testutil.count_prop(l, .X) >= 5u64
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 5u64
+    assert effects.dataviz.testutil.max_sample(l, .Scale, 0.0) == 0.0
+}
+
+test "grouped_bar_chart draws one bar per category and series with a legend" {
+    let opts = effects.dataviz.bars.GroupedBarOpts { categories: ["A", "B", "C"], series_count: 2u64, values: [10.0, 20.0, 30.0, 40.0, 50.0, 60.0] }
+    let l = effects.dataviz.bars.grouped_bar_chart(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 6u64
+    assert effects.dataviz.testutil.has_text(l, "Series 1")
+    assert effects.dataviz.testutil.has_text(l, "Series 2")
+    assert effects.dataviz.testutil.has_text(l, "C")
+}
+
+test "stacked_bar_chart stacks segments and shows the totals above" {
+    let opts = effects.dataviz.bars.GroupedBarOpts { categories: ["X", "Y", "Z"], series_count: 2u64, values: [10.0, 20.0, 30.0, 10.0, 15.0, 25.0], show_values: true }
+    let l = effects.dataviz.bars.stacked_bar_chart(opts)
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 6u64
+    assert effects.dataviz.testutil.has_text(l, "40")
+    assert effects.dataviz.testutil.has_text(l, "Z")
+}
+
+test "comparison_bars pairs before and after with delta percentages" {
+    let opts = effects.dataviz.bars.ComparisonOpts { categories: ["Visits", "Sales"], before: [42.0, 50.0], after: [64.0, 55.0] }
+    let l = effects.dataviz.bars.comparison_bars(opts)
+    assert effects.dataviz.testutil.has_text(l, "Visits")
+    assert effects.dataviz.testutil.has_text(l, "+52%")
+    assert effects.dataviz.testutil.has_text(l, "+10%")
+    assert effects.dataviz.testutil.count_prop(l, .X) >= 4u64
+}
+
+test "ranking_list renders rows with ranks and animated bars" {
+    let opts = effects.dataviz.bars.RankingOpts { labels: ["Alpha", "Beta", "Gamma"], values: [10.0, 20.0, 30.0] }
+    let l = effects.dataviz.bars.ranking_list(opts)
+    assert effects.dataviz.testutil.has_text(l, "Alpha")
+    assert effects.dataviz.testutil.has_text(l, "30")
+    assert effects.dataviz.testutil.has_text(l, "3")
+    assert effects.dataviz.testutil.count_prop(l, .Scale) >= 3u64
+}

@@ -1,0 +1,54 @@
+/// Path follow: moves a layer along a cubic Bézier curve over `dur` seconds with an ease,
+/// optionally rotating it to face the tangent of travel. `bezier_point` is the pure curve helper.
+namespace effects.motion.bezier
+
+pub fn bezier_point(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
+    let (x0, y0) = p0
+    let (x1, y1) = p1
+    let (x2, y2) = p2
+    let (x3, y3) = p3
+    let u = effects.motion.kinetics.clamp01(t)
+    let a = (1.0 - u) * (1.0 - u) * (1.0 - u)
+    let b = 3.0 * (1.0 - u) * (1.0 - u) * u
+    let c = 3.0 * (1.0 - u) * u * u
+    let d = u * u * u
+    (a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3)
+}
+
+pub fn bezier_tangent_deg(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> f32 {
+    let (x0, y0) = p0
+    let (x1, y1) = p1
+    let (x2, y2) = p2
+    let (x3, y3) = p3
+    let u = effects.motion.kinetics.clamp01(t)
+    let dx = 3.0 * (1.0 - u) * (1.0 - u) * (x1 - x0) + 6.0 * (1.0 - u) * u * (x2 - x1) + 3.0 * u * u * (x3 - x2)
+    let dy = 3.0 * (1.0 - u) * (1.0 - u) * (y1 - y0) + 6.0 * (1.0 - u) * u * (y2 - y1) + 3.0 * u * u * (y3 - y2)
+    std.f32.atan2(dy, dx) * 57.2957795
+}
+
+pub fn path_follow(l: blood_motion.layer.Layer, p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), dur: f32, e: blood_motion.ease.Ease, face_tangent: bool) -> blood_motion.layer.Layer {
+    let out = l.clone()
+    let n = effects.motion.kinetics.steps(dur)
+    let kx = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let ky = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let kr = Vec.with_capacity<blood_motion.track.Key>(n + 1u64)
+    let base_rot = l.rotate
+    let i: u64 = 0u64
+    while i <= n {
+        let t = dur * i.to_f32() / n.to_f32()
+        let u = blood_motion.ease.apply(e, effects.motion.kinetics.clamp01(i.to_f32() / n.to_f32()))
+        let (px, py) = bezier_point(p0, p1, p2, p3, u)
+        kx.push(blood_motion.track.k(t, px))
+        ky.push(blood_motion.track.k(t, py))
+        if face_tangent {
+            kr.push(blood_motion.track.k(t, base_rot + bezier_tangent_deg(p0, p1, p2, p3, u)))
+        }
+        i += 1u64
+    }
+    out.animate(.X, blood_motion.track.Track.of(kx.view_of()))
+    out.animate(.Y, blood_motion.track.Track.of(ky.view_of()))
+    if face_tangent {
+        out.animate(.Rotate, blood_motion.track.Track.of(kr.view_of()))
+    }
+    out
+}

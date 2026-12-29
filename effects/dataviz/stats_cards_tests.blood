@@ -1,0 +1,110 @@
+namespace effects.dataviz.counters_tests
+
+test "counter switches formatted samples across the count-up" {
+    let opts = effects.dataviz.counters.CounterOpts { value: 1234.5, decimals: 1u64, currency: "$", duration: 0.8 }
+    let l = effects.dataviz.counters.counter(opts)
+    assert effects.dataviz.testutil.count_timed(l) >= 10u64
+    assert effects.dataviz.testutil.has_text(l, "$1,234.5")
+    assert effects.dataviz.testutil.has_text(l, "$0.0") || effects.dataviz.testutil.has_text(l, "$0")
+    let texts = effects.dataviz.testutil.texts(l)
+    assert texts.len() >= 10u64
+}
+
+test "counter supports suffixes and spring motion" {
+    let opts = effects.dataviz.counters.CounterOpts {
+        value: 98.0,
+        decimals: 0u64,
+        suffix: "%",
+        spring: .Some(blood_motion.ease.BOUNCY),
+        duration: 1.0,
+    }
+    let l = effects.dataviz.counters.counter(opts)
+    assert effects.dataviz.testutil.has_text(l, "98%")
+    let texts = effects.dataviz.testutil.texts(l)
+    assert texts.len() >= 20u64
+}
+
+test "counter with animate off is a single static text layer" {
+    let opts = effects.dataviz.counters.CounterOpts { value: 42.0, animate: false }
+    let l = effects.dataviz.counters.counter(opts)
+    assert effects.dataviz.testutil.count_layers(l) == 2u64
+    assert effects.dataviz.testutil.has_text(l, "42")
+}
+
+test "odometer rolls per-digit wheels with static separators" {
+    let opts = effects.dataviz.counters.OdometerOpts { value: 1284.0, duration: 0.9 }
+    let l = effects.dataviz.counters.odometer(opts)
+    assert effects.dataviz.testutil.count_layers(l) > 12u64
+    assert effects.dataviz.testutil.has_text(l, "1")
+    assert effects.dataviz.testutil.has_text(l, "8")
+    assert effects.dataviz.testutil.count_prop(l, .Y) >= 8u64
+    assert effects.dataviz.testutil.count_prop(l, .Opacity) >= 8u64
+}
+
+test "odometer includes grouping commas, decimal point and suffix" {
+    let opts = effects.dataviz.counters.OdometerOpts { value: 12480.5, decimals: 1u64, suffix: " kg", duration: 0.8 }
+    let l = effects.dataviz.counters.odometer(opts)
+    assert effects.dataviz.testutil.has_text(l, ",")
+    assert effects.dataviz.testutil.has_text(l, ".")
+    assert effects.dataviz.testutil.has_text(l, " kg")
+}
+
+test "odometer with animate off is a single static text layer" {
+    let opts = effects.dataviz.counters.OdometerOpts { value: 420.0, animate: false }
+    let l = effects.dataviz.counters.odometer(opts)
+    assert effects.dataviz.testutil.count_layers(l) == 2u64
+    assert effects.dataviz.testutil.has_text(l, "420")
+}
+
+test "stat_card shows label, count-up value, delta pill and shadow" {
+    let opts = effects.dataviz.stats.StatCardOpts { show_spark: true }
+    let l = effects.dataviz.stats.stat_card(opts)
+    assert effects.dataviz.testutil.has_text(l, "Monthly active users")
+    assert effects.dataviz.testutil.has_text(l, "48,200")
+    assert effects.dataviz.testutil.has_text(l, "12.4%")
+    assert effects.dataviz.testutil.has_fx(l)
+    assert effects.dataviz.testutil.count_timed(l) >= 10u64
+}
+
+test "card_frame returns surface with shadow plus title and subtitle" {
+    let frames = effects.dataviz.cards.card_frame(effects.dataviz.cards.CardFrameOpts { title: "Revenue", subtitle: "Last 30 days" })
+    assert frames.len() == 3u64
+    assert effects.dataviz.testutil.has_fx(frames[0u64])
+    assert effects.dataviz.testutil.has_text(frames[2u64], "Revenue")
+    assert effects.dataviz.testutil.has_text(frames[1u64], "Last 30 days")
+}
+
+test "chart_card hosts a chart builder inside a rounded shadowed card" {
+    let chart = effects.dataviz.progress.progress_bar(effects.dataviz.progress.ProgressBarOpts { label: "Activation" })
+    let card = effects.dataviz.cards.chart_card(effects.dataviz.cards.ChartCardOpts { title: "Activation", subtitle: "This week" }, chart)
+    assert effects.dataviz.testutil.has_fx(card)
+    assert effects.dataviz.testutil.has_text(card, "Activation")
+    assert effects.dataviz.testutil.has_text(card, "This week")
+    assert effects.dataviz.testutil.has_text(card, "72%")
+    assert effects.dataviz.testutil.count_layers(card) > 6u64
+}
+
+test "registry lists at least 25 builders and resolves names loosely" {
+    assert effects.dataviz.registry.count() >= 25u64
+    assert effects.dataviz.registry.has("donut-chart")
+    assert effects.dataviz.registry.has("DonutChart")
+    assert effects.dataviz.registry.has("radial_progress")
+    assert !effects.dataviz.registry.has("nope-not-real")
+}
+
+test "odometer wheels land on the correct digits left to right" {
+    let opts = effects.dataviz.counters.OdometerOpts { value: 1284.0, duration: 0.6 }
+    let l = effects.dataviz.counters.odometer(opts)
+    let found = ""
+    match l.kind.clone() {
+        .Group { children } => {
+            for c in children.view_of() {
+                if c.kind is .Text && effects.dataviz.testutil.opacity_at(c.clone(), 2.0) > 0.6 {
+                    found.push(effects.dataviz.testutil.layer_text(c.clone()))
+                }
+            }
+        }
+        _ => {}
+    }
+    assert found == "1,284"
+}

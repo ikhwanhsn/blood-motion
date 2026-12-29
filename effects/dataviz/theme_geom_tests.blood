@@ -1,0 +1,63 @@
+namespace effects.dataviz.theme_geom_tests
+
+test "number formatting groups thousands and applies prefix, currency and suffix" {
+    assert effects.dataviz.theme.fmt_number(12480.0, 0u64, true) == "12,480"
+    assert effects.dataviz.theme.fmt_number(1234567.0, 2u64, true) == "1,234,567.00"
+    assert effects.dataviz.theme.fmt_number(999.0, 0u64, true) == "999"
+    assert effects.dataviz.theme.fmt_value(98.4, 1u64, "", "%", "", true) == "98.4%"
+    assert effects.dataviz.theme.fmt_value(1234.0, 0u64, "", "", "$", true) == "$1,234"
+    assert effects.dataviz.theme.fmt_value(-42.0, 0u64, "", "", "", false) == "-42"
+}
+
+fn same(a: blood_motion.color.Rgba, b: blood_motion.color.Rgba) -> bool {
+    std.f32.abs(a.r - b.r) < 0.001 && std.f32.abs(a.g - b.g) < 0.001 && std.f32.abs(a.b - b.b) < 0.001
+}
+
+test "palette cycles the series colours and fills defaults" {
+    let c0 = effects.dataviz.theme.color_at([], 0u64)
+    let c8 = effects.dataviz.theme.color_at([], 8u64)
+    assert same(c0, c8)
+    let custom: Vec<blood_motion.color.Rgba> = Vec.with_capacity<blood_motion.color.Rgba>(1)
+    custom.push(effects.dataviz.theme.ROSE)
+    assert same(effects.dataviz.theme.color_at(custom.clone(), 3u64), effects.dataviz.theme.ROSE)
+    assert same(effects.dataviz.theme.heat_color(0.0, effects.dataviz.theme.ACCENT, effects.dataviz.theme.MINT, effects.dataviz.theme.ROSE), effects.dataviz.theme.ACCENT)
+    assert same(effects.dataviz.theme.heat_color(1.0, effects.dataviz.theme.ACCENT, effects.dataviz.theme.MINT, effects.dataviz.theme.ROSE), effects.dataviz.theme.ROSE)
+}
+
+test "polar coordinates start at 12 o'clock and rotate clockwise" {
+    let (x0, y0) = effects.dataviz.geom.polar(10.0, 20.0, 5.0, 0.0)
+    assert std.f32.abs(x0 - 10.0) < 0.01 && std.f32.abs(y0 - 15.0) < 0.01
+    let (x1, y1) = effects.dataviz.geom.polar(10.0, 20.0, 5.0, 90.0)
+    assert std.f32.abs(x1 - 15.0) < 0.01 && std.f32.abs(y1 - 20.0) < 0.01
+    let arc = effects.dataviz.geom.arc_path(0.0, 0.0, 10.0, 0.0, 90.0)
+    assert arc.len() > 10u64
+    assert arc.byte(0u64) == 77u8
+    let sector = effects.dataviz.geom.sector_path(0.0, 0.0, 10.0, 0.0, 90.0)
+    assert sector.byte(sector.len() - 1u64) == 90u8
+}
+
+test "nice axis ticks round up and span the data range" {
+    let m = effects.dataviz.geom.nice_max(91.0, 4u64)
+    assert m >= 91.0
+    let ticks = effects.dataviz.geom.tick_values(m, 4u64)
+    assert ticks.len() == 5u64
+    assert std.f32.abs(ticks[4u64] - m) < 0.001
+    assert std.f32.abs(ticks[0u64]) < 0.001
+    assert effects.dataviz.geom.max_of(effects.dataviz.geom.tick_values(m, 4u64)) == m
+    assert effects.dataviz.geom.map_clamped(5.0, 0.0, 10.0, 100.0, 200.0) == 150.0
+    assert effects.dataviz.geom.map_clamped(50.0, 0.0, 10.0, 100.0, 200.0) == 200.0
+}
+
+test "grow tracks animate 0 to 1 and counters respect delay and ease" {
+    let g = effects.dataviz.animate.grow_scale(0.2, 0.5, blood_motion.ease.OUT_EXPO)
+    assert g.sample(0.0) == 0.0
+    assert g.sample(0.2) == 0.0
+    assert std.f32.abs(g.sample(0.7) - 1.0) < 0.001
+    let f = effects.dataviz.animate.fade_in(0.0, 0.4)
+    assert f.sample(0.0) == 0.0
+    assert std.f32.abs(f.sample(0.4) - 1.0) < 0.001
+    let v0 = effects.dataviz.animate.count_value_at(0.0, 0.0, 100.0, 0.0, 1.0, blood_motion.ease.LINEAR, .None)
+    let vh = effects.dataviz.animate.count_value_at(0.5, 0.0, 100.0, 0.0, 1.0, blood_motion.ease.LINEAR, .None)
+    let v1 = effects.dataviz.animate.count_value_at(2.0, 0.0, 100.0, 0.0, 1.0, blood_motion.ease.LINEAR, .None)
+    assert v0 == 0.0 && std.f32.abs(vh - 50.0) < 0.001 && v1 == 100.0
+}
