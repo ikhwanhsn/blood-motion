@@ -1,0 +1,48 @@
+/// SubRip (SRT) parser: `index / start --> end / text` blocks. Multi-line cue text is joined
+/// with spaces; word timings are derived proportionally to word length.
+namespace effects.captions.parse_srt
+
+
+fn parse_range(line: str) -> Option<(f32, f32)> {
+    let parts = std.text.split(line, "-->")
+    if parts.len() != 2u64 { return .None }
+    let start = effects.captions.parse_common.parse_time(parts[0u64]) ?? -1.0
+    let end_tok = effects.captions.parse_common.first_token(parts[1u64])
+    let end = effects.captions.parse_common.parse_time(end_tok) ?? -1.0
+    if start < 0.0 || end < 0.0 { return .None }
+    .Some((start, end))
+}
+
+pub fn parse(text: str) -> effects.captions.caption.Captions {
+    let lines = std.text.split(text, "\n")
+    let out = effects.captions.caption.captions()
+    let n = lines.len()
+    let i: u64 = 0u64
+    let seq: u64 = 0u64
+    while i < n {
+        let line = effects.captions.parse_common.clean(lines[i])
+        let range = parse_range(line)
+        if range is .Some(r) {
+            let (start, end) = r
+            i += 1u64
+            let body = ""
+            while i < n {
+                let l = effects.captions.parse_common.clean(lines[i])
+                if l.len() == 0u64 { i += 1u64; break }
+                if l.contains("-->") { break }
+                if body.len() > 0u64 { body.push(" ") }
+                body.push(l)
+                i += 1u64
+            }
+            if body.len() > 0u64 {
+                let ws = effects.captions.caption.derive_words(effects.captions.caption.split_ws(body.clone()), start, end)
+                let c = effects.captions.caption.cue(seq + 1u64, start, end, body.clone(), ws)
+                out.push(c)
+                seq += 1u64
+            }
+        } else {
+            i += 1u64
+        }
+    }
+    out
+}

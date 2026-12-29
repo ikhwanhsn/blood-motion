@@ -293,14 +293,21 @@ blood_motion_cli.app.run_timeline(args, timeline, fonts) // multi-shot timeline
 
 | Command | Flags | Output |
 |---|---|---|
-| `render` (default) | `--out`, `--fps`, `--size WxH`, `--crf`, `--workers`, `--from`, `--to`, `--muted`, `--media-cache <dir>` | H.264/AAC MP4 (frames streamed to ffmpeg; audio muxed in a second pass) |
+| `render` (default) | `--out`, `--fps`, `--size WxH`, `--crf`, `--preset draft/high/master`, `--workers`, `--from`, `--to`, `--muted`, `--media-cache <dir>` | H.264/AAC MP4 (frames streamed to ffmpeg; audio muxed in a second pass) |
 | `still` | `--at <seconds>`, `--out` | PNG |
 | `audio` | `--out` | WAV of the audio plan |
+| `frames` | `--out-dir <dir>`, `--every <n>`, `--fps`, `--size`, `--from`, `--to` | PNG sequence (`frame_00000.png`, ...) |
+| `gif` | `--out`, `--gif-fps`, `--gif-width`, `--fps`, `--size`, `--from`, `--to` | animated GIF via ffmpeg palettegen/paletteuse |
+| `webm` | `--out`, `--preset draft/high/master`, `--crf`, `--fps`, `--size`, `--from`, `--to`, `--muted` | VP9 WebM (+ Opus audio when present) |
+| `pack` | `--out-dir`, `--formats 16:9,1:1,9:16,4:5`, `--kind mp4/still/gif/webm/frames`, `--scale`, `--preset`, `--at` | one adapted output per format |
 | `preview` | `--port <n>`, `--name <label>`, `--at <s>`, `--render-out <mp4>`, `--thumb-width <px>`, `--no-thumbs`, `--entry <module>` | Local Studio preview server on `127.0.0.1` (timeline scrubber, thumbnails, audio strip, MP4 button) — see [preview.md](preview.md) |
 
 `--size`/`--fps` override the composition's own values (a size change wraps the layer stack in a
-scaled group; media layers render at the composition's native frame size). Run with
-`blood run <package>.main -- <command> <flags>`.
+centred, aspect-preserved group; media layers render at the composition's native frame size).
+Quality presets: `draft` = CRF 28 / veryfast, `high` = CRF 18 / medium, `master` = CRF 12 / slow.
+Run with `blood run <package>.main -- <command> <flags>`. See
+[effects/captions/README.md](../effects/captions/README.md) for captions, formats and the export
+pack.
 
 `--media-cache <dir>` names the folder where video layers cache decoded frames. Scenes read it
 with `blood_motion_cli.app.media_cache_dir(args)`, which resolves the flag first, then

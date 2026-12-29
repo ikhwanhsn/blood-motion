@@ -1,0 +1,126 @@
+/// WebVTT parser: skips the `WEBVTT` header and NOTE blocks, parses cue settings after the end
+/// timestamp, strips `<c>`/`<v>` tags and reads inline word timestamps (`<00:00:01.250>`) when
+/// present. Cues without inline timestamps get proportionally derived word timings.
+namespace effects.captions.parse_vtt
+
+fn parse_range(line: str) -> Option<(f32, f32)> {
+    let parts = std.text.split(line, "-->")
+    if parts.len() != 2u64 { return .None }
+    let start = effects.captions.parse_common.parse_time(parts[0u64]) ?? -1.0
+    let end_tok = effects.captions.parse_common.first_token(parts[1u64])
+    let end = effects.captions.parse_common.parse_time(end_tok) ?? -1.0
+    if start < 0.0 || end < 0.0 { return .None }
+    .Some((start, end))
+}
+
+fn push_word(mut ws: Vec<effects.captions.caption.Word>, text: str, start: f32) {
+    if text.len() > 0u64 { ws.push(effects.captions.caption.word(text, start, start)) }
+}
+
+/// Splits `body` into words, using `<time>` tags as explicit word starts and dropping formatting
+/// tags. Returns `(plain_text, words, had_inline_timing)`.
+fn scan_body(body: str, cue_start: f32) -> (str, Vec<effects.captions.caption.Word>, bool) {
+    let words: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(12)
+    let clean = ""
+    let buf = ""
+    let last_t = cue_start
+    let explicit = false
+    let i: u64 = 0u64
+    let n = body.len()
+    let flush = 0u64
+    while i < n {
+        let c = effects.captions.parse_common.pick(body, i)
+        if c == "<" {
+            let close = effects.captions.parse_common.find_char(body, i + 1u64, ">") ?? n
+            let inner = if close > i + 1u64 { body[i + 1u64..close].trim() } else { "" }
+            let ts = effects.captions.parse_common.parse_time(inner)
+            if ts is .Some(t) {
+                push_word(mut words, buf.clone(), last_t)
+                buf = ""
+                last_t = t
+                explicit = true
+            }
+            i = if close < n { close + 1u64 } else { n }
+        } else if c == " " || c == "\n" || c == "\r" || c == "\t" {
+            push_word(mut words, buf.clone(), last_t)
+            buf = ""
+            if clean.len() > 0u64 && !clean.ends_with(" ") { clean.push(" ") }
+            i += 1u64
+        } else {
+            buf.push(c)
+            clean.push(c)
+            i += 1u64
+        }
+    }
+    push_word(mut words, buf.clone(), last_t)
+    (clean.trim(), words, explicit)
+}
+
+/// Assigns end times: a group of words sharing a start time is spread evenly up to the next
+/// distinct start (or the cue end).
+fn resolve_ends(ws: Vec<effects.captions.caption.Word>, cue_end: f32) -> Vec<effects.captions.caption.Word> {
+    let out: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(ws.len())
+    let n = ws.len()
+    let i: u64 = 0u64
+    while i < n {
+        let start = ws[i].start
+        let j: u64 = i + 1u64
+        while j < n && std.f32.abs(ws[j].start - start) < 0.0005 { j += 1u64 }
+        let boundary = if j < n { ws[j].start } else { cue_end }
+        let span = if boundary > start { boundary - start } else { 0.05 }
+        let count = (j - i).to_f32()
+        let step = span / count
+        let k: u64 = i
+        while k < j {
+            let s0 = start + step * (k - i).to_f32()
+            out.push(effects.captions.caption.word(ws[k].text.clone(), s0, s0 + step))
+            k += 1u64
+        }
+        i = j
+    }
+    out
+}
+
+pub fn parse(text: str) -> effects.captions.caption.Captions {
+    let lines = std.text.split(text, "\n")
+    let out = effects.captions.caption.captions()
+    let n = lines.len()
+    let i: u64 = 0u64
+    let seq: u64 = 0u64
+    let in_note = false
+    while i < n {
+        let raw = effects.captions.parse_common.clean(lines[i])
+        if raw.starts_with("WEBVTT") || raw.starts_with("NOTE") || raw.starts_with("STYLE") || raw.starts_with("REGION") {
+            i += 1u64
+            continue
+        }
+        let range = parse_range(raw)
+        if range is .Some(r) {
+            let (start, end) = r
+            i += 1u64
+            let body = ""
+            while i < n {
+                let l = effects.captions.parse_common.clean(lines[i])
+                if l.len() == 0u64 { i += 1u64; break }
+                if body.len() > 0u64 { body.push(" ") }
+                body.push(l)
+                i += 1u64
+            }
+            if body.len() > 0u64 {
+                let (clean_text, raw_words, explicit) = scan_body(body.clone(), start)
+                let ws = if explicit {
+                    resolve_ends(raw_words, end)
+                } else {
+                    effects.captions.caption.derive_words(effects.captions.caption.split_ws(clean_text.clone()), start, end)
+                }
+                let c = effects.captions.caption.cue(seq + 1u64, start, end, clean_text.clone(), ws)
+                out.push(c)
+                seq += 1u64
+            }
+        } else {
+            i += 1u64
+        }
+    }
+    let _ = in_note
+    out
+}

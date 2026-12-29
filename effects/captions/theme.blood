@@ -1,0 +1,36 @@
+/// Caption/title colour themes: foreground, bar background, accent, accent ink and soft shadow.
+namespace effects.captions.theme
+
+pub struct Theme {
+    pub fg: blood_motion.color.Rgba
+    pub bg: blood_motion.color.Rgba
+    pub accent: blood_motion.color.Rgba
+    pub hi_ink: blood_motion.color.Rgba
+    pub soft: blood_motion.color.Rgba
+}
+
+fn c(h: str) -> blood_motion.color.Rgba { blood_motion.color.hex(h) }
+
+/// White on a near-black bar with a warm yellow accent.
+pub fn dark() -> Theme {
+    Theme { fg: c("#ffffff"), bg: c("#0b1020dc"), accent: c("#ffd23f"), hi_ink: c("#101018"), soft: c("#000000") }
+}
+
+/// Dark ink on a light bar with an indigo accent.
+pub fn light() -> Theme {
+    Theme { fg: c("#101018"), bg: c("#f7f7fbee"), accent: c("#4f46e5"), hi_ink: c("#ffffff"), soft: c("#0b1020") }
+}
+
+/// High-contrast social style: black boxes, white ink, electric cyan accent.
+pub fn bold() -> Theme {
+    Theme { fg: c("#ffffff"), bg: c("#05060af0"), accent: c("#38e8ff"), hi_ink: c("#041016"), soft: c("#000000") }
+}
+
+/// Warm brand style for lower thirds and chapter cards.
+pub fn warm() -> Theme {
+    Theme { fg: c("#fff8f0"), bg: c("#2a1220e6"), accent: c("#ff7a59"), hi_ink: c("#2a1220"), soft: c("#12060c") }
+}
+
+pub fn with_bg(t: Theme, bg: blood_motion.color.Rgba) -> Theme {
+    Theme { fg: t.fg, bg, accent: t.accent, hi_ink: t.hi_ink, soft: t.soft }
+}

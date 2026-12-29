@@ -1,0 +1,143 @@
+/// Plain-text-with-timestamps parser. Accepts:
+///   `[00:00.00] hello world`           one timestamp per line/segment (word-level tags supported)
+///   `00:01.25 hello world`             same without brackets
+///   `[00:01.00-00:03.00] hello world`  explicit cue ranges
+/// Word-level tags are grouped into readable cues of at most five words.
+namespace effects.captions.parse_plain
+
+fn range_from_line(line: str) -> Option<(f32, f32, str)> {
+    let s = line.trim()
+    let bracketed = s.starts_with("[")
+    let close_at = if bracketed {
+        effects.captions.parse_common.find_char(s, 1u64, "]") ?? 0u64
+    } else {
+        effects.captions.parse_common.find_char(s, 0u64, " ") ?? s.len()
+    }
+    let token = if bracketed {
+        if close_at > 1u64 { s[1u64..close_at].trim() } else { "" }
+    } else {
+        s[0u64..close_at].trim()
+    }
+    let rest_start = if bracketed && close_at < s.len() { close_at + 1u64 } else { close_at }
+    let rest = if rest_start < s.len() { s[rest_start..s.len()].trim() } else { "" }
+    if !token.contains("-") || rest.len() == 0u64 { return .None }
+    let parts = std.text.split(token, "-")
+    if parts.len() != 2u64 { return .None }
+    let start = effects.captions.parse_common.parse_time(parts[0u64]) ?? -1.0
+    let end = effects.captions.parse_common.parse_time(parts[1u64]) ?? -1.0
+    if start < 0.0 || end < 0.0 || end <= start { return .None }
+    .Some((start, end, rest))
+}
+
+/// Extracts `(time, text)` events from a line with one or more `[time]` tags (or a leading bare
+/// timestamp). Returns an empty vec when the line carries no timestamp.
+fn timed_events(line: str) -> Vec<(f32, str)> {
+    let s = line.trim()
+    let out: Vec<(f32, str)> = Vec.with_capacity<(f32, str)>(4)
+    let n = s.len()
+    // Bracketed timestamps anywhere on the line.
+    let mut_i: u64 = 0u64
+    let marks: Vec<(u64, u64, f32)> = Vec.with_capacity<(u64, u64, f32)>(4)
+    while mut_i < n {
+        if effects.captions.parse_common.pick(s, mut_i) == "[" {
+            let close = effects.captions.parse_common.find_char(s, mut_i + 1u64, "]") ?? n
+            if close < n {
+                let inner = s[mut_i + 1u64..close].trim()
+                let ts = effects.captions.parse_common.parse_time(inner)
+                if ts is .Some(t) { marks.push((mut_i, close, t)) }
+                mut_i = close + 1u64
+                continue
+            }
+        }
+        mut_i += 1u64
+    }
+    if marks.len() > 0u64 {
+        for m in 0..marks.len() {
+            let text_start = marks[m].1 + 1u64
+            let text_end = if m + 1u64 < marks.len() { marks[m + 1u64].0 } else { n }
+            let txt = if text_end > text_start { s[text_start..text_end].trim() } else { "" }
+            if txt.len() > 0u64 { out.push((marks[m].2, txt.clone())) }
+        }
+        return out
+    }
+    // Bare leading timestamp.
+    let tok_end = effects.captions.parse_common.find_char(s, 0u64, " ") ?? n
+    if tok_end > 0u64 && tok_end < n {
+        let lead = s[0u64..tok_end].trim()
+        if !lead.contains("-") {
+            let ts = effects.captions.parse_common.parse_time(lead)
+            if ts is .Some(t) {
+                out.push((t, s[tok_end..n].trim().clone()))
+            }
+        }
+    }
+    out
+}
+
+fn resolve_words(ws: Vec<effects.captions.caption.Word>) -> Vec<effects.captions.caption.Word> {
+    let out: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(ws.len())
+    let n = ws.len()
+    let i: u64 = 0u64
+    while i < n {
+        let start = ws[i].start
+        let j: u64 = i + 1u64
+        while j < n && std.f32.abs(ws[j].start - start) < 0.0005 { j += 1u64 }
+        let boundary = if j < n { ws[j].start } else { start + 0.65 }
+        let span = if boundary > start { boundary - start } else { 0.08 }
+        let count = (j - i).to_f32()
+        let step = span / count
+        let k: u64 = i
+        while k < j {
+            let s0 = start + step * (k - i).to_f32()
+            out.push(effects.captions.caption.word(ws[k].text.clone(), s0, s0 + step))
+            k += 1u64
+        }
+        i = j
+    }
+    out
+}
+
+fn push_word_cues(mut out: effects.captions.caption.Captions, ws: Vec<effects.captions.caption.Word>) {
+    let n = ws.len()
+    let i: u64 = 0u64
+    while i < n {
+        let count = std.num.min(5u64, n - i)
+        let chunk: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(count)
+        let k: u64 = 0u64
+        while k < count {
+            chunk.push(ws[i + k].clone())
+            k += 1u64
+        }
+        let first = chunk[0u64]
+        let last = chunk[count - 1u64]
+        let text = effects.captions.caption.join_words(chunk.clone())
+        out.push(effects.captions.caption.cue(out.len() + 1u64, first.start, last.end, text.clone(), chunk.clone()))
+        i += count
+    }
+}
+
+pub fn parse(text: str) -> effects.captions.caption.Captions {
+    let lines = std.text.split(text, "\n")
+    let out = effects.captions.caption.captions()
+    for raw in lines.view_of() {
+        let line = raw.trim()
+        if line.len() == 0u64 || line.starts_with("#") { continue }
+        let range = range_from_line(line.clone())
+        if range is .Some(r) {
+            let (start, end, body) = r
+            let ws = effects.captions.caption.derive_words(effects.captions.caption.split_ws(body.clone()), start, end)
+            out.push(effects.captions.caption.cue(out.len() + 1u64, start, end, body.clone(), ws))
+        } else {
+            let events = timed_events(line.clone())
+            if events.len() == 0u64 { continue }
+            let ws: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(16)
+            for ev in events.view_of() {
+                for t in effects.captions.caption.split_ws(ev.1.clone()).view_of() {
+                    ws.push(effects.captions.caption.word(t.clone(), ev.0, ev.0))
+                }
+            }
+            push_word_cues(mut out, resolve_words(ws))
+        }
+    }
+    out
+}

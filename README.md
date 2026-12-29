@@ -69,8 +69,13 @@ blood run examples.promo.main -- audio --out track.wav
 blood run examples.promo.main -- preview --port 4321 --name "Promo"
 ```
 
-Flags: `--out <path>`, `--fps <n>`, `--size <WxH>`, `--crf <n>`, `--workers <n>`,
-`--from <s>`, `--to <s>`, `--at <s>` (still), `--muted`.
+Flags: `--out <path>`, `--fps <n>`, `--size <WxH>`, `--crf <n>`, `--preset draft|high|master`,
+`--workers <n>`, `--from <s>`, `--to <s>`, `--at <s>` (still), `--muted`.
+
+Export pack: `frames` (PNG sequence), `gif` (ffmpeg palette), `webm` (VP9/Opus) and `pack`
+(render one scene at 16:9, 1:1, 9:16 and 4:5). Captions (SRT/WebVTT/plain-text parsing, five
+burn-in styles, lower thirds, safe zones and format adaptation) live in
+[`effects/captions`](effects/captions/README.md).
 
 A composition is a Blood package with a `scene()` / `timeline()` function and a `main` that
 hands it to the CLI:
@@ -107,6 +112,7 @@ The full API — every type, preset and flag — is in [docs/api.md](docs/api.md
 | [`examples/kinetic`](examples/kinetic/main.blood) · [kinetic.mp4](demos/kinetic.mp4) | 4.1 s · 1280×720@60 · AAC | kinetic typography per word and per char, gradient text, trim-path ring, mask-revealed bar, dip-to-white transition |
 | [`examples/promo`](examples/promo/main.blood) · [promo.mp4](demos/promo.mp4) | 6.85 s · 1280×720@60 · AAC | three shots, wipe + zoom transitions, UI card with shadow, spring toasts, glow title, audio plan with audio-reactive scale |
 | [`examples/mediademo`](examples/mediademo/main.blood) · [media-demo.mp4](demos/media-demo.mp4) | 4.15 s · 1280×720@60 | graded JPEG hero still with gradient scrim, UI card over media, looping mp4 picture-in-picture, full-bleed video cutaway with cropped frame thumbnails |
+| [`examples/captions`](examples/captions/main.blood) · [demo.mp4](renders/BLMO-19/demo.mp4) | 5.6 s · 960×540@30 | SRT-driven karaoke captions, five caption-style contact sheet, 16:9→1:1/9:16/4:5 format comparison, lower thirds + ticker tape, PNG/GIF/WebM/MP4-pack export commands |
 
 [![hello](demos/hello-frame.png)](demos/hello.mp4)
 [![kinetic 1](demos/kinetic-frame-1.png)](demos/kinetic.mp4)

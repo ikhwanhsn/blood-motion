@@ -1,0 +1,78 @@
+namespace effects.captions.caption_parse_tests
+
+test "parse_time handles srt and vtt timestamp formats" {
+    let a = effects.captions.parse_common.parse_time("00:00:01,250") ?? -1.0
+    assert a > 1.249 && a < 1.251
+    let b = effects.captions.parse_common.parse_time("01:02.500") ?? -1.0
+    assert b > 62.499 && b < 62.501
+    let c = effects.captions.parse_common.parse_time("2.0") ?? -1.0
+    assert c > 1.999 && c < 2.001
+    assert effects.captions.parse_common.parse_time("nope") is .None
+}
+
+test "srt parses cues and derives word timings" {
+    let src = "1\n00:00:00,500 --> 00:00:02,000\nHello bold world\nwith two lines\n\n2\n00:00:02,500 --> 00:00:03,500\nSecond cue\n"
+    let caps = effects.captions.parse.parse(src)
+    assert caps.len() == 2u64
+    let c0 = caps.cues[0u64]
+    assert c0.start == 0.5 || (c0.start > 0.49 && c0.start < 0.51)
+    assert c0.text == "Hello bold world with two lines"
+    assert c0.words.len() == 6u64
+    assert c0.words[0u64].text == "Hello"
+    assert c0.words[0u64].start <= c0.words[1u64].start
+    assert c0.words[5u64].end > 1.9 && c0.words[4u64].end < 2.01
+    let c1 = caps.cues[1u64]
+    assert c1.index == 2u64
+    assert c1.text == "Second cue"
+    assert caps.duration() > 3.49 && caps.duration() < 3.51
+}
+
+test "vtt parses header, settings, tags and inline word timestamps" {
+    let src = "WEBVTT\n\nNOTE ignored\n00:00.000 --> 00:02.000\n<c>Hello</c> <v Ann>there</v>\n\n00:00:03.000 --> 00:00:05.000 align:center\n<00:00:03.000>we <00:00:03.600>build <00:00:04.200>video\n"
+    let caps = effects.captions.parse.parse(src)
+    assert caps.len() == 2u64
+    let c0 = caps.cues[0u64]
+    assert c0.text == "Hello there"
+    assert c0.words.len() == 2u64
+    assert c0.words[1u64].text == "there"
+    let c1 = caps.cues[1u64]
+    assert c1.words.len() == 3u64
+    assert c1.words[0u64].start > 2.99 && c1.words[0u64].start < 3.01
+    assert c1.words[1u64].start > 3.59 && c1.words[1u64].start < 3.61
+    assert c1.words[2u64].start > 4.19 && c1.words[2u64].start < 4.21
+    assert c1.words[2u64].end > 4.99 && c1.words[2u64].end < 5.01
+    assert c1.words[0u64].end > 3.59 && c1.words[0u64].end < 3.61
+}
+
+test "plain text parser accepts bracketed, bare and range timestamps" {
+    let src = "# demo\n[00:00.00] hello world\n[00:01.00] next [00:02.00] words\n00:03.00 bare line\n[00:04.00-00:06.00] range cue here\n"
+    let caps = effects.captions.parse.parse(src)
+    assert caps.len() >= 3u64
+    let c0 = caps.cues[0u64]
+    assert c0.words.len() == 2u64
+    assert c0.words[0u64].text == "hello"
+    let last = caps.cues[caps.len() - 1u64]
+    assert last.text == "range cue here"
+    assert last.start > 3.99 && last.start < 4.01
+    assert last.end > 5.99 && last.end < 6.01
+    assert last.words.len() == 3u64
+    let found_bare = false
+    for c in caps.cues.view_of() {
+        if c.text == "bare line" { found_bare = true }
+    }
+    assert found_bare
+}
+
+test "caption model helpers derive and normalize word timings" {
+    let c = effects.captions.caption.cue(1u64, 1.0, 3.0, "one two three", [])
+    let w = effects.captions.caption.with_word_timings(c)
+    assert w.words.len() == 3u64
+    assert w.words[0u64].start > 0.99 && w.words[0u64].start < 1.01
+    assert w.words[2u64].end > 2.99 && w.words[2u64].end < 3.01
+    let caps = effects.captions.caption.captions()
+    caps.push(c)
+    let n = effects.captions.caption.normalized(caps)
+    assert n.cues[0u64].words.len() == 3u64
+    assert effects.captions.caption.active_cue(n, 2.0) is .Some(_)
+    assert effects.captions.caption.active_cue(n, 4.0) is .None
+}

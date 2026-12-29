@@ -1,0 +1,43 @@
+namespace effects.captions.captions_layout_tests
+
+test "wrap_words wraps greedily within max width" {
+    let fb = blood_motion.layer.FontBook.new()
+    let ws = effects.captions.caption.split_ws("one two three four five six".clone())
+    let lines = effects.captions.layout.wrap_words(fb, "bold", ws, 40.0, 320.0)
+    assert lines.len() >= 2u64
+    let joined = ""
+    for i in 0..lines.len() {
+        assert lines[i].text.len() > 0u64
+        assert lines[i].width <= 320.0
+        if i > 0u64 { joined.push(" ") }
+        joined.push(lines[i].text.clone())
+    }
+    assert joined == "one two three four five six"
+}
+
+test "word boxes lay words left-to-right and centre lines" {
+    let fb = blood_motion.layer.FontBook.new()
+    let ws: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(5)
+    ws.push(effects.captions.caption.word("alpha", 0.0, 0.4))
+    ws.push(effects.captions.caption.word("beta", 0.4, 0.8))
+    ws.push(effects.captions.caption.word("gamma", 0.8, 1.2))
+    ws.push(effects.captions.caption.word("delta", 1.2, 1.6))
+    ws.push(effects.captions.caption.word("epsilon", 1.6, 2.0))
+    let boxes = effects.captions.layout.layout_word_boxes(fb, "bold", ws, 40.0, 300.0, 10.0, 50.0)
+    assert boxes.len() == 5u64
+    assert boxes[0u64].x < boxes[1u64].x
+    assert boxes[0u64].start == 0.0
+    assert boxes[4u64].end == 2.0
+    let mut_multiline = false
+    for b in boxes.view_of() {
+        if b.y > boxes[0u64].y + 1.0 { mut_multiline = true }
+    }
+    assert mut_multiline
+    // single-line layout is centred around x = 0
+    let single: Vec<effects.captions.caption.Word> = Vec.with_capacity<effects.captions.caption.Word>(2)
+    single.push(effects.captions.caption.word("hi", 0.0, 0.5))
+    single.push(effects.captions.caption.word("there", 0.5, 1.0))
+    let sb = effects.captions.layout.layout_word_boxes(fb, "bold", single, 40.0, 1000.0, 10.0, 50.0)
+    assert sb[0u64].x < 0.0 && sb[1u64].x > 0.0
+    assert std.f32.abs((sb[0u64].x - sb[0u64].w * 0.5) + (sb[1u64].x + sb[1u64].w * 0.5)) < 0.01
+}

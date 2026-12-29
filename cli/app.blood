@@ -2,9 +2,14 @@
 /// `run_timeline(timeline, fonts)` from their `main`, so every composition is rendered by the
 /// same pipeline:
 ///
-///   render  -> H.264 + AAC MP4 (frames streamed straight into ffmpeg)
-///   still   -> PNG at a given time
-///   audio   -> WAV of the timeline's audio plan
+///   render   -> H.264 + AAC MP4 (CRF presets: draft / high / master)
+///   still    -> PNG at a given time
+///   audio    -> WAV of the timeline's audio plan
+///   frames   -> PNG sequence into a directory
+///   gif      -> animated GIF (ffmpeg palettegen/paletteuse)
+///   webm     -> VP9 WebM (+ Opus audio when present)
+///   pack     -> render the same composition at several social formats
+///   preview  -> local Studio preview server (scrubber, thumbnails, audio strip, MP4 button)
 namespace blood_motion_cli.app
 
 pub struct Options {
@@ -19,6 +24,14 @@ pub struct Options {
     pub to: f32
     pub at: f32
     pub audio: bool
+    pub quality: str
+    pub gif_fps: u64
+    pub gif_width: u64
+    pub formats: str
+    pub out_dir: str
+    pub kind: str
+    pub scale: f32
+    pub every: u64
     pub port: u16
     pub name: str
     pub render_out: str
@@ -30,8 +43,7 @@ pub struct Options {
 }
 
 pub fn usage() -> str {
-    "usage: blood-motion <command> [options]\n  render [out.mp4]  --out <path> --fps <n> --size <WxH> --crf <n> --workers <n> --from <s> --to <s> --muted --media-cache <dir>\n  still [out.png]    --at <seconds> --out <path>\n  audio [out.wav]    --out <path>\n  preview            --port <n> --name <label> --render-out <mp4> --thumb-width <px> --at <s> --no-thumbs\n  media frames are cached under --media-cache <dir> (default /tmp/blood-motion-media-cache, or $$BLOOD_MEDIA_CACHE)\n"
-
+    "usage: blood-motion <command> [options]\n  render [out.mp4]  --out <path> --fps <n> --size <WxH> --crf <n> --preset draft|high|master --workers <n> --from <s> --to <s> --muted --media-cache <dir>\n  still [out.png]    --at <seconds> --out <path>\n  audio [out.wav]    --out <path>\n  frames [dir]       --out-dir <dir> --every <n> --fps <n> --size <WxH> --from <s> --to <s>\n  gif [out.gif]      --out <path> --gif-fps <n> --gif-width <px> --fps <n> --size <WxH> --from <s> --to <s>\n  webm [out.webm]    --out <path> --preset draft|high|master --crf <n> --fps <n> --size <WxH> --from <s> --to <s> --muted\n  pack               --out-dir <dir> --formats 16:9,1:1,9:16,4:5 --kind mp4|still|gif|webm|frames --scale <factor> --preset draft|high|master --at <seconds>\n  preview            --port <n> --name <label> --render-out <mp4> --thumb-width <px> --at <s> --no-thumbs\n  media frames are cached under --media-cache <dir> (default /tmp/blood-motion-media-cache, or $$BLOOD_MEDIA_CACHE)\n"
 }
 
 fn set_out(mut opts: Options, out: str) { opts.out = out.clone() }
@@ -48,19 +60,25 @@ fn set_size(mut opts: Options, s: str) {
     }
 }
 
-fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options needs { std.sys.Stdio } {
-    let opts = Options { mode: "render", out: "", fps, w, h, crf: 18u64, workers: 0u64, from: 0.0, to: duration, at: -1.0, audio: true, port: 4321u16, name: "Blood Motion scene", render_out: "preview-render.mp4", thumb_width: 320u64, entry: "", thumbs: true, start_at: 0.0, media_cache: "" }
+fn is_mode(a: str) -> bool {
+    a == "render" || a == "still" || a == "audio" || a == "frames" || a == "pngseq" || a == "gif" || a == "webm" || a == "pack" || a == "preview" || a == "help"
+}
 
+fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options needs { std.sys.Stdio } {
+    let opts = Options { mode: "render", out: "", fps, w, h, crf: 18u64, workers: 0u64, from: 0.0, to: duration, at: -1.0, audio: true, quality: "", gif_fps: 15u64, gif_width: 640u64, formats: "16:9,1:1,9:16,4:5", out_dir: "", kind: "mp4", scale: 1.0, every: 1u64, port: 4321u16, name: "Blood Motion scene", render_out: "preview-render.mp4", thumb_width: 320u64, entry: "", thumbs: true, start_at: 0.0, media_cache: "" }
     let i: u64 = 0u64
     let n = args.len()
     while i < n {
         let a = args[i]
         let next = if i + 1u64 < n { args[i + 1u64] } else { "" }
-        if a == "render" || a == "still" || a == "audio" || a == "preview" {
-            opts.mode = a.clone()
+        if is_mode(a) {
+            opts.mode = if a == "pngseq" { "frames".clone() } else { a.clone() }
             i += 1u64
         } else if a == "--out" || a == "-o" {
             set_out(mut opts, next)
+            i += 2u64
+        } else if a == "--out-dir" {
+            opts.out_dir = next.clone()
             i += 2u64
         } else if a == "--fps" {
             let f = std.text.parse_u64(next) ?? 0u64
@@ -71,6 +89,10 @@ fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options n
             i += 2u64
         } else if a == "--crf" {
             opts.crf = std.text.parse_u64(next) ?? 18u64
+            opts.quality = "custom".clone()
+            i += 2u64
+        } else if a == "--preset" || a == "--quality" {
+            opts.quality = next.clone()
             i += 2u64
         } else if a == "--workers" {
             opts.workers = std.text.parse_u64(next) ?? 0u64
@@ -85,6 +107,26 @@ fn parse_args(args: [str], w: u64, h: u64, fps: u64, duration: f32) -> Options n
             let v = std.num.parse_f32(next) ?? 0.0
             opts.at = v
             opts.start_at = v
+            i += 2u64
+        } else if a == "--gif-fps" {
+            let f = std.text.parse_u64(next) ?? 15u64
+            if f > 0u64 { opts.gif_fps = f }
+            i += 2u64
+        } else if a == "--gif-width" {
+            opts.gif_width = std.text.parse_u64(next) ?? 640u64
+            i += 2u64
+        } else if a == "--formats" {
+            opts.formats = next.clone()
+            i += 2u64
+        } else if a == "--kind" {
+            opts.kind = next.clone()
+            i += 2u64
+        } else if a == "--scale" {
+            opts.scale = std.num.parse_f32(next) ?? 1.0
+            i += 2u64
+        } else if a == "--every" {
+            let e = std.text.parse_u64(next) ?? 1u64
+            if e > 0u64 { opts.every = e }
             i += 2u64
         } else if a == "--port" {
             let p = std.text.parse_u64(next) ?? 4321u64
@@ -139,120 +181,116 @@ pub fn media_cache_dir(args: [str]) -> str needs { std.sys.Env } {
     }
 }
 
-/// Applies the CLI's fps / size override to a scene. A different size wraps the layer stack in
-/// a scaled group so the composition is re-framed to the requested output.
-fn resized(sc: blood_motion.scene.Scene, w: u64, h: u64, fps: u64) -> blood_motion.scene.Scene {
-    if w == sc.w && h == sc.h && fps == sc.fps { return sc.clone() }
-    let layers: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(sc.layers.len())
-    if w != sc.w || h != sc.h {
-        let kx = w.to_f32() / sc.w.to_f32()
-        let g = blood_motion.layer.group(sc.layers.clone())
-        g.animate(.Scale, blood_motion.track.still(kx))
-        g.animate(.X, blood_motion.track.still(w.to_f32() * 0.5))
-        g.animate(.Y, blood_motion.track.still(h.to_f32() * 0.5))
-        layers.push(g)
+fn quality_crf(opts: Options) -> (u64, str) {
+    match blood_motion_cli.pipeline.quality_preset(opts.quality.clone()) {
+        .Some(p) => p,
+        .None => (opts.crf, "medium".clone())
+    }
+}
+
+fn video_spec(opts: Options) -> blood_motion_cli.pipeline.VideoSpec {
+    blood_motion_cli.pipeline.VideoSpec { w: opts.w, h: opts.h, fps: opts.fps, workers: opts.workers, from: opts.from, to: opts.to }
+}
+
+fn audio_present(tl: blood_motion.timeline.Timeline, opts: Options) -> bool {
+    opts.audio && blood_motion.timeline.Timeline.has_audio(tl)
+}
+
+fn write_temp_wav(tl: blood_motion.timeline.Timeline, path: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let wav = blood_motion.timeline.timeline_wav(tl) ?? Vec.with_capacity<u8>(0)
+    std.sys.Fs.write(path, wav)?
+}
+
+fn encode_mp4_audio(film: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, opts: Options, out: str, crf: u64, preset: str) -> bool needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let spec = video_spec(opts)
+    if audio_present(film, opts) {
+        let tmp_video = "${out}.video.tmp.mp4"
+        let tmp_wav = "${out}.audio.tmp.wav"
+        let ok = blood_motion_cli.pipeline.mp4_silent(film, fonts, spec, crf, preset, tmp_video)?
+        if !ok { return false }
+        write_temp_wav(film, tmp_wav)?
+        let muxed = blood_motion_cli.pipeline.mux_audio(tmp_video, tmp_wav, out, "aac", "192k")?
+        std.sys.Fs.remove(tmp_video)?
+        std.sys.Fs.remove(tmp_wav)?
+        if muxed { std.sys.Stdio.write_out("wrote ${out} (H.264 + AAC, crf ${crf}, ${preset})\n")? }
+        muxed
     } else {
-        for l in sc.layers.view_of() { layers.push(l.clone()) }
+        let ok = blood_motion_cli.pipeline.mp4_silent(film, fonts, spec, crf, preset, out)?
+        if ok { std.sys.Stdio.write_out("wrote ${out} (H.264, crf ${crf}, ${preset})\n")? }
+        ok
     }
-    blood_motion.scene.Scene { w, h, fps, duration: sc.duration, bg: sc.bg, layers, fx: sc.fx.clone(), audio: sc.audio.clone() }
 }
 
-fn scaled_timeline(tl: blood_motion.timeline.Timeline, opts: Options) -> blood_motion.timeline.Timeline {
-    let out = blood_motion.timeline.Timeline.new(opts.w, opts.h, opts.fps)
-    out.audio = tl.audio.clone()
-    for i in 0..tl.shots.len() {
-        if i > 0u64 && i - 1u64 < tl.transitions.len() { out.link(tl.transitions[i - 1u64]) }
-        let s = tl.shots[i]
-        out.add_for(resized(s.scene, opts.w, opts.h, opts.fps), s.duration)
-    }
-    out
-}
-
-fn write_png(path: str, buf: Vec<u8>, w: u64, h: u64) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let img = image.Image { w: w.to_u32(), h: h.to_u32(), pixels: buf.clone() }
-    let png: Vec<u8> = image.png_encode(img) ?? Vec.with_capacity<u8>(0)
-    if png.len() == 0u64 {
-        std.sys.Stdio.eprintln("png encode failed")
+fn encode_webm_audio(film: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, opts: Options, out: str, crf: u64) -> bool needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let spec = video_spec(opts)
+    if audio_present(film, opts) {
+        let tmp_video = "${out}.video.tmp.webm"
+        let tmp_wav = "${out}.audio.tmp.wav"
+        let ok = blood_motion_cli.pipeline.webm_silent(film, fonts, spec, crf, tmp_video)?
+        if !ok { return false }
+        write_temp_wav(film, tmp_wav)?
+        let muxed = blood_motion_cli.pipeline.mux_audio(tmp_video, tmp_wav, out, "libopus", "128k")?
+        std.sys.Fs.remove(tmp_video)?
+        std.sys.Fs.remove(tmp_wav)?
+        if muxed { std.sys.Stdio.write_out("wrote ${out} (VP9 + Opus, crf ${crf})\n")? }
+        muxed
     } else {
-        std.sys.Fs.write(path, png)?
+        let ok = blood_motion_cli.pipeline.webm_silent(film, fonts, spec, crf, out)?
+        if ok { std.sys.Stdio.write_out("wrote ${out} (VP9, crf ${crf})\n")? }
+        ok
     }
 }
 
-fn ffmpeg_video_encoder(mut cmd: std.sys.Command, w: u64, h: u64, fps: u64, crf: u64) {
-    std.sys.arg(mut cmd, "-y")
-    std.sys.arg(mut cmd, "-hide_banner")
-    std.sys.arg(mut cmd, "-loglevel"); std.sys.arg(mut cmd, "error")
-    std.sys.arg(mut cmd, "-f"); std.sys.arg(mut cmd, "rawvideo")
-    std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "rgba")
-    std.sys.arg(mut cmd, "-s"); std.sys.arg(mut cmd, "${w}x${h}")
-    std.sys.arg(mut cmd, "-r"); std.sys.arg(mut cmd, "${fps}")
-    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, "-")
-    std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "libx264")
-    std.sys.arg(mut cmd, "-preset"); std.sys.arg(mut cmd, "medium")
-    std.sys.arg(mut cmd, "-crf"); std.sys.arg(mut cmd, "${crf}")
-    std.sys.arg(mut cmd, "-pix_fmt"); std.sys.arg(mut cmd, "yuv420p")
-    std.sys.arg(mut cmd, "-movflags"); std.sys.arg(mut cmd, "+faststart")
-}
-
-fn mux_audio(video_path: str, wav_path: str, out_path: str) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    let cmd = std.sys.command("ffmpeg")
-    std.sys.arg(mut cmd, "-y")
-    std.sys.arg(mut cmd, "-hide_banner")
-    std.sys.arg(mut cmd, "-loglevel"); std.sys.arg(mut cmd, "error")
-    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, video_path)
-    std.sys.arg(mut cmd, "-i"); std.sys.arg(mut cmd, wav_path)
-    std.sys.arg(mut cmd, "-c:v"); std.sys.arg(mut cmd, "copy")
-    std.sys.arg(mut cmd, "-c:a"); std.sys.arg(mut cmd, "aac")
-    std.sys.arg(mut cmd, "-b:a"); std.sys.arg(mut cmd, "192k")
-    std.sys.arg(mut cmd, "-shortest")
-    std.sys.arg(mut cmd, out_path)
-    let ok = try { std.sys.Process.run(cmd)?; true } catch { std.sys.IoError { .. } => false, std.sys.Nonzero { .. } => false }
-    if !ok {
-        std.sys.Stdio.eprintln("ffmpeg mux failed")
-    }
-}
-
-/// Renders frames `[f0, f1)` of the timeline into an H.264 MP4 at `video_path`.
-fn render_video(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, opts: Options, video_path: str) needs { std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
-    let total_tl = tl.frame_count()
-    let f0 = std.num.min(total_tl, (opts.from * opts.fps.to_f32() + 0.5).to_u64())
-    let f1 = std.num.min(total_tl, (opts.to * opts.fps.to_f32() + 0.5).to_u64())
-    let total: u64 = if f1 > f0 { f1 - f0 } else { total_tl }
-    let cmd = std.sys.command("ffmpeg")
-    ffmpeg_video_encoder(mut cmd, tl.w, tl.h, tl.fps, opts.crf)
-    std.sys.arg(mut cmd, video_path)
-    let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("cannot start ffmpeg"); return () } }
-    let width = std.tasks.Tasks.width()
-    let chunk: u64 = if opts.workers > 0u64 { opts.workers } else if width > 0u64 { width * 2u64 } else { 2u64 }
-    let t0 = std.time.Timer.start()
-    let done: u64 = 0u64
-    while done < total {
-        let end = if done + chunk < total { done + chunk } else { total }
-        let count = end - done
-        let idxs: Vec<u64> = Vec.with_capacity<u64>(count)
-        for k in 0..count { idxs.push(f0 + done + k) }
-        let frames = std.tasks.par_map(idxs.view_of(), { idx => blood_motion.timeline.render_frame(tl, fonts, idx) })
-        for k in 0..frames.len() {
-            let wrote = try { child.write_all(frames[k].view_of())?; true } catch { std.sys.IoError { .. } => false }
-            if !wrote {
-                child.abort()
-                std.sys.Stdio.eprintln("ffmpeg closed its input early")
-                return ()
-            }
+fn pack_command(tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook, opts: Options) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let dir = if opts.out_dir.len() > 0u64 { opts.out_dir.clone() } else { "pack".clone() }
+    std.sys.Fs.make_dir_all(dir)?
+    let base = if opts.out.len() > 0u64 { opts.out.clone() } else { "pack".clone() }
+    let k = if opts.kind.len() > 0u64 { opts.kind.clone() } else { "mp4".clone() }
+    let parts = std.text.split(opts.formats, ",")
+    let (qcrf, qpreset) = quality_crf(opts)
+    let made: u64 = 0u64
+    for raw in parts.view_of() {
+        let token = raw.trim()
+        let fmt = match effects.captions.format.by_name(token.clone()) {
+            .Some(f) => f,
+            .None => { std.sys.Stdio.eprintln("skipping unknown format: ${token}"); continue }
         }
-        done = end
-        if total >= 60u64 && (done % (total / 10u64 + 1u64) == 0u64 || done == total) {
-            let _msg = try { std.sys.Stdio.write_out("  rendered ${done}/${total} frames (${t0.elapsed_ms()} ms)\n")?; true } catch { std.sys.IoError { .. } => false }
+        let f = if opts.scale > 0.0 && std.f32.abs(opts.scale - 1.0) > 0.0001 { effects.captions.format.scaled(fmt.clone(), opts.scale) } else { fmt.clone() }
+        let adapted = effects.captions.format.adapt_timeline(tl, f.clone())
+        let film = if opts.fps != tl.fps { blood_motion_cli.pipeline.reframe_timeline(adapted, f.w, f.h, opts.fps) } else { adapted }
+        let slug = blood_motion_cli.pipeline.format_slug(f.name.clone())
+        let sub_opts = Options { mode: opts.mode.clone(), out: opts.out.clone(), fps: film.fps, w: f.w, h: f.h, crf: opts.crf, workers: opts.workers, from: opts.from, to: opts.to, at: opts.at, audio: opts.audio, quality: opts.quality.clone(), gif_fps: opts.gif_fps, gif_width: opts.gif_width, formats: opts.formats.clone(), out_dir: opts.out_dir.clone(), kind: opts.kind.clone(), scale: opts.scale, every: opts.every, port: opts.port, name: opts.name.clone(), render_out: opts.render_out.clone(), thumb_width: opts.thumb_width, entry: opts.entry.clone(), thumbs: opts.thumbs, start_at: opts.start_at, media_cache: opts.media_cache.clone() }
+        if k == "still" {
+            let path = "${dir}/${base}-${slug}.png"
+            let at = if opts.at >= 0.0 { opts.at } else { 0.0 }
+            let frame = (at * film.fps.to_f32() + 0.5).to_u64()
+            let buf = blood_motion.timeline.render_frame(film, fonts.clone(), frame)
+            blood_motion_cli.pipeline.write_png(path.clone(), buf, f.w, f.h)?
+            std.sys.Stdio.write_out("wrote ${path} (${f.w}x${f.h})\n")?
+            made += 1u64
+        } else if k == "gif" {
+            let path = "${dir}/${base}-${slug}.gif"
+            let ok = blood_motion_cli.pipeline.gif(film, fonts.clone(), video_spec(sub_opts), opts.gif_fps, opts.gif_width, path.clone())?
+            if ok { std.sys.Stdio.write_out("wrote ${path} (${f.w}x${f.h})\n")?; made += 1u64 }
+        } else if k == "webm" {
+            let path = "${dir}/${base}-${slug}.webm"
+            let ok = encode_webm_audio(film, fonts.clone(), sub_opts, path.clone(), if opts.quality.len() > 0u64 { qcrf } else { 30u64 })?
+            if ok { made += 1u64 }
+        } else if k == "frames" {
+            let path = "${dir}/${base}-${slug}-frames"
+            let n = blood_motion_cli.pipeline.png_sequence(film, fonts.clone(), video_spec(sub_opts), path.clone(), opts.every)?
+            if n > 0u64 { made += 1u64 }
+        } else {
+            let path = "${dir}/${base}-${slug}.mp4"
+            let ok = encode_mp4_audio(film, fonts.clone(), sub_opts, path.clone(), qcrf, qpreset.clone())?
+            if ok { made += 1u64 }
         }
     }
-    child.close_stdin()
-    let out = child.close()?
-    if out.stderr.len > 0u64 { std.sys.Stdio.eprintln(out.stderr) }
-    std.sys.Stdio.write_out("rendered ${total} frames in ${t0.elapsed_ms()} ms -> ${video_path}\n")?
+    std.sys.Stdio.write_out("pack complete: ${made} outputs in ${dir}\n")?
 }
 
 /// Entry point for single-scene compositions.
-pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
+pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook) -> () needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
     let tl = blood_motion.timeline.Timeline.new(sc.w, sc.h, sc.fps)
     tl.set_audio(sc.audio ?? blood_motion.audio.AudioPlan.new())
     tl.add(sc)
@@ -260,9 +298,20 @@ pub fn run(args: [str], sc: blood_motion.scene.Scene, fonts: blood_motion.layer.
 }
 
 /// Entry point for multi-shot timelines.
-pub fn run_timeline(args: [str], tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
+pub fn run_timeline(args: [str], tl: blood_motion.timeline.Timeline, fonts: blood_motion.layer.FontBook) -> () needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.sys.Net } fails { std.sys.IoError } {
     let opts = parse_args(args, tl.w, tl.h, tl.fps, tl.duration())
-    let film = scaled_timeline(tl, opts)
+    if opts.mode == "help" {
+        std.sys.Stdio.write_out(usage())?
+        return ()
+    }
+    if opts.mode == "audio" {
+        let wav = blood_motion.timeline.timeline_wav(tl) ?? Vec.with_capacity<u8>(0)
+        let path = if opts.out.len() > 0u64 { opts.out.clone() } else { "audio.wav".clone() }
+        std.sys.Fs.write(path.clone(), wav)?
+        std.sys.Stdio.write_out("audio -> ${path} (${wav.len()} bytes)\n")?
+        return ()
+    }
+    let film = blood_motion_cli.pipeline.reframe_timeline(tl, opts.w, opts.h, opts.fps)
     if opts.mode == "preview" {
         let pv_opts = blood_motion_cli.preview.PreviewOptions {
             port: opts.port,
@@ -278,32 +327,27 @@ pub fn run_timeline(args: [str], tl: blood_motion.timeline.Timeline, fonts: bloo
         let at = if opts.at >= 0.0 { opts.at } else { 0.0 }
         let frame = (at * opts.fps.to_f32() + 0.5).to_u64()
         let buf = blood_motion.timeline.render_frame(film, fonts, frame)
-        let path = if opts.out.len() > 0u64 { opts.out } else { "still.png".clone() }
-        write_png(path, buf, film.w, film.h)?
+        let path = if opts.out.len() > 0u64 { opts.out.clone() } else { "still.png".clone() }
+        blood_motion_cli.pipeline.write_png(path.clone(), buf, film.w, film.h)?
         std.sys.Stdio.write_out("still frame ${frame} (${at}s) -> ${path}\n")?
-    } else if opts.mode == "audio" {
-        let wav = blood_motion.timeline.timeline_wav(film) ?? Vec.with_capacity<u8>(0)
-        let path = if opts.out.len() > 0u64 { opts.out } else { "audio.wav".clone() }
-        std.sys.Fs.write(path, wav)?
-        std.sys.Stdio.write_out("audio -> ${path} (${wav.len()} bytes)\n")?
-    } else if opts.mode == "help" {
-        std.sys.Stdio.write_out(usage())?
+    } else if opts.mode == "frames" {
+        let dir = if opts.out_dir.len() > 0u64 { opts.out_dir.clone() } else if opts.out.len() > 0u64 { opts.out.clone() } else { "frames".clone() }
+        let n = blood_motion_cli.pipeline.png_sequence(film, fonts, video_spec(opts), dir.clone(), opts.every)?
+        let _n = n
+    } else if opts.mode == "gif" {
+        let path = if opts.out.len() > 0u64 { opts.out.clone() } else { "out.gif".clone() }
+        let ok = blood_motion_cli.pipeline.gif(film, fonts, video_spec(opts), opts.gif_fps, opts.gif_width, path.clone())?
+        if ok { std.sys.Stdio.write_out("wrote ${path} (${opts.gif_fps} fps, ${opts.gif_width}px wide)\n")? }
+    } else if opts.mode == "webm" {
+        let path = if opts.out.len() > 0u64 { opts.out.clone() } else { "out.webm".clone() }
+        let (qcrf, _qpreset) = quality_crf(opts)
+        let crf = if opts.quality.len() > 0u64 { qcrf } else { opts.crf }
+        let _ok = encode_webm_audio(film, fonts, opts, path.clone(), crf)?
+    } else if opts.mode == "pack" {
+        pack_command(tl, fonts, opts)?
     } else {
-        let out = if opts.out.len() > 0u64 { opts.out } else { "out.mp4".clone() }
-        let with_audio = opts.audio && blood_motion.timeline.Timeline.has_audio(film)
-        if with_audio {
-            let tmp_video = "${out}.video.tmp.mp4"
-            let tmp_wav = "${out}.audio.tmp.wav"
-            render_video(film, fonts, opts, tmp_video)?
-            let wav = blood_motion.timeline.timeline_wav(film) ?? Vec.with_capacity<u8>(0)
-            std.sys.Fs.write(tmp_wav, wav)?
-            mux_audio(tmp_video, tmp_wav, out)?
-            std.sys.Fs.remove(tmp_video)?
-            std.sys.Fs.remove(tmp_wav)?
-            std.sys.Stdio.write_out("wrote ${out} (H.264 + AAC)\n")?
-        } else {
-            render_video(film, fonts, opts, out)?
-            std.sys.Stdio.write_out("wrote ${out} (H.264, silent)\n")?
-        }
+        let out = if opts.out.len() > 0u64 { opts.out.clone() } else { "out.mp4".clone() }
+        let (qcrf, qpreset) = quality_crf(opts)
+        let _ok = encode_mp4_audio(film, fonts, opts, out.clone(), qcrf, qpreset)?
     }
 }

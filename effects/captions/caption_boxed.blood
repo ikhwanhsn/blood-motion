@@ -1,0 +1,66 @@
+/// Boxed subtitles: every word sits in its own rounded box that pops in on its timestamp; the
+/// active word's box flips to the accent colour with ink text.
+namespace effects.captions.caption_boxed
+
+pub fn render_cue(c: effects.captions.caption.Cue, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    let cr = effects.captions.format.caption_rect(f)
+    let words = effects.captions.caption.words_of(c)
+    if words.len() == 0u64 { return out }
+    let gap = px * 0.18
+    let line_h = px * 1.26
+    let max_w = cr.w - px * 0.6
+    let boxes = effects.captions.layout.layout_word_boxes(fonts.clone(), font.clone(), words.clone(), px, max_w, gap, line_h)
+    if boxes.len() == 0u64 { return out }
+    let cx = cr.cx()
+    let cy = cr.cy()
+    let dur = c.duration()
+    for b in boxes.view_of() {
+        let wx = cx + b.x
+        let wy = cy + b.y
+        let w_start = std.num.min(c.end - 0.05, std.num.max(c.start, b.start))
+        let bg = blood_motion.layer.round_rect(b.w + px * 0.44, px * 1.12, px * 0.20)
+        bg.move_to(wx, wy)
+        bg.fill(th.bg)
+        bg.time(w_start, c.end)
+        bg.animate(.Scale, effects.captions.render_common.pop_scale(0.65, blood_motion.ease.SNAPPY))
+        bg.animate(.Opacity, effects.captions.render_common.enter_opacity())
+        out.push(bg)
+        let txt = blood_motion.layer.text(b.text.clone(), px, font.clone())
+        txt.move_to(wx, wy)
+        txt.fill(th.fg)
+        txt.time(w_start, c.end)
+        txt.animate(.Opacity, effects.captions.render_common.enter_opacity())
+        out.push(txt)
+    }
+    for b in boxes.view_of() {
+        let wx = cx + b.x
+        let wy = cy + b.y
+        let t0 = std.num.max(0.0, b.start - c.start)
+        let t1 = std.num.min(dur, std.num.max(b.end - c.start, t0 + 0.08))
+        let win = effects.captions.render_common.active_window(t0, t1)
+        let hot_bg = blood_motion.layer.round_rect(b.w + px * 0.44, px * 1.12, px * 0.20)
+        hot_bg.move_to(wx, wy)
+        hot_bg.fill(th.accent)
+        hot_bg.time(c.start, c.end)
+        hot_bg.animate(.Opacity, win.clone())
+        out.push(hot_bg)
+        let hot_txt = blood_motion.layer.text(b.text.clone(), px, font.clone())
+        hot_txt.move_to(wx, wy)
+        hot_txt.fill(th.hi_ink)
+        hot_txt.time(c.start, c.end)
+        hot_txt.animate(.Opacity, win)
+        out.push(hot_txt)
+    }
+    out
+}
+
+pub fn render(caps: effects.captions.caption.Captions, fonts: blood_motion.layer.FontBook, f: effects.captions.format.Format, font: str, px: f32, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(caps.len() * 8u64)
+    for c in caps.cues.view_of() {
+        for l in render_cue(c.clone(), fonts.clone(), f.clone(), font.clone(), px, th.clone()).view_of() {
+            out.push(l.clone())
+        }
+    }
+    out
+}

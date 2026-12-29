@@ -1,0 +1,29 @@
+/// Registration for the captions package: every public name, resolved via
+/// `blood_motion.textutil.normalize`.
+namespace effects.captions.registry
+
+pub fn names() -> Vec<str> {
+    [
+        "parse_srt", "parse_vtt", "parse_plain", "parse", "wrap_words",
+        "caption_lower_third_bar", "caption_karaoke", "caption_word_pop",
+        "caption_tiktok_center", "caption_boxed", "lower_third", "name_strap",
+        "chapter_title", "ticker_tape", "format", "safe_rect", "caption_rect",
+        "adapt_scene", "render_to_formats"
+    ]
+}
+
+pub fn styles() -> Vec<str> {
+    ["lower-third-bar", "karaoke", "word-pop", "tiktok-center", "boxed"]
+}
+
+pub fn formats() -> Vec<str> {
+    ["16:9", "1:1", "9:16", "4:5"]
+}
+
+pub fn has(name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in names().view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}

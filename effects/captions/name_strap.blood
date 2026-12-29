@@ -1,0 +1,78 @@
+/// Name / title strap: a compact single-line pill with a circular initials badge, the name in
+/// bold and the title in muted accent, sliding in from the left and fading out at `at + dur`.
+namespace effects.captions.name_strap
+
+pub fn render(fonts: blood_motion.layer.FontBook, name: str, title: str, initials: str, f: effects.captions.format.Format, at: f32, dur: f32, font: str, th: effects.captions.theme.Theme) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(7)
+    if name.len() == 0u64 { return out }
+    let ar = effects.captions.format.action_rect(f)
+    let npx = f.w.to_f32() * 0.031
+    let tpx = f.w.to_f32() * 0.027
+    let pad = npx * 0.55
+    let badge = npx * 1.55
+    let nw = effects.captions.layout.measure(fonts.clone(), font.clone(), name.clone(), npx, 0.0)
+    let tw = effects.captions.layout.measure(fonts.clone(), font.clone(), title.clone(), tpx, 0.0)
+    let max_avail = ar.w * 0.62
+    let content_w = badge + pad * 1.2 + nw + (if title.len() > 0u64 { pad + tw } else { 0.0 })
+    let fit = if content_w + pad * 2.0 > max_avail && content_w > 0.0 { (max_avail - pad * 2.0) / content_w } else { 1.0 }
+    let npx_f = npx * fit
+    let tpx_f = tpx * fit
+    let badge_f = badge * fit
+    let bar_h = badge_f + pad * 1.2
+    let inner = badge_f + pad * 1.2 + nw * fit + (if title.len() > 0u64 { pad + tw * fit } else { 0.0 })
+    let bar_w = inner + pad * 1.8
+    let x0 = ar.x + pad * 0.45
+    let y0 = ar.y + ar.h - bar_h - pad * 0.45
+    let cx = x0 + bar_w * 0.5
+    let cy = y0 + bar_h * 0.5
+    let end_at = at + dur
+
+    let bar = blood_motion.layer.round_rect(bar_w, bar_h, bar_h * 0.5)
+    bar.move_to(cx, cy)
+    bar.fill(th.bg)
+    bar.time(at, end_at)
+    bar.animate(.X, effects.captions.render_common.slide_x(cx, -bar_w * 0.75, 0.55, blood_motion.ease.OUT_EXPO))
+    bar.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.28, 0.22))
+    out.push(bar)
+
+    let bx = x0 + pad * 0.6 + badge_f * 0.5
+    let disc = blood_motion.layer.circle(badge_f * 0.5)
+    disc.move_to(bx, cy)
+    disc.fill(th.accent)
+    disc.time(at, end_at)
+    disc.animate(.X, effects.captions.render_common.slide_x(bx, -bar_w * 0.75, 0.55, blood_motion.ease.OUT_EXPO))
+    disc.animate(.Scale, effects.captions.render_common.pop_scale(0.2, blood_motion.ease.BOUNCY))
+    disc.animate(.Opacity, effects.captions.render_common.cue_fade(dur, 0.28, 0.22))
+    out.push(disc)
+
+    let ini_text = if initials.len() > 0u64 { initials.clone() } else { name[0u64..1u64].clone() }
+    let ini = blood_motion.layer.text(ini_text, npx_f * 0.62, font.clone())
+    ini.move_to(bx, cy)
+    ini.fill(th.hi_ink)
+    ini.time(at, end_at)
+    ini.animate(.X, effects.captions.render_common.slide_x(bx, -bar_w * 0.75, 0.55, blood_motion.ease.OUT_EXPO))
+    ini.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.1, 0.25, 0.2))
+    out.push(ini)
+
+    let tx = bx + badge_f * 0.5 + pad * 0.6
+    let nm = blood_motion.layer.text(name.clone(), npx_f, font.clone())
+    nm.anchor(.TopLeft)
+    nm.move_to(tx, cy - npx_f * 0.56)
+    nm.fill(th.fg)
+    nm.time(at, end_at)
+    nm.animate(.X, effects.captions.render_common.slide_x(tx, -bar_w * 0.5, 0.55, blood_motion.ease.OUT_EXPO))
+    nm.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.08, 0.28, 0.2))
+    out.push(nm)
+
+    if title.len() > 0u64 {
+        let tt = blood_motion.layer.text(title.clone(), tpx_f, font.clone())
+        tt.anchor(.TopLeft)
+        tt.move_to(tx + nw * fit + pad * 0.7, cy - tpx_f * 0.5)
+        tt.fill(th.accent)
+        tt.time(at, end_at)
+        tt.animate(.X, effects.captions.render_common.slide_x(tx + nw * fit + pad * 0.7, -bar_w * 0.5, 0.55, blood_motion.ease.OUT_EXPO))
+        tt.animate(.Opacity, effects.captions.render_common.delayed_fade(dur, 0.15, 0.28, 0.2))
+        out.push(tt)
+    }
+    out
+}

@@ -1,0 +1,173 @@
+/// Social formats and safe zones: 16:9 1920x1080, 1:1 1080x1080, 9:16 1080x1920 and
+/// 4:5 1080x1350, each with title-safe, action-safe and caption bands (9:16 keeps a taller
+/// bottom margin for platform UI). `adapt_scene` re-frames a scene designed for any size into
+/// a target format, centred and aspect-preserved, and `render_to_formats` renders the same
+/// frame at every format.
+namespace effects.captions.format
+
+pub struct Rect {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+}
+
+pub struct Format {
+    pub name: str
+    pub w: u64
+    pub h: u64
+    pub safe_x: f32
+    pub safe_top: f32
+    pub safe_bottom: f32
+    pub cap_side: f32
+    pub cap_bottom: f32
+    pub cap_height: f32
+}
+
+pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect { Rect { x, y, w, h } }
+
+pub fn Rect.cx(r: Rect) -> f32 { r.x + r.w * 0.5 }
+pub fn Rect.cy(r: Rect) -> f32 { r.y + r.h * 0.5 }
+
+pub fn widescreen() -> Format {
+    Format { name: "16:9", w: 1920u64, h: 1080u64, safe_x: 0.05, safe_top: 0.05, safe_bottom: 0.05, cap_side: 140.0, cap_bottom: 70.0, cap_height: 220.0 }
+}
+
+pub fn square() -> Format {
+    Format { name: "1:1", w: 1080u64, h: 1080u64, safe_x: 0.06, safe_top: 0.06, safe_bottom: 0.06, cap_side: 64.0, cap_bottom: 80.0, cap_height: 240.0 }
+}
+
+pub fn vertical() -> Format {
+    Format { name: "9:16", w: 1080u64, h: 1920u64, safe_x: 0.07, safe_top: 0.08, safe_bottom: 0.22, cap_side: 64.0, cap_bottom: 330.0, cap_height: 360.0 }
+}
+
+pub fn portrait() -> Format {
+    Format { name: "4:5", w: 1080u64, h: 1350u64, safe_x: 0.06, safe_top: 0.06, safe_bottom: 0.12, cap_side: 64.0, cap_bottom: 200.0, cap_height: 300.0 }
+}
+
+pub fn all() -> Vec<Format> {
+    let out: Vec<Format> = Vec.with_capacity<Format>(4)
+    out.push(widescreen())
+    out.push(square())
+    out.push(vertical())
+    out.push(portrait())
+    out
+}
+
+/// Resolves `16:9`, `1:1`, `9:16`, `4:5` and their common aliases (`wide`, `square`,
+/// `vertical`, `story`, `portrait`, ...).
+pub fn by_name(name: str) -> Option<Format> {
+    match blood_motion.textutil.normalize(name) {
+        "169" => .Some(widescreen()),
+        "wide" => .Some(widescreen()),
+        "widescreen" => .Some(widescreen()),
+        "landscape" => .Some(widescreen()),
+        "hd" => .Some(widescreen()),
+        "11" => .Some(square()),
+        "square" => .Some(square()),
+        "916" => .Some(vertical()),
+        "vertical" => .Some(vertical()),
+        "story" => .Some(vertical()),
+        "stories" => .Some(vertical()),
+        "reel" => .Some(vertical()),
+        "reels" => .Some(vertical()),
+        "tiktok" => .Some(vertical()),
+        "45" => .Some(portrait()),
+        "portrait" => .Some(portrait()),
+        "feed" => .Some(portrait()),
+        _ => .None
+    }
+}
+
+/// Title-safe rectangle (all text should stay inside this).
+pub fn safe_rect(f: Format) -> Rect {
+    let w = f.w.to_f32()
+    let h = f.h.to_f32()
+    Rect { x: w * f.safe_x, y: h * f.safe_top, w: w * (1.0 - 2.0 * f.safe_x), h: h * (1.0 - f.safe_top - f.safe_bottom) }
+}
+
+/// Action-safe rectangle (bars and full-bleed action stay away from platform chrome).
+pub fn action_rect(f: Format) -> Rect {
+    let w = f.w.to_f32()
+    let h = f.h.to_f32()
+    let ax = f.safe_x * 0.6
+    let at = f.safe_top * 0.6
+    let ab = f.safe_bottom * 0.6
+    Rect { x: w * ax, y: h * at, w: w * (1.0 - 2.0 * ax), h: h * (1.0 - at - ab) }
+}
+
+/// Caption band: the region captions/lower thirds may occupy without colliding with UI chrome.
+pub fn caption_rect(f: Format) -> Rect {
+    let w = f.w.to_f32()
+    let h = f.h.to_f32()
+    Rect { x: f.cap_side, y: h - f.cap_bottom - f.cap_height, w: w - 2.0 * f.cap_side, h: f.cap_height }
+}
+
+/// Returns a copy scaled by `factor` (dimensions rounded to even pixels, layout paddings scaled).
+pub fn scaled(f: Format, factor: f32) -> Format {
+    let ww = std.num.max(2u64, (f.w.to_f32() * factor + 0.5).to_u64() / 2u64 * 2u64)
+    let hh = std.num.max(2u64, (f.h.to_f32() * factor + 0.5).to_u64() / 2u64 * 2u64)
+    Format { name: f.name.clone(), w: ww, h: hh, safe_x: f.safe_x, safe_top: f.safe_top, safe_bottom: f.safe_bottom, cap_side: f.cap_side * factor, cap_bottom: f.cap_bottom * factor, cap_height: f.cap_height * factor }
+}
+
+/// Scale used by `adapt_scene` to fit `sc` into `f` without cropping.
+pub fn fit_scale(sc: blood_motion.scene.Scene, f: Format) -> f32 {
+    let sx = f.w.to_f32() / sc.w.to_f32()
+    let sy = f.h.to_f32() / sc.h.to_f32()
+    std.num.min(sx, sy)
+}
+
+fn adapt_with(sc: blood_motion.scene.Scene, f: Format, cover: bool) -> blood_motion.scene.Scene {
+    let fw = f.w.to_f32()
+    let fh = f.h.to_f32()
+    let sx = fw / sc.w.to_f32()
+    let sy = fh / sc.h.to_f32()
+    let s = if cover { std.num.max(sx, sy) } else { std.num.min(sx, sy) }
+    // A group maps child point p to (tx + s*p). Choose tx,ty so the scene centre lands on the
+    // format centre: tx = fw/2 - s*sc.w/2.
+    let tx = fw * 0.5 - s * sc.w.to_f32() * 0.5
+    let ty = fh * 0.5 - s * sc.h.to_f32() * 0.5
+    let g = blood_motion.layer.group(sc.layers.clone())
+    g.animate(.Scale, blood_motion.track.still(s))
+    g.animate(.X, blood_motion.track.still(tx))
+    g.animate(.Y, blood_motion.track.still(ty))
+    let out = blood_motion.scene.scene(f.w, f.h, sc.fps, sc.duration)
+    out.background(sc.bg)
+    out.add(g)
+    out.fx = sc.fx.clone()
+    out.audio = sc.audio.clone()
+    out
+}
+
+/// Re-frames a scene into `f`, fitted (letterboxed) and centred.
+pub fn adapt_scene(sc: blood_motion.scene.Scene, f: Format) -> blood_motion.scene.Scene {
+    adapt_with(sc, f, false)
+}
+
+/// Re-frames a scene into `f`, filled (cropped at the edges) and centred.
+pub fn adapt_scene_cover(sc: blood_motion.scene.Scene, f: Format) -> blood_motion.scene.Scene {
+    adapt_with(sc, f, true)
+}
+
+/// Adapts every shot of a timeline into `f`, preserving shot durations and transitions.
+pub fn adapt_timeline(tl: blood_motion.timeline.Timeline, f: Format) -> blood_motion.timeline.Timeline {
+    let out = blood_motion.timeline.Timeline.new(f.w, f.h, tl.fps)
+    out.audio = tl.audio.clone()
+    for i in 0..tl.shots.len() {
+        if i > 0u64 && i - 1u64 < tl.transitions.len() { out.link(tl.transitions[i - 1u64]) }
+        let s = tl.shots[i]
+        out.add_for(adapt_scene(s.scene, f), s.duration)
+    }
+    out
+}
+
+/// Renders one frame of `sc` at every format, returning `(format name, RGBA bytes)` in order.
+pub fn render_to_formats(sc: blood_motion.scene.Scene, fonts: blood_motion.layer.FontBook, frame: u64) -> Vec<(str, Vec<u8>)> {
+    let out: Vec<(str, Vec<u8>)> = Vec.with_capacity<(str, Vec<u8>)>(4)
+    for f in all().view_of() {
+        let adapted = adapt_scene(sc, f.clone())
+        let buf = blood_motion.scene.render_frame(adapted, fonts.clone(), frame)
+        out.push((f.name.clone(), buf))
+    }
+    out
+}

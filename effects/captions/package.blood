@@ -1,0 +1,7 @@
+Package {
+    name: "effects.captions"
+    version: "0.1.0"
+    deps: [Dep { name: "blood_motion" }, Dep { name: "effects.typeanim" }]
+    caps: []
+    test_caps: [.Fs]
+}
