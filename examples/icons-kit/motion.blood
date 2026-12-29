@@ -1,0 +1,117 @@
+/// Demo motion: 14 app-icon marks orbiting a bobbing, blinking blob mascot, with a ring of
+/// white UI-icon tokens. A gradient M squiggle logo lands as the end card. ~5 s, 1280×720@60.
+namespace examples.icons_kit.motion
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let reg = std.sys.Fs.read("assets/fonts/Roboto-Regular.ttf")?
+    fb.add("regular", move reg)
+    let bold = std.sys.Fs.read("assets/fonts/Roboto-Bold.ttf")?
+    fb.add("bold", move bold)
+    fb
+}
+
+fn token(name: str, size: f32, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let disc = blood_motion.layer.circle(size * 0.5)
+    disc.fill(bg)
+    kids.push(disc)
+    if effects.icons.icons.icon_auto(name, size * 0.52, fg) is .Some(ic) {
+        kids.push(ic)
+    }
+    blood_motion.layer.group(kids)
+}
+
+pub fn scene() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 60u64, 5.0)
+    sc.background(blood_motion.color.hex("#e9ecf6"))
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#f2f3fa"), blood_motion.color.hex("#d6ddf2")).angle(140.0)))
+    sc.add(bg)
+
+    // soft halo behind the mascot
+    let halo = blood_motion.layer.circle(210.0)
+    halo.move_to(640.0, 374.0)
+    halo.fill(blood_motion.color.hex("#b9cdff"))
+    halo.alpha(0.35)
+    halo.loop_breathe(0.05, 2.4)
+    sc.add(halo)
+
+    // outer ring: app-icon marks orbiting clockwise
+    let outer_names: [str] = ["hash", "notion", "gmail", "asana", "shopify", "google", "meta", "figma", "github", "dropbox", "spotify", "zoom", "docs", "chat"]
+    let cfg = effects.icons.orbit.spec()
+    cfg.radius = 224.0
+    cfg.size = 54.0
+    cfg.stagger = 0.055
+    cfg.start_at = 0.15
+    cfg.start_angle = -90.0
+    let outer_layers = effects.icons.orbit.orbit_marks(outer_names, cfg)
+    let outer_grp = blood_motion.layer.group(outer_layers)
+    outer_grp.move_to(640.0, 374.0)
+    outer_grp.loop_spin(0.12, 5.0)
+    sc.add(outer_grp)
+
+    // guide ring
+    let ring_cfg = effects.icons.orbit.spec()
+    ring_cfg.radius = 224.0
+    ring_cfg.cx = 640.0
+    ring_cfg.cy = 360.0
+    let ring = effects.icons.orbit.ring(ring_cfg, blood_motion.color.hex("#7f93d6"), 1.5)
+    ring.alpha(0.45)
+    sc.add(ring)
+
+    // inner ring: white UI-icon tokens orbiting counter-clockwise
+    let inner_names: [str] = ["search", "cart", "chat", "calendar", "mail", "cloud", "video", "music"]
+    let ipts = effects.icons.orbit.positions(inner_names.len(), 132.0, 22.5)
+    let inner_layers: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(8)
+    for i in 0..inner_names.len() {
+        let tk = token(inner_names[i], 48.0, blood_motion.color.WHITE, blood_motion.color.hex("#1c2440"))
+        tk.move_to(ipts[i * 2u64], ipts[i * 2u64 + 1u64])
+        tk.enter_pop(0.25, blood_motion.ease.BOUNCY)
+        tk.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.2, 1.0, blood_motion.ease.OUT_CUBIC)]))
+        tk.start_at(0.5 + 0.06 * i.to_f32())
+        inner_layers.push(tk)
+    }
+    let inner_grp = blood_motion.layer.group(inner_layers)
+    inner_grp.move_to(640.0, 374.0)
+    inner_grp.loop_spin(-0.2, 5.0)
+    sc.add(inner_grp)
+
+    // hero mascot
+    let shadow = blood_motion.layer.ellipse(78.0, 16.0)
+    shadow.move_to(640.0, 474.0)
+    shadow.fill(blood_motion.color.hex("#6b7bb0"))
+    shadow.alpha(0.28)
+    shadow.loop_breathe(0.06, 1.8)
+    sc.add(shadow)
+
+    let hero = effects.icons.mascot.mascot_animated(226.0, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"), 12.0, 1.8)
+    hero.move_to(640.0, 366.0)
+    hero.enter_pop(0.55, blood_motion.ease.BOUNCY)
+    hero.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.25, 1.0, blood_motion.ease.OUT_CUBIC)]))
+    sc.add(hero)
+
+    // logo end card
+    let logo = effects.icons.squiggle.logo_m_gradient(88.0, blood_motion.color.hex("#0064fa"), blood_motion.color.hex("#1876fd"), 14.0)
+    logo.move_to(640.0, 72.0)
+    logo.enter_pop(0.3, blood_motion.ease.BOUNCY)
+    logo.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.3, 1.0, blood_motion.ease.OUT_CUBIC)]))
+    logo.start_at(3.0)
+    sc.add(logo)
+
+    let title = blood_motion.layer.text("All your apps, in one orbit", 38.0, "bold")
+    title.move_to(640.0, 684.0)
+    title.fill(blood_motion.color.hex("#1b2140"))
+    title.enter_rise(24.0, 0.5, blood_motion.ease.OUT_EXPO)
+    title.enter_fade(0.4)
+    title.start_at(0.6)
+    sc.add(title)
+    sc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, scene(), fonts)? }
+}

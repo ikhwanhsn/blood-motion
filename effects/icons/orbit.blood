@@ -1,0 +1,89 @@
+/// Icon-orbit layout helper: places N named icons around a circle with configurable radius,
+/// start angle and stagger, each popping in with a spring. Matches the reference ad's halo of
+/// orbiting app tokens.
+namespace effects.icons.orbit
+
+pub struct OrbitSpec {
+    pub cx: f32 = 0.0
+    pub cy: f32 = 0.0
+    pub radius: f32 = 180.0
+    pub size: f32 = 48.0
+    pub color: blood_motion.color.Rgba = blood_motion.color.WHITE
+    pub weight: f32 = 0.0
+    pub start_angle: f32 = -90.0
+    pub stagger: f32 = 0.06
+    pub start_at: f32 = 0.0
+    pub pop_from: f32 = 0.2
+    pub spring: blood_motion.ease.Spring = blood_motion.ease.Spring { stiffness: 260.0, damping: 26.0, mass: 1.0 }
+}
+
+pub fn spec() -> OrbitSpec { OrbitSpec {} }
+
+/// Flat `[x0, y0, x1, y1, ...]` positions for `count` evenly spaced orbiters.
+pub fn positions(count: u64, radius: f32, start_angle: f32) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(count * 2u64)
+    if count == 0u64 { return out }
+    let step = 6.2831853 / count.to_f32()
+    let a0 = start_angle * 0.017453292
+    for i in 0..count {
+        let a = a0 + step * i.to_f32()
+        out.push(std.f32.cos(a) * radius)
+        out.push(std.f32.sin(a) * radius)
+    }
+    out
+}
+
+fn fade_track() -> blood_motion.track.Track {
+    blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.ke(0.18, 1.0, blood_motion.ease.OUT_CUBIC)])
+}
+
+/// Orbit of UI icons (see `effects.icons.icons.names`). Unknown names are skipped.
+pub fn orbit(names: [str], cfg: OrbitSpec) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(names.len())
+    let n = names.len()
+    if n == 0u64 { return out }
+    let pts = positions(n, cfg.radius, cfg.start_angle)
+    for i in 0..n {
+        let w = if cfg.weight > 0.0 { cfg.weight } else { effects.icons.geom.weight_for(cfg.size) }
+        let built = effects.icons.icons.icon(names[i], cfg.size, cfg.color, w)
+        if built is .Some(l) {
+            l.move_to(cfg.cx + pts[i * 2u64], cfg.cy + pts[i * 2u64 + 1u64])
+            if cfg.pop_from > 0.0 {
+                l.enter_pop(cfg.pop_from, cfg.spring)
+                l.animate(.Opacity, fade_track())
+            }
+            l.start_at(cfg.start_at + cfg.stagger * i.to_f32())
+            out.push(l.clone())
+        }
+    }
+    out
+}
+
+/// Orbit of app-icon marks using the curated palette.
+pub fn orbit_marks(names: [str], cfg: OrbitSpec) -> Vec<blood_motion.layer.Layer> {
+    let out: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(names.len())
+    let n = names.len()
+    if n == 0u64 { return out }
+    let pts = positions(n, cfg.radius, cfg.start_angle)
+    for i in 0..n {
+        let built = effects.icons.marks.mark_palette_for(names[i], cfg.size)
+        if built is .Some(l) {
+            l.move_to(cfg.cx + pts[i * 2u64], cfg.cy + pts[i * 2u64 + 1u64])
+            if cfg.pop_from > 0.0 {
+                l.enter_pop(cfg.pop_from, cfg.spring)
+                l.animate(.Opacity, fade_track())
+            }
+            l.start_at(cfg.start_at + cfg.stagger * i.to_f32())
+            out.push(l.clone())
+        }
+    }
+    out
+}
+
+/// Faint guide ring drawn behind an orbit (optional decoration).
+pub fn ring(cfg: OrbitSpec, color: blood_motion.color.Rgba, weight: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.circle(cfg.radius)
+    l.move_to(cfg.cx, cfg.cy)
+    l.stroke(color, weight)
+    l
+}

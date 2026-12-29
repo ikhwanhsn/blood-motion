@@ -1,0 +1,71 @@
+namespace effects.icons.mascot_tests
+
+fn eyes_opacity(l: blood_motion.layer.Layer, t: f32) -> f32 {
+    let v = 1.0
+    match l.kind {
+        .Group { children } => match children[0u64].kind {
+            .Group { children: inner } => {
+                for a in inner[3u64].anims.view_of() {
+                    if a.prop is .Opacity { v = a.track.sample(t) }
+                }
+            }
+            _ => assert false
+        }
+        _ => assert false
+    }
+    v
+}
+
+test "mascot composes body, cheeks, eyes and smile" {
+    let m = effects.icons.mascot.mascot(120.0, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"))
+    match m.kind {
+        .Group { children } => {
+            assert children.len() == 5u64
+            assert children[0u64].kind is .Path
+            assert children[3u64].kind is .Path
+            assert children[4u64].stroke_width > 1.0
+        }
+        _ => assert false
+    }
+}
+
+test "animated mascot bobs and blinks on a deterministic schedule" {
+    let m = effects.icons.mascot.mascot_animated(120.0, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"), 6.0, 1.6)
+    let found_y = false
+    match m.kind {
+        .Group { children } => {
+            for a in children[0u64].anims.view_of() {
+                if a.prop is .Y {
+                    found_y = true
+                    let y0 = a.track.sample(0.0)
+                    let ymid = a.track.sample(0.8)
+                    assert ymid < y0 - 4.0
+                    let yend = a.track.sample(1.6)
+                    assert std.f32.abs(yend - y0) < 0.2
+                }
+            }
+        }
+        _ => assert false
+    }
+    assert found_y
+    assert eyes_opacity(m, 0.5) > 0.99
+    assert eyes_opacity(m, 1.10) < 0.05
+    assert eyes_opacity(m, 1.3) > 0.99
+    let m2 = effects.icons.mascot.mascot_animated(120.0, blood_motion.color.hex("#e8d8c3"), blood_motion.color.hex("#ff9aa2"), 6.0, 1.6)
+    assert eyes_opacity(m2, 1.10) < 0.05
+}
+
+test "mascot renders opaque body pixels" {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#101020"))
+    let m = effects.icons.mascot.mascot(70.0, blood_motion.color.hex("#ffffff"), blood_motion.color.hex("#ff9aa2"))
+    m.move_to(80.0, 45.0)
+    sc.add(m)
+    let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    let white = 0u64
+    let n = buf.len() / 4u64
+    for i in 0..n {
+        if buf[i * 4u64].to_u32() > 240u32 && buf[i * 4u64 + 1u64].to_u32() > 240u32 && buf[i * 4u64 + 2u64].to_u32() > 240u32 { white += 1u64 }
+    }
+    assert white > 1000u64
+}

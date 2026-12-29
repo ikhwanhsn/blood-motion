@@ -1,0 +1,73 @@
+namespace effects.icons.svgpath_tests
+
+test "absolute commands are renamed and recentred on the origin" {
+    let d = effects.icons.svgpath.parse_svg_path("M 2 2 L 22 2 L 22 22 Z", 24.0, 24.0)
+    assert d.contains("M -10 -10")
+    assert d.contains("L 10 -10")
+    assert d.contains("L 10 10")
+    assert d.contains("Z")
+    assert !d.contains("A")
+}
+
+test "relative commands, H/V and implicit repeats normalise to absolute" {
+    let d = effects.icons.svgpath.parse_svg_path("M 12 12 h 6 v 6 h -6 z", 24.0, 48.0)
+    assert d.contains("M 0 0")
+    assert d.contains("L 12 0")
+    assert d.contains("L 12 12")
+    assert d.contains("L 0 12")
+    let imp = effects.icons.svgpath.parse_svg_path("M 4 4 8 4 8 8", 24.0, 24.0)
+    assert effects.icons.svgpath.command_count(imp) == 3u64
+    let rel = effects.icons.svgpath.parse_svg_path("m 4 4 l 4 0 0 4", 24.0, 24.0)
+    assert effects.icons.svgpath.command_count(rel) == 3u64
+    assert rel.contains("L -4 -8")
+}
+
+test "smooth cubic and quad curves use reflected control points" {
+    let d = effects.icons.svgpath.parse_svg_path("M 4 12 C 6 6 10 6 12 12 S 18 18 20 12", 24.0, 24.0)
+    assert effects.icons.svgpath.command_count(d) == 3u64
+    assert d.contains("C -6 -6 -2 -6 0 0")
+    assert d.contains("C 2 6 6 6 8 0")
+    let q = effects.icons.svgpath.parse_svg_path("M 4 12 Q 8 6 12 12 T 20 12", 24.0, 24.0)
+    assert effects.icons.svgpath.command_count(q) == 3u64
+    assert q.contains("Q -4 -6 0 0")
+    assert q.contains("Q 4 6 8 0")
+}
+
+test "arcs convert to cubic segments without leftover arc commands" {
+    let d = effects.icons.svgpath.parse_svg_path("M 12 2 A 10 10 0 1 1 12 22 A 10 10 0 1 1 12 2 Z", 24.0, 24.0)
+    assert !d.contains("A")
+    let c = effects.icons.svgpath.command_count(d)
+    assert c >= 5u64
+    assert d.contains("C")
+    let flat = effects.icons.svgpath.parse_svg_path("M 4 12 A 0 0 0 0 1 20 12", 24.0, 24.0)
+    assert flat.contains("L 8 0")
+}
+
+test "imported svg paths render as a layer" {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#101020"))
+    let l = effects.icons.svgpath.svg_stroke("M 4 12 C 4 4 20 4 20 12 S 4 20 4 12", 24.0, 64.0, blood_motion.color.hex("#ffffff"), 6.0)
+    l.move_to(80.0, 45.0)
+    sc.add(l)
+    let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    let bright = 0u64
+    let n = buf.len() / 4u64
+    for i in 0..n {
+        if buf[i * 4u64].to_u32() > 200u32 { bright += 1u64 }
+    }
+    assert bright > 100u64
+    let f = effects.icons.svgpath.svg_fill("M 12 2 L 22 12 L 12 22 L 2 12 Z", 24.0, 40.0, blood_motion.color.hex("#ff3366"))
+    assert f.kind is .Path
+}
+
+test "registry aggregates names and resolves by kind" {
+    let all = effects.icons.registry.names()
+    assert all.len() >= 100u64
+    assert effects.icons.registry.has("rocket")
+    assert effects.icons.registry.has("wave")
+    assert !effects.icons.registry.has("hash") == false
+    let a = effects.icons.registry.build("search", 32.0, blood_motion.color.WHITE, 2.5)
+    assert a is .Some
+    let b = effects.icons.registry.build("hash", 32.0, blood_motion.color.WHITE, 2.5)
+    assert b is .Some
+}

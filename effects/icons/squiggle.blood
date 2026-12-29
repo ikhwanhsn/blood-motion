@@ -1,0 +1,86 @@
+/// Squiggle logo marks: the Muse-style double-hump "M" as a thick round stroke, plus wave,
+/// triple and loop variants and a gradient M for logo end cards.
+namespace effects.icons.squiggle
+
+fn pen(size: f32) -> effects.icons.geom.Pen { effects.icons.geom.Pen.new(size) }
+
+/// Default stroke weight for a squiggle logo of `size` px.
+pub fn weight_for(size: f32) -> f32 { std.num.max(1.0, size * 0.125) }
+
+fn shape(variant: str, mut p: effects.icons.geom.Pen) -> bool {
+    match blood_motion.textutil.normalize(variant) {
+        "m" | "muse" | "logo" => {
+            p.m(2.8, 18.5)
+            p.c(3.4, 8.5, 9.4, 8.5, 12.0, 17.2)
+            p.c(14.6, 8.5, 20.6, 8.5, 21.2, 18.5)
+        }
+        "wave" | "s" => {
+            p.m(2.5, 13.5)
+            p.c(5.0, 7.5, 8.5, 7.5, 12.0, 12.5)
+            p.c(15.5, 17.5, 19.0, 17.5, 21.5, 11.5)
+        }
+        "triple" | "mmm" => {
+            p.m(2.0, 17.5)
+            p.c(2.5, 9.5, 6.5, 9.5, 8.2, 15.5)
+            p.c(10.0, 9.5, 14.0, 9.5, 15.8, 15.5)
+            p.c(17.5, 9.5, 21.5, 9.5, 22.0, 17.5)
+        }
+        "loop" | "infinity" => {
+            p.m(3.0, 12.0)
+            p.c(3.0, 6.0, 9.0, 6.0, 12.0, 12.0)
+            p.c(15.0, 18.0, 21.0, 18.0, 21.0, 12.0)
+            p.c(21.0, 6.0, 15.0, 6.0, 12.0, 12.0)
+            p.c(9.0, 18.0, 3.0, 18.0, 3.0, 12.0)
+            p.z()
+        }
+        "zigzag" | "z" => {
+            p.m(2.5, 16.0)
+            p.c(4.5, 16.0, 5.5, 8.0, 8.0, 8.0)
+            p.c(10.5, 8.0, 11.0, 16.0, 13.5, 16.0)
+            p.c(16.0, 16.0, 16.5, 8.0, 21.5, 8.0)
+        }
+        _ => return false
+    }
+    true
+}
+
+/// The double-hump M squiggle logo as one thick round-stroked path layer.
+pub fn logo_m(size: f32, color: blood_motion.color.Rgba, weight: f32) -> blood_motion.layer.Layer {
+    let p = pen(size)
+    shape("m", mut p)
+    let l = blood_motion.layer.path(p.d)
+    l.stroke(color, weight)
+    l
+}
+
+/// The M squiggle filled with a linear gradient (logo end-card treatment).
+pub fn logo_m_gradient(size: f32, from: blood_motion.color.Rgba, to: blood_motion.color.Rgba, weight: f32) -> blood_motion.layer.Layer {
+    let p = pen(size)
+    shape("m", mut p)
+    let l = blood_motion.layer.path(p.d)
+    let g = blood_motion.color.linear(from, to).angle(35.0)
+    l.stroke_paint(blood_motion.color.Paint.Gradient(g), weight)
+    l
+}
+
+/// Any squiggle variant by name: `m`, `wave`, `triple`, `loop`, `zigzag`.
+pub fn squiggle(variant: str, size: f32, color: blood_motion.color.Rgba, weight: f32) -> Option<blood_motion.layer.Layer> {
+    let p = pen(size)
+    if !shape(variant, mut p) { return .None }
+    let l = blood_motion.layer.path(p.d)
+    l.stroke(color, weight)
+    .Some(l)
+}
+
+pub fn variants() -> Vec<str> { ["m", "wave", "triple", "loop", "zigzag"] }
+
+/// White circular token with the M squiggle inside (the orbit-ring app token).
+pub fn logo_badge(size: f32, bg: blood_motion.color.Rgba, fg: blood_motion.color.Rgba) -> blood_motion.layer.Layer {
+    let kids: Vec<blood_motion.layer.Layer> = Vec.with_capacity<blood_motion.layer.Layer>(2)
+    let disc = blood_motion.layer.circle(size * 0.5)
+    disc.fill(bg)
+    kids.push(disc)
+    let m = logo_m(size * 0.56, fg, weight_for(size * 0.56))
+    kids.push(m)
+    blood_motion.layer.group(kids)
+}

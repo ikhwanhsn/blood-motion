@@ -1,0 +1,61 @@
+namespace effects.icons.marks_tests
+
+test "mark kit exposes 20+ names and each builds a tile plus glyph group" {
+    let ns = effects.icons.marks.names()
+    assert ns.len() >= 20u64
+    for n in ns.view_of() {
+        let built = effects.icons.marks.mark_palette_for(n, 64.0)
+        assert built is .Some
+        let l = built ?? blood_motion.layer.round_rect(1.0, 1.0, 0.0)
+        match l.kind {
+            .Group { children } => {
+                assert children.len() == 2u64
+                assert children[0u64].kind is .Rect
+            }
+            _ => assert false
+        }
+    }
+}
+
+test "mark colours are per-name and explicit colours override the palette" {
+    let h = effects.icons.marks.mark_palette("hash")
+    let n = effects.icons.marks.mark_palette("notion")
+    assert h.tile.b > 0.2 && h.tile.r < 0.5
+    assert n.tile.r > 0.95 && n.tile.g > 0.95 && n.tile.b > 0.95
+    let red = blood_motion.color.hex("#ff0000")
+    let blue = blood_motion.color.hex("#0000ff")
+    let m = effects.icons.marks.mark("hash", 64.0, red, blue) ?? blood_motion.layer.circle(1.0)
+    match m.kind {
+        .Group { children } => {
+            match children[0u64].fill {
+                .Solid(c) => assert c.r > 0.99 && c.b < 0.01
+                _ => assert false
+            }
+            match children[1u64].stroke {
+                .Solid(c) => assert c.b > 0.99 && c.r < 0.01
+                _ => assert false
+            }
+        }
+        _ => assert false
+    }
+    assert effects.icons.marks.mark_palette_for("nope", 64.0) is .None
+}
+
+test "app marks render tile colour into the frame" {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#000000"))
+    let m = effects.icons.marks.mark_palette_for("meta", 60.0) ?? blood_motion.layer.circle(1.0)
+    m.move_to(80.0, 45.0)
+    sc.add(m)
+    let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    let hits = 0u64
+    let n = buf.len() / 4u64
+    for i in 0..n {
+        let r = buf[i * 4u64].to_u32()
+        let g = buf[i * 4u64 + 1u64].to_u32()
+        let b = buf[i * 4u64 + 2u64].to_u32()
+        let _ = g
+        if b > 180u32 && r < 80u32 { hits += 1u64 }
+    }
+    assert hits > 500u64
+}

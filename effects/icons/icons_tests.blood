@@ -1,0 +1,70 @@
+namespace effects.icons.icons_tests
+
+fn fg_pixels(buf: Vec<u8>, r: f32, g: f32, b: f32) -> u64 {
+    let count: u64 = 0u64
+    let n = buf.len() / 4u64
+    for i in 0..n {
+        let rr = buf[i * 4u64].to_f32() / 255.0
+        let gg = buf[i * 4u64 + 1u64].to_f32() / 255.0
+        let bb = buf[i * 4u64 + 2u64].to_f32() / 255.0
+        let d = std.f32.abs(rr - r) + std.f32.abs(gg - g) + std.f32.abs(bb - b)
+        if d < 0.25 { count += 1u64 }
+    }
+    count
+}
+
+test "icon kit exposes 60+ unique names and every name builds a stroked path" {
+    let ns = effects.icons.icons.names()
+    assert ns.len() >= 60u64
+    let col = blood_motion.color.hex("#ff3366")
+    for n in ns.view_of() {
+        let built = effects.icons.icons.icon(n, 48.0, col, 4.0)
+        assert built is .Some
+        let l = built ?? blood_motion.layer.path("")
+        assert l.kind is .Path
+        match l.kind {
+            .Path { d } => assert d.len() > 10u64
+            _ => assert false
+        }
+        assert l.stroke_width == 4.0
+        assert effects.icons.icons.has(n)
+    }
+}
+
+test "unknown icon names resolve to none while aliases resolve" {
+    assert effects.icons.icons.icon("not-a-real-icon", 48.0, blood_motion.color.WHITE, 4.0) is .None
+    assert effects.icons.icons.has("x")
+    assert effects.icons.icons.has("X")
+    let a = effects.icons.icons.icon("arrow-up", 48.0, blood_motion.color.WHITE, 4.0)
+    let b = effects.icons.icons.icon("arrowup", 48.0, blood_motion.color.WHITE, 4.0)
+    match (a, b) {
+        (.Some(x), .Some(y)) => match (x.kind, y.kind) {
+            (.Path { d: d1 }, .Path { d: d2 }) => assert d1 == d2
+            _ => assert false
+        }
+        _ => assert false
+    }
+}
+
+test "icon_auto scales the stroke weight with size" {
+    let l = effects.icons.icons.icon_auto("check", 96.0, blood_motion.color.WHITE) ?? blood_motion.layer.path("")
+    assert l.stroke_width > 7.0 && l.stroke_width < 9.0
+}
+
+test "icons render visible pixels and render deterministically" {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#101020"))
+    let ic = effects.icons.icons.icon("heart", 60.0, blood_motion.color.hex("#ff3366"), 6.0) ?? blood_motion.layer.path("")
+    ic.move_to(80.0, 45.0)
+    sc.add(ic)
+    let a = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    let b = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 0u64)
+    assert a.len() == b.len()
+    let same = true
+    for i in 0..a.len() {
+        if a[i] != b[i] { same = false }
+    }
+    assert same
+    let hits = fg_pixels(a, 1.0, 0.2, 0.4)
+    assert hits > 150u64
+}

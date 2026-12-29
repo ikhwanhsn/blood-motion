@@ -1,0 +1,76 @@
+namespace effects.icons.orbit_tests
+
+test "orbit positions sit evenly on the circle" {
+    let pts = effects.icons.orbit.positions(4u64, 100.0, -90.0)
+    assert pts.len() == 8u64
+    assert std.f32.abs(pts[0u64]) < 0.01 && std.f32.abs(pts[1u64] + 100.0) < 0.01
+    assert std.f32.abs(pts[2u64] - 100.0) < 0.01 && std.f32.abs(pts[3u64]) < 0.01
+    assert std.f32.abs(pts[4u64]) < 0.01 && std.f32.abs(pts[5u64] - 100.0) < 0.01
+    assert std.f32.abs(pts[6u64] + 100.0) < 0.01 && std.f32.abs(pts[7u64]) < 0.01
+}
+
+test "orbit places icons on the radius with staggered pop-ins" {
+    let cfg = effects.icons.orbit.spec()
+    cfg.cx = 200.0
+    cfg.cy = 180.0
+    cfg.radius = 120.0
+    cfg.size = 32.0
+    cfg.color = blood_motion.color.hex("#ffffff")
+    cfg.stagger = 0.1
+    let names: [str] = ["search", "cart", "chat", "star", "heart", "gear"]
+    let ls = effects.icons.orbit.orbit(names, cfg)
+    assert ls.len() == 6u64
+    let first = ls[0u64]
+    let dx = first.x - 200.0
+    let dy = first.y - 180.0
+    let dist = std.f32.sqrt(dx * dx + dy * dy)
+    assert dist > 119.5 && dist < 120.5
+    assert first.from == 0.0
+    assert ls[1u64].from > 0.099 && ls[1u64].from < 0.101
+    assert ls[5u64].from > 0.499 && ls[5u64].from < 0.501
+    let has_scale = false
+    let has_op = false
+    for a in first.anims.view_of() {
+        if a.prop is .Scale { has_scale = true }
+        if a.prop is .Opacity { has_op = true }
+    }
+    assert has_scale && has_op
+    let missing: [str] = ["search", "not-real"]
+    let ls2 = effects.icons.orbit.orbit(missing, cfg)
+    assert ls2.len() == 1u64
+}
+
+test "orbit_marks and ring build" {
+    let cfg = effects.icons.orbit.spec()
+    cfg.radius = 90.0
+    cfg.size = 40.0
+    let ms: [str] = ["hash", "notion", "gmail", "asana", "spotify"]
+    let ls = effects.icons.orbit.orbit_marks(ms, cfg)
+    assert ls.len() == 5u64
+    let r = effects.icons.orbit.ring(cfg, blood_motion.color.hex("#ffffff"), 1.0)
+    assert r.kind is .Circle
+    assert r.stroke_width == 1.0
+}
+
+test "an orbit scene renders every icon" {
+    let sc = blood_motion.scene.scene(160u64, 90u64, 30u64, 0.4)
+    sc.background(blood_motion.color.hex("#101020"))
+    let cfg = effects.icons.orbit.spec()
+    cfg.cx = 80.0
+    cfg.cy = 45.0
+    cfg.radius = 28.0
+    cfg.size = 14.0
+    cfg.stagger = 0.0
+    cfg.start_at = 0.0
+    let names: [str] = ["check", "cross", "plus", "minus"]
+    for l in effects.icons.orbit.orbit(names, cfg).view_of() {
+        sc.add(l.clone())
+    }
+    let buf = blood_motion.scene.render_frame(sc, blood_motion.layer.FontBook.new(), 14u64)
+    let bright = 0u64
+    let n = buf.len() / 4u64
+    for i in 0..n {
+        if buf[i * 4u64].to_u32() > 200u32 { bright += 1u64 }
+    }
+    assert bright > 20u64
+}

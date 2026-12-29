@@ -1,0 +1,139 @@
+/// Vector pen for the icon kit: writes absolute `M L Q C Z` SVG path data in a 24×24 design
+/// box, scaled and centred on the layer origin. All icons are stroke-first so every mark gets
+/// the engine's round caps and joins.
+namespace effects.icons.geom
+
+pub struct Pen {
+    pub d: str
+    pub s: f32
+}
+
+/// A pen that maps the 24×24 icon grid onto `size` pixels, centred on (0, 0).
+pub fn Pen.new(size: f32) -> Pen {
+    Pen { d: "", s: size / 24.0 }
+}
+
+/// Move to (x, y) in 24-grid units.
+pub fn Pen.m(mut p: Pen, x: f32, y: f32) {
+    p.d.push("M ${blood_motion.doc.fmt((x - 12.0) * p.s)} ${blood_motion.doc.fmt((y - 12.0) * p.s)} ")
+}
+
+pub fn Pen.l(mut p: Pen, x: f32, y: f32) {
+    p.d.push("L ${blood_motion.doc.fmt((x - 12.0) * p.s)} ${blood_motion.doc.fmt((y - 12.0) * p.s)} ")
+}
+
+pub fn Pen.c(mut p: Pen, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+    let k = p.s
+    p.d.push("C ${blood_motion.doc.fmt((x1 - 12.0) * k)} ${blood_motion.doc.fmt((y1 - 12.0) * k)} ${blood_motion.doc.fmt((x2 - 12.0) * k)} ${blood_motion.doc.fmt((y2 - 12.0) * k)} ${blood_motion.doc.fmt((x - 12.0) * k)} ${blood_motion.doc.fmt((y - 12.0) * k)} ")
+}
+
+pub fn Pen.q(mut p: Pen, x1: f32, y1: f32, x: f32, y: f32) {
+    let k = p.s
+    p.d.push("Q ${blood_motion.doc.fmt((x1 - 12.0) * k)} ${blood_motion.doc.fmt((y1 - 12.0) * k)} ${blood_motion.doc.fmt((x - 12.0) * k)} ${blood_motion.doc.fmt((y - 12.0) * k)} ")
+}
+
+pub fn Pen.z(mut p: Pen) { p.d.push("Z ") }
+
+/// Straight segment starting a new subpath.
+pub fn Pen.line(mut p: Pen, x1: f32, y1: f32, x2: f32, y2: f32) {
+    p.m(x1, y1)
+    p.l(x2, y2)
+}
+
+/// Polyline through flat x,y pairs; `close` joins the last point back to the first.
+pub fn Pen.poly(mut p: Pen, pts: [f32], close: bool) {
+    let n = pts.len() / 2u64
+    if n == 0u64 { return }
+    p.m(pts[0u64], pts[1u64])
+    for i in 1..n {
+        p.l(pts[i * 2u64], pts[i * 2u64 + 1u64])
+    }
+    if close { p.z() }
+}
+
+/// Circular arc from `a0` to `a1` (degrees, clockwise-positive in screen space) centred at
+/// (cx, cy) with radius `r`. Starts a new subpath when `move` is true.
+pub fn Pen.arc(mut p: Pen, cx: f32, cy: f32, r: f32, a0: f32, a1: f32, do_move: bool) {
+    let d = a1 - a0
+    let segs = std.num.max(1u64, std.f32.ceil(std.f32.abs(d) / 90.0).to_u64())
+    let step = (d * 0.017453292) / segs.to_f32()
+    let k = (4.0 / 3.0) * std.f32.tan(step * 0.25)
+    let start = a0 * 0.017453292
+    if do_move {
+        p.m(cx + std.f32.cos(start) * r, cy + std.f32.sin(start) * r)
+    }
+    for i in 0..segs {
+        let t0 = start + step * i.to_f32()
+        let t1 = t0 + step
+        let x0 = cx + std.f32.cos(t0) * r
+        let y0 = cy + std.f32.sin(t0) * r
+        let x1 = cx + std.f32.cos(t1) * r
+        let y1 = cy + std.f32.sin(t1) * r
+        let kk = k * r
+        let c1x = x0 - std.f32.sin(t0) * kk
+        let c1y = y0 + std.f32.cos(t0) * kk
+        let c2x = x1 + std.f32.sin(t1) * kk
+        let c2y = y1 - std.f32.cos(t1) * kk
+        p.c(c1x, c1y, c2x, c2y, x1, y1)
+    }
+}
+
+pub fn Pen.circle(mut p: Pen, cx: f32, cy: f32, r: f32) {
+    p.m(cx, cy - r)
+    p.arc(cx, cy, r, 0.0, 360.0, false)
+    p.z()
+}
+
+pub fn Pen.ellipse(mut p: Pen, cx: f32, cy: f32, rx: f32, ry: f32) {
+    let k: f32 = 0.5522848
+    let ox = rx * k
+    let oy = ry * k
+    p.m(cx, cy - ry)
+    p.c(cx + ox, cy - ry, cx + rx, cy - oy, cx + rx, cy)
+    p.c(cx + rx, cy + oy, cx + ox, cy + ry, cx, cy + ry)
+    p.c(cx - ox, cy + ry, cx - rx, cy + oy, cx - rx, cy)
+    p.c(cx - rx, cy - oy, cx - ox, cy - ry, cx, cy - ry)
+    p.z()
+}
+
+/// Rounded rectangle with quadratic corners (24-grid units).
+pub fn Pen.rrect(mut p: Pen, x: f32, y: f32, w: f32, h: f32, r: f32) {
+    let rr = std.num.max(0.0, std.num.min(r, std.num.min(w, h) * 0.5))
+    let a = x + w
+    let b = y + h
+    p.m(x + rr, y)
+    p.l(a - rr, y)
+    p.q(a, y, a, y + rr)
+    p.l(a, b - rr)
+    p.q(a, b, a - rr, b)
+    p.l(x + rr, b)
+    p.q(x, b, x, b - rr)
+    p.l(x, y + rr)
+    p.q(x, y, x + rr, y)
+    p.z()
+}
+
+/// A small solid dot drawn as a closed circle (for glyphs that need filled marks).
+pub fn Pen.dot(mut p: Pen, cx: f32, cy: f32, r: f32) {
+    p.circle(cx, cy, r)
+}
+
+/// Stroke width that reads as a balanced icon line for a given size.
+pub fn weight_for(size: f32) -> f32 { std.num.max(1.0, size * 0.085) }
+
+/// Rotate a path's transform? Icons keep their own geometry; this helper rotates 24-grid
+/// points for the directional icons (arrows / chevrons share one base builder).
+pub fn rot_pts(pts: [f32], deg: f32, cx: f32, cy: f32) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(pts.len())
+    let a = deg * 0.017453292
+    let ca = std.f32.cos(a)
+    let sa = std.f32.sin(a)
+    let n = pts.len() / 2u64
+    for i in 0..n {
+        let dx = pts[i * 2u64] - cx
+        let dy = pts[i * 2u64 + 1u64] - cy
+        out.push(cx + dx * ca - dy * sa)
+        out.push(cy + dx * sa + dy * ca)
+    }
+    out
+}
