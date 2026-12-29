@@ -1,0 +1,76 @@
+/// Social story, 1080x1920 vertical (safe-zone aware): big kinetic title, sticker caption pills,
+/// avatar handle and a CTA kept inside the 1080x1920 story safe area.
+/// Props: title, subtitle, bullets (three sticker captions), brand, accent, palette, duration, cta, logo.
+namespace effects.templates.social_story
+
+pub fn social_story(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base_custom(p, 1080.0, 1920.0, "meshGradient", 33u64, 1.0)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.7)
+    let pl = effects.templates.common.pal(p)
+
+    // Safe-zone guides: top 200 px and bottom 340 px stay clear of platform chrome.
+    let guide = blood_motion.layer.round_rect(984.0, 1360.0, 48.0)
+    guide.move_to(540.0, 1000.0)
+    guide.stroke(blood_motion.color.WHITE.with_alpha(0.45), 3.0)
+    sc.add(guide)
+
+    let halo = blood_motion.layer.circle(250.0)
+    halo.move_to(540.0, 640.0)
+    halo.fill(p.brand.with_alpha(0.14))
+    halo.loop_breathe(0.06, 2.4)
+    sc.add(halo)
+
+    let eb = effects.templates.common.eyebrow("NEW DROP", p.brand, blood_motion.color.WHITE, 540.0, 268.0)
+    for l in eb.view_of() { sc.add(effects.templates.common.enter_pop(l.clone(), 0.0, 0.6, blood_motion.ease.BOUNCY)) }
+
+    let head = effects.typeanim.gradient_text.gradient_text(p.title.clone(), 136.0, "black", ink, p.brand, 0.0)
+    head.move_to(540.0, 590.0)
+    head.set_text_anim(effects.typeanim.anim_elastic.anim_elastic(0.03, 0.35, blood_motion.ease.BOUNCY))
+    head.start_at(0.08)
+    sc.add(head)
+
+    let sub = effects.templates.common.txt(p.subtitle.clone(), 38.0, "bold", soft, 540.0, 764.0)
+    sub.set_text_anim(effects.typeanim.anim_drop_in.anim_drop_in(0.022, 40.0, 0.6))
+    sub.start_at(0.36)
+    sc.add(sub)
+
+    let fills: Vec<blood_motion.color.Rgba> = [p.brand, p.accent, pl.a]
+    let rots: Vec<f32> = [-4.0, 3.0, -2.0]
+    for i in 0..3u64 {
+        let label = effects.templates.common.bullet(p, i, "Tap the link")
+        let w = effects.uikit.theme.text_w(label.clone(), 34.0) + 96.0
+        let pill = effects.templates.common.box(w, 78.0, 39.0, fills[i], 0.0, 0.0)
+        pill.rotate_to(rots[i])
+        let t = effects.templates.common.txt(label.clone(), 34.0, "bold", blood_motion.color.WHITE, 0.0, 0.0)
+        let kids = Vec.with_capacity<blood_motion.layer.Layer>(2)
+        kids.push(pill)
+        kids.push(t)
+        let g = blood_motion.layer.group(kids)
+        g.move_to(540.0 + if i == 1u64 { 36.0 } else if i == 0u64 { -26.0 } else { 20.0 }, 950.0 + i.to_f32() * 118.0)
+        g.rotate_to(rots[i])
+        g.loop_float(5.0, 2.2 + i.to_f32() * 0.3)
+        sc.add(effects.templates.common.enter_pop(g, 0.62 + i.to_f32() * 0.14, 0.4, blood_motion.ease.BOUNCY))
+    }
+
+    let av = effects.uikit.avatars.avatar(effects.uikit.avatars.AvatarOpts {
+        size: 86.0, label: "MC", fill: p.brand, fill2: p.accent, ring: true, ring_color: blood_motion.color.WHITE
+    })
+    sc.add(effects.templates.common.pop_group(av, 380.0, 1384.0, 1.05, 0.3, blood_motion.ease.BOUNCY))
+    let handle = effects.templates.common.txt("@${p.logo}", 32.0, "bold", ink, 520.0, 1384.0)
+    sc.add(effects.templates.common.enter_left(handle, 1.1, -36.0, 0.45))
+
+    let cta = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts {
+        label: p.cta.clone(), w: 360.0, h: 76.0, from: p.brand, to: p.accent, px: 25.0
+    })
+    sc.add(effects.templates.common.pop_group(cta, 540.0, 1480.0, 1.25, 0.5, blood_motion.ease.BOUNCY))
+
+    let swipe = effects.templates.common.txt("Swipe up to shop", 22.0, "bold", soft, 540.0, 1640.0)
+    swipe.tracking(2.0)
+    sc.add(effects.templates.common.enter_up(swipe, 1.4, 14.0, 0.45))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.18))
+    sc.post(blood_motion.scene.PostFx.Grain(0.016))
+    sc.set_audio(effects.templates.common.soundtrack(p, 120.0))
+    sc
+}

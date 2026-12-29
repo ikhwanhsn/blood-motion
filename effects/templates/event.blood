@@ -1,0 +1,59 @@
+/// Event / announcement: date card, countdown-style counters and venue line.
+/// Props: title (event name), subtitle (venue / address), bullets (0 = date line, 1 = month title,
+///       2 = countdown day target), brand, accent, palette, duration, cta.
+namespace effects.templates.event
+
+pub fn event(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "conicRays", 17u64)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.68)
+
+    let cal = effects.uikit.inputs.calendar_grid(effects.uikit.inputs.CalendarOpts {
+        w: 420.0, title: effects.templates.common.bullet(p, 1u64, "December 2026"), selected: 17u64, accent: p.brand
+    })
+    let cal_g = effects.uikit.theme.group_scaled(cal, 0.9, 280.0, 392.0)
+    sc.add(effects.templates.common.enter_pop(cal_g, 0.12, 0.5, blood_motion.ease.BOUNCY))
+
+    let eb = effects.templates.common.eyebrow("YOU'RE INVITED", p.brand, blood_motion.color.WHITE, 836.0, 108.0)
+    for l in eb.view_of() { sc.add(effects.templates.common.enter_pop(l.clone(), 0.05, 0.6, blood_motion.ease.BOUNCY)) }
+
+    let head = effects.typeanim.gradient_text.gradient_text(p.title.clone(), 64.0, "black", ink, p.brand, 0.0)
+    head.move_to(836.0, 196.0)
+    head.set_text_anim(effects.typeanim.anim_back_out.anim_back_out(0.026, 28.0, 0.65))
+    head.start_at(0.12)
+    sc.add(head)
+
+    let date_line = effects.templates.common.bullet(p, 0u64, "Friday · 8:00 PM")
+    let sub = effects.templates.common.txt(p.subtitle.clone(), 23.0, "regular", soft, 836.0, 262.0)
+    sc.add(effects.templates.common.enter_up(sub, 0.42, 20.0, 0.5))
+    let dl = effects.templates.common.txt(date_line.clone(), 21.0, "bold", p.brand, 836.0, 300.0)
+    sc.add(effects.templates.common.enter_up(dl, 0.5, 18.0, 0.5))
+
+    let labels: Vec<str> = ["DAYS", "HOURS", "MINUTES"]
+    let targets: Vec<f32> = [14.0, 8.0, 45.0]
+    for i in 0..3u64 {
+        let cx = 650.0 + i.to_f32() * 176.0
+        let tile = effects.templates.common.box(144.0, 128.0, 26.0, blood_motion.color.WHITE.with_alpha(0.72), cx, 444.0)
+        sc.add(effects.templates.common.enter_pop(tile, 0.62 + i.to_f32() * 0.1, 0.6, blood_motion.ease.SNAPPY))
+        let nums = effects.typeanim.count_up.count_up("".clone(), "".clone(), 0.0, targets[i], 62.0, "black", ink, 0.7 + i.to_f32() * 0.08, 0.9, 16u64)
+        let ng = effects.uikit.theme.group_at(nums, cx, 432.0)
+        sc.add(ng)
+        let lab = effects.templates.common.txt(labels[i].clone(), 14.0, "bold", soft, cx, 492.0)
+        lab.tracking(1.8)
+        sc.add(effects.templates.common.enter_up(lab, 0.78 + i.to_f32() * 0.08, 10.0, 0.4))
+    }
+
+    let cta = effects.uikit.buttons.cta_button(effects.uikit.buttons.CtaOpts {
+        label: p.cta.clone(), w: 250.0, h: 58.0, from: p.brand, to: p.accent
+    })
+    sc.add(effects.templates.common.pop_group(cta, 836.0, 606.0, 1.2, 0.5, blood_motion.ease.BOUNCY))
+
+    let mark = effects.icons.squiggle.logo_badge(74.0, ink, blood_motion.color.WHITE)
+    mark.move_to(1164.0, 86.0)
+    sc.add(effects.templates.common.enter_pop(mark, 0.05, 0.4, blood_motion.ease.BOUNCY))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.14))
+    sc.post(blood_motion.scene.PostFx.Grain(0.014))
+    sc.set_audio(effects.templates.common.soundtrack(p, 120.0))
+    sc
+}

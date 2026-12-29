@@ -1,0 +1,59 @@
+/// Name registry for the template library: 12 complete ad compositions resolved by kebab-case name.
+/// `build` returns a renderable Scene (the end card for `logo-reveal`); `timeline` returns the
+/// full multi-shot Timeline where a template has one.
+namespace effects.templates.registry
+
+pub fn names() -> Vec<str> {
+    [
+        "product-launch", "app-promo", "feature-highlight", "testimonial",
+        "pricing", "logo-reveal", "event", "sale",
+        "stats", "onboarding", "social-story", "integration",
+    ]
+}
+
+pub fn count() -> u64 { names().len() }
+
+pub fn has(name: str) -> bool {
+    let n = blood_motion.textutil.normalize(name)
+    for x in names().view_of() {
+        if blood_motion.textutil.normalize(x) == n { return true }
+    }
+    false
+}
+
+/// Build one template's Scene. `logo-reveal` yields its end-card scene here; use `timeline`
+/// to get the bloom-transition version.
+pub fn build(name: str, p: effects.templates.common.Props) -> Option<blood_motion.scene.Scene> {
+    match blood_motion.textutil.normalize(name) {
+        "productlaunch" | "launch" => .Some(effects.templates.launch.launch(p))
+        "apppromo" => .Some(effects.templates.app_promo.app_promo(p))
+        "featurehighlight" | "features" => .Some(effects.templates.feature_highlight.feature_highlight(p))
+        "testimonial" | "quote" => .Some(effects.templates.testimonial.testimonial(p))
+        "pricing" | "plans" => .Some(effects.templates.pricing.pricing(p))
+        "logoreveal" | "endcard" => .Some(effects.templates.logo_reveal.logo_reveal_scene(p))
+        "event" | "announcement" => .Some(effects.templates.event.event(p))
+        "sale" | "promo" => .Some(effects.templates.sale.sale(p))
+        "stats" | "dashboard" => .Some(effects.templates.stats.stats(p))
+        "onboarding" | "steps" => .Some(effects.templates.onboarding.onboarding(p))
+        "socialstory" | "story" => .Some(effects.templates.social_story.social_story(p))
+        "integration" | "workswith" => .Some(effects.templates.integration.integration(p))
+        _ => .None
+    }
+}
+
+/// Multi-shot timeline builder; only `logo-reveal` has one, the rest return their single scene.
+pub fn timeline(name: str, p: effects.templates.common.Props) -> Option<blood_motion.timeline.Timeline> {
+    match blood_motion.textutil.normalize(name) {
+        "logoreveal" | "endcard" => .Some(effects.templates.logo_reveal.logo_reveal(p))
+        _ => {
+            let built = build(name, p)
+            if built is .Some(sc) {
+                let tl = blood_motion.timeline.Timeline.new(sc.w, sc.h, sc.fps)
+                tl.add(sc)
+                .Some(tl)
+            } else {
+                .None
+            }
+        }
+    }
+}

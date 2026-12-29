@@ -1,0 +1,57 @@
+/// App promo: phone frame sliding in with feature call-outs, app-icon row and badges.
+/// Props: title, subtitle, bullets (feature call-outs), brand, accent, palette, duration, logo.
+namespace effects.templates.app_promo
+
+pub fn app_promo(p: effects.templates.common.Props) -> blood_motion.scene.Scene {
+    let sc = effects.templates.common.base(p, "meshGradient", 5u64)
+    let ink = effects.templates.common.ink(p)
+    let soft = ink.with_alpha(0.68)
+
+    let eb = effects.templates.common.eyebrow("MOBILE APP", p.brand, blood_motion.color.WHITE, 320.0, 130.0)
+    for l in eb.view_of() { sc.add(effects.templates.common.enter_pop(l.clone(), 0.0, 0.6, blood_motion.ease.BOUNCY)) }
+
+    let head = effects.typeanim.gradient_text.gradient_text(p.title.clone(), 62.0, "black", ink, p.brand, 0.0)
+    head.move_to(316.0, 238.0)
+    head.set_text_anim(effects.typeanim.anim_drop_in.anim_drop_in(0.028, 56.0, 0.7))
+    head.start_at(0.08)
+    sc.add(head)
+
+    let sub = effects.templates.common.txt(p.subtitle.clone(), 24.0, "regular", soft, 316.0, 320.0)
+    sc.add(effects.templates.common.enter_up(sub, 0.45, 24.0, 0.6))
+
+    let glyphs: Vec<str> = ["zap", "clock", "shield"]
+    for i in 0..3u64 {
+        let label = effects.templates.common.bullet(p, i, "Always in sync")
+        let iy = 402.0 + i.to_f32() * 58.0
+        let g = effects.icons.icons.icon(glyphs[i].clone(), 24.0, blood_motion.color.WHITE, 2.6) ?? blood_motion.layer.circle(1.0)
+        let tile = effects.templates.common.box(44.0, 44.0, 14.0, if i == 1u64 { p.accent } else { p.brand }, 174.0, iy)
+        g.move_to(174.0, iy)
+        let t = effects.templates.common.txt(label.clone(), 21.0, "bold", ink, 470.0, iy)
+        let kids = Vec.with_capacity<blood_motion.layer.Layer>(3)
+        kids.push(tile)
+        kids.push(g)
+        kids.push(t)
+        let row = blood_motion.layer.group(kids)
+        sc.add(effects.templates.common.enter_left(row, 0.62 + i.to_f32() * 0.12, -70.0, 0.55))
+    }
+
+    let row = effects.uikit.avatars.app_icon_row(effects.uikit.avatars.AppIconRowOpts { count: 5u64, size: 44.0, gap: 10.0 })
+    let row_g = effects.uikit.theme.group_at(row, 300.0, 610.0)
+    sc.add(effects.templates.common.enter_up(row_g, 1.05, 22.0, 0.5))
+
+    let phone_layers = effects.uikit.frames.phone_frame(effects.uikit.frames.PhoneOpts {
+        w: 292.0, h: 580.0, accent: p.brand, title: p.logo.clone(), subtitle: p.cta.clone()
+    })
+    let phone = effects.uikit.theme.group_scaled(phone_layers, 0.96, 950.0, 364.0)
+    sc.add(effects.templates.common.enter_left(phone, 0.18, 150.0, 0.8))
+
+    let badge = effects.uikit.feedback.badge(effects.uikit.feedback.BadgeOpts {
+        label: "4.9 rating".clone(), fill: p.accent, fg: blood_motion.color.WHITE, px: 14.0, h: 30.0, dot: true
+    })
+    sc.add(effects.templates.common.pop_group(badge, 1096.0, 94.0, 0.95, 0.4, blood_motion.ease.BOUNCY))
+
+    sc.post(blood_motion.scene.PostFx.Vignette(0.14))
+    sc.post(blood_motion.scene.PostFx.Grain(0.016))
+    sc.set_audio(effects.templates.common.soundtrack(p, 120.0))
+    sc
+}

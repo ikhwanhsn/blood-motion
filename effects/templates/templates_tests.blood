@@ -1,0 +1,115 @@
+namespace effects.templates.templates_tests
+
+priv fn default_props() -> effects.templates.common.Props {
+    effects.templates.common.Props {}
+}
+
+test "registry exposes 12 named templates and resolves loose spellings" {
+    let names = effects.templates.registry.names()
+    assert names.len() == 12u64
+    assert effects.templates.registry.count() == 12u64
+    assert effects.templates.registry.has("product-launch")
+    assert effects.templates.registry.has("productLaunch")
+    assert effects.templates.registry.has("Social Story")
+    assert effects.templates.registry.has("logo-reveal")
+    assert !effects.templates.registry.has("nope")
+    for n in names.view_of() {
+        assert effects.templates.registry.has(n)
+    }
+}
+
+test "every template builds a typed scene with layers and an audio plan" {
+    let names = effects.templates.registry.names()
+    for n in names.view_of() {
+        let built = effects.templates.registry.build(n.clone(), default_props())
+        let scene = built ?? blood_motion.scene.scene(1u64, 1u64, 1u64, 0.1)
+        assert scene.layers.len() >= 8u64
+        assert scene.fps == 30u64
+        assert scene.duration > 3.0 && scene.duration < 3.5
+        let op = scene.audio ?? blood_motion.audio.AudioPlan.new()
+        assert op.cues.len() > 0u64
+    }
+}
+
+test "landscape templates are 1280x720 and the story template is 1080x1920" {
+    let names = effects.templates.registry.names()
+    for n in names.view_of() {
+        let sc = effects.templates.registry.build(n.clone(), default_props()) ?? blood_motion.scene.scene(1u64, 1u64, 1u64, 0.1)
+        if n == "social-story" {
+            assert sc.w == 1080u64 && sc.h == 1920u64
+        } else {
+            assert sc.w == 1280u64 && sc.h == 720u64
+        }
+    }
+}
+
+test "props drive duration and palette" {
+    let p = effects.templates.common.Props { duration: 5.0, palette: "midnight".clone() }
+    let sc = effects.templates.launch.launch(p)
+    assert sc.duration == 5.0
+    let base = effects.templates.common.pal(p)
+    assert base.bg.r < 0.1
+    let p2 = effects.templates.common.Props { duration: 1.5, palette: "pastel".clone() }
+    let sc2 = effects.templates.sale.sale(p2)
+    assert sc2.duration == 1.5
+    let base2 = effects.templates.common.pal(effects.templates.common.Props { palette: "pastel".clone() })
+    assert base2.bg.r > 0.9
+}
+
+test "logo-reveal builds a two-shot bloom timeline and a still end card" {
+    let tl = effects.templates.logo_reveal.logo_reveal(default_props())
+    assert blood_motion.timeline.Timeline.has_audio(tl)
+    let d = blood_motion.timeline.Timeline.duration(tl)
+    assert d > 2.8 && d < 3.8
+    let sc = effects.templates.logo_reveal.logo_reveal_scene(default_props())
+    assert sc.layers.len() > 5u64
+    let op = sc.audio ?? blood_motion.audio.AudioPlan.new()
+    assert op.cues.len() > 0u64
+}
+
+test "templates use typeanim and pixel fx where expected" {
+    let launch = effects.templates.launch.launch(default_props())
+    let mut_text: u64 = 0u64
+    for l in launch.layers.view_of() {
+        if l.text_anim is .Some(ta) { let _ = ta; mut_text += 1u64 }
+    }
+    assert mut_text >= 1u64
+    let sale = effects.templates.sale.sale(default_props())
+    assert sale.fx.len() >= 3u64
+}
+
+test "render check: launch template is deterministic and non-flat" {
+    let p = default_props()
+    let sc = effects.templates.launch.launch(p)
+    let fb = blood_motion.layer.FontBook.new()
+    let a = blood_motion.scene.render_frame(sc, fb, 45u64)
+    let b = blood_motion.scene.render_frame(sc, fb, 45u64)
+    assert a.len() == 1280u64 * 720u64 * 4u64
+    assert a[0u64] == b[0u64]
+    let mut_sum: u64 = 0u64
+    let mut_diff: u64 = 0u64
+    for i in 0..512u64 {
+        let o = i * 4u64
+        mut_sum += a[o].to_u64()
+        mut_diff += std.num.max(a[o].to_u64(), a[o + 1u64].to_u64()) - std.num.min(a[o].to_u64(), a[o + 1u64].to_u64())
+    }
+    assert mut_sum > 0u64
+    let corner = 0u64
+    let center = (360u64 * 1280u64 + 640u64) * 4u64
+    assert a[corner] != a[center] || mut_diff > 0u64
+}
+
+test "render check: social story renders at vertical resolution and deterministic" {
+    let p = effects.templates.common.Props { palette: "pastel".clone() }
+    let sc = effects.templates.social_story.social_story(p)
+    let fb = blood_motion.layer.FontBook.new()
+    let a = blood_motion.scene.render_frame(sc, fb, 30u64)
+    let b = blood_motion.scene.render_frame(sc, fb, 30u64)
+    assert a.len() == 1080u64 * 1920u64 * 4u64
+    assert a[0u64] == b[0u64]
+    let mut_nonzero: u64 = 0u64
+    for i in 0..32u64 {
+        if a[i * 4u64] > 0u8 { mut_nonzero += 1u64 }
+    }
+    assert mut_nonzero > 0u64
+}
