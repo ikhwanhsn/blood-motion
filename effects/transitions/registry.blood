@@ -1,0 +1,75 @@
+/// Name registry for the transition pack: the canonical list of named transitions and reveals,
+/// plus a resolver so scenes can call any transition by name with a duration.
+namespace effects.transitions.registry
+
+/// Every named transition preset in this package (kebab-case).
+pub fn names() -> Vec<str> {
+    [
+        "hard-cut", "blur-dissolve", "flash-white", "dip-white", "dip-black", "cover-push",
+        "zoom-blur-out", "zoom-blur-in", "collapse-to-dot", "blur-white-dissolve", "white-bloom",
+        "luma-wipe", "iris-wipe", "diamond-wipe", "stripes-wipe", "checkerboard-wipe",
+        "diagonal-wipe", "barn-doors", "clock-wipe", "star-wipe", "box-wipe",
+        "push-left", "push-right", "push-up", "push-down", "parallax-push",
+        "whip-pan", "whip-pan-vertical", "slide-rotate", "glitch-dissolve", "pixel-dissolve",
+        "curtain", "curtain-vertical", "page-flip", "ripple-wipe", "light-leak-wipe",
+        "zoom-through", "spiral", "gradient-sweep",
+    ]
+}
+
+/// Every named reveal helper in this package.
+pub fn reveal_names() -> Vec<str> {
+    [
+        "reveal-fade-up", "reveal-slide-x", "reveal-pop", "reveal-spin", "grid-stagger",
+        "masked-text-reveal", "masked-text-reveal-down", "mask-wipe-x", "mask-wipe-y",
+        "clip-rect-reveal", "radial-sweep-reveal", "iris-reveal", "curtain-reveal", "box-reveal",
+        "line-draw-reveal", "underline", "text-char-cascade", "text-word-cascade",
+        "text-stagger-scale",
+    ]
+}
+
+/// Resolves a named transition preset with an explicit duration; `None` when unknown.
+pub fn by_name(name: str, duration: f32) -> Option<blood_motion.timeline.Transition> {
+    match blood_motion.textutil.normalize(name) {
+        "hardcut" => .Some(effects.transitions.cut.hard_cut())
+        "blurdissolve" => .Some(effects.transitions.cut.blur_dissolve(duration, 16.0))
+        "flashwhite" => .Some(effects.transitions.cut.flash_white(duration))
+        "dipwhite" => .Some(effects.transitions.cut.dip_white(duration))
+        "dipblack" => .Some(effects.transitions.cut.dip_black(duration))
+        "coverpush" => .Some(effects.transitions.cut.cover_push(duration, 0.0))
+        "zoomblurout" => .Some(effects.transitions.zoom_blur.zoom_blur_out(duration))
+        "zoomblurin" => .Some(effects.transitions.zoom_blur.zoom_blur_in(duration))
+        "collapsetodot" => .Some(effects.transitions.collapse_dot.collapse_to_dot(duration))
+        "blurwhitedissolve" => .Some(effects.transitions.blur_white.blur_white_dissolve(duration))
+        "whitebloom" => .Some(effects.transitions.white_bloom.white_bloom(duration))
+        "lumawipe" => .Some(effects.transitions.luma_wipe.luma_wipe(duration))
+        "iriswipe" => .Some(effects.transitions.shape_wipes.iris_wipe(duration))
+        "diamondwipe" => .Some(effects.transitions.shape_wipes.diamond_wipe(duration))
+        "stripeswipe" => .Some(effects.transitions.shape_wipes.stripes_wipe(duration))
+        "checkerboardwipe" => .Some(effects.transitions.shape_wipes.checkerboard_wipe(duration))
+        "diagonalwipe" => .Some(effects.transitions.shape_wipes.diagonal_wipe(duration))
+        "barndoors" => .Some(effects.transitions.shape_wipes.barn_doors(duration))
+        "clockwipe" => .Some(effects.transitions.shape_wipes.clock_wipe(duration))
+        "starwipe" => .Some(effects.transitions.shape_wipes.star_wipe(duration))
+        "boxwipe" => .Some(effects.transitions.shape_wipes.box_wipe(duration))
+        "pushleft" => .Some(effects.transitions.push_slide.push_left(duration))
+        "pushright" => .Some(effects.transitions.push_slide.push_right(duration))
+        "pushup" => .Some(effects.transitions.push_slide.push_up(duration))
+        "pushdown" => .Some(effects.transitions.push_slide.push_down(duration))
+        "parallaxpush" => .Some(effects.transitions.push_slide.parallax_push(duration, 0.0))
+        "whippan" => .Some(effects.transitions.whip_pan.whip_pan(duration))
+        "whippanvertical" => .Some(effects.transitions.whip_pan.whip_pan_vertical(duration))
+        "sliderotate" => .Some(effects.transitions.slide_rotate.slide_rotate(duration))
+        "glitchdissolve" => .Some(effects.transitions.glitch_dissolve.glitch_dissolve(duration))
+        "pixeldissolve" => .Some(effects.transitions.pixel_dissolve.pixel_dissolve(duration))
+        "mosaicdissolve" => .Some(effects.transitions.pixel_dissolve.mosaic_dissolve(duration, 44u64))
+        "curtain" => .Some(effects.transitions.curtain.curtain(duration))
+        "curtainvertical" => .Some(effects.transitions.curtain.curtain_vertical(duration))
+        "pageflip" => .Some(effects.transitions.page_flip.page_flip(duration))
+        "ripplewipe" => .Some(effects.transitions.ripple_wipe.ripple_wipe(duration))
+        "lightleakwipe" => .Some(effects.transitions.light_leak.light_leak_wipe(duration))
+        "zoomthrough" => .Some(effects.transitions.zoom_through.zoom_through(duration))
+        "spiral" => .Some(effects.transitions.spiral.spiral(duration))
+        "gradientsweep" => .Some(effects.transitions.gradient_sweep.gradient_sweep(duration))
+        _ => .None
+    }
+}

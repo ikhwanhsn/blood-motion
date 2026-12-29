@@ -1,0 +1,13 @@
+/// Defocus zoom transitions: the outgoing shot zooms and blurs out, while the incoming
+/// settles from slightly larger and sharpens (matching the reference ad's 8.20-8.57 beat).
+namespace effects.transitions.zoom_blur
+
+/// Zoom out of the outgoing shot into a blurred, zoomed-in incoming shot.
+pub fn zoom_blur_out(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.zoom_blur(duration, 0.34, 18.0).with_ease(blood_motion.ease.OUT_CUBIC)
+}
+
+/// Zoom in: a heavier blur lifts off the incoming shot as it settles.
+pub fn zoom_blur_in(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.zoom_blur(duration, 0.16, 26.0).with_ease(blood_motion.ease.IN_OUT_SINE)
+}

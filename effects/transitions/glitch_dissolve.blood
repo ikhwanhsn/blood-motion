@@ -1,0 +1,7 @@
+/// Glitch / block dissolve: row bands flip between shots with horizontal jitter and RGB split.
+namespace effects.transitions.glitch_dissolve
+
+/// Band-based glitch dissolve with 36 px bands.
+pub fn glitch_dissolve(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.glitch(duration, 36.0)
+}

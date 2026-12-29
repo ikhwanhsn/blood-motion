@@ -1,0 +1,13 @@
+/// White bloom / flash: a soft halo bloom over a cross-dissolve, peaking at the midpoint
+/// (reference 33.10-33.18).
+namespace effects.transitions.white_bloom
+
+/// Bloom through white with a wide blurred halo.
+pub fn white_bloom(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.bloom(duration, 34.0, 1.0, blood_motion.color.WHITE).with_ease(blood_motion.ease.OUT_QUAD)
+}
+
+/// Bloom through a tinted colour.
+pub fn color_bloom(duration: f32, color: blood_motion.color.Rgba) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.bloom(duration, 34.0, 0.9, color).with_ease(blood_motion.ease.OUT_QUAD)
+}

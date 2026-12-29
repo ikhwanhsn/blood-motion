@@ -1,0 +1,12 @@
+/// Luma wipe: a brightness-threshold dissolve driven by a deterministic value-noise matte.
+namespace effects.transitions.luma_wipe
+
+/// Noise-threshold dissolve with a soft edge; `seed` picks the matte pattern.
+pub fn luma_wipe(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.luma_wipe(duration, 0.12, 7u64)
+}
+
+/// A seeded variant for a different noise matte.
+pub fn luma_wipe_seeded(duration: f32, seed: u64) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.luma_wipe(duration, 0.12, seed)
+}

@@ -1,0 +1,13 @@
+/// Collapse-to-dot: the outgoing shot shrinks toward the frame centre into a solid fill,
+/// then the incoming shot arrives through it (reference 9.40-9.47).
+namespace effects.transitions.collapse_dot
+
+/// Collapse the outgoing shot into a white point and reveal the next shot.
+pub fn collapse_to_dot(duration: f32) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.collapse_dot(duration, blood_motion.color.WHITE).with_ease(blood_motion.ease.IN_CUBIC)
+}
+
+/// Same collapse but into an arbitrary fill colour.
+pub fn collapse_to_dot_color(duration: f32, fill: blood_motion.color.Rgba) -> blood_motion.timeline.Transition {
+    blood_motion.timeline.collapse_dot(duration, fill).with_ease(blood_motion.ease.IN_CUBIC)
+}
