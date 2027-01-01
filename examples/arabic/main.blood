@@ -1,0 +1,50 @@
+/// Arabic: a title, a vowelled line and a mixed Arabic/Latin line arrive word by word. Letters join,
+/// marks sit on their anchors, and the first word is the rightmost one.
+namespace examples.arabic
+
+fn load_fonts() -> blood_motion.layer.FontBook needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fb = blood_motion.layer.FontBook.new()
+    let amiri = std.sys.Fs.read("assets/fonts/Amiri-Regular.ttf")?
+    fb.add("amiri", move amiri)
+    fb
+}
+
+fn line(content: str, font: str, px: f32, y: f32, color: str, at: f32) -> blood_motion.layer.Layer {
+    let l = blood_motion.layer.text(content, px, font)
+    l.anchor = .Baseline
+    l.move_to(640.0, y)
+    l.fill(blood_motion.color.hex(color))
+    let ta = blood_motion.layer.TextAnim { unit: .Word, stagger: 0.12 }
+    ta.y = .Some(blood_motion.track.Track.of([blood_motion.track.ke(0.0, 60.0, blood_motion.ease.OUT_EXPO), blood_motion.track.k(0.7, 0.0)]))
+    ta.opacity = .Some(blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.4, 1.0)]))
+    l.set_text_anim(ta)
+    l.start_at(at)
+    l
+}
+
+pub fn scene() -> blood_motion.scene.Scene {
+    let sc = blood_motion.scene.scene(1280u64, 720u64, 30u64, 5.0)
+    let bg = blood_motion.layer.rect(1280.0, 720.0)
+    bg.move_to(640.0, 360.0)
+    bg.fill_paint(blood_motion.color.Paint.Gradient(blood_motion.color.linear(blood_motion.color.hex("#1e2a47"), blood_motion.color.hex("#0e1526")).angle(90.0)))
+    sc.add(bg)
+
+    let card = blood_motion.layer.round_rect(920.0, 480.0, 36.0)
+    card.move_to(640.0, 360.0)
+    card.fill(blood_motion.color.hex("#f4ead2"))
+    card.add_fx(blood_motion.layer.shadow(0.0, 20.0, 18.0, 0.4))
+    card.animate(.Scale, blood_motion.track.Track.of([blood_motion.track.ke(0.0, 0.9, blood_motion.ease.OUT_BACK), blood_motion.track.k(0.6, 1.0)]))
+    card.animate(.Opacity, blood_motion.track.Track.of([blood_motion.track.k(0.0, 0.0), blood_motion.track.k(0.4, 1.0)]))
+    sc.add(card)
+
+    sc.add(line("الرحلة في طلب العلم", "amiri", 96.0, 290.0, "#1e2a47", 0.4))
+    sc.add(line("مَنْ جَدَّ وَجَدَ وَمَنْ زَرَعَ حَصَدَ", "amiri", 72.0, 425.0, "#8a6a1f", 1.0))
+    sc.add(line("كتاب Blood Motion (2026)", "amiri", 52.0, 535.0, "#1e2a47", 1.7))
+    sc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Net } fails { std.sys.IoError } {
+    let fonts = load_fonts()?
+    let args = std.os.args()
+    provide { std.tasks.PoolTasks } { blood_motion_cli.app.run(args, scene(), fonts)? }
+}

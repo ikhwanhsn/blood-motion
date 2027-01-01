@@ -45,6 +45,7 @@ lib/ease.blood      Ease presets, apply, by_name, Spring + constants
 lib/track.blood     Key, Track.of / sample, spring_track, ColorTrack, interpolate
 lib/doc.blood       number formatting, SVG document, rect_path, ellipse_path
 lib/text.blood      layout_line / layout_block → Glyph outlines + positions
+lib/shape.blood     Arabic shaping (GSUB/GPOS joining, marks) and bidirectional line order
 lib/shapes.blood    Shape → path d, flatten, trim, path_length
 lib/layer.blood     Layer, Kind, Prop, Anim, TextAnim, Fx, Mask, FontBook, emit
 lib/fx.blood        composite_into, blurred, shifted, tinted, vignette, grain, chroma_split, zoom_buf

@@ -1,0 +1,24 @@
+/// Line ordering and detection; the glyph tests need a font and live in `examples/arabic`.
+/// Expected levels were printed by FriBidi.
+namespace blood_motion.shape_tests
+
+fn order(line: str) -> str {
+    let cps: Vec<u32> = Vec.with_capacity<u32>(line.len())
+    for ch in line.chars() {
+        let cp: u32 = ch
+        cps.push(cp)
+    }
+    let out = ""
+    for l in blood_motion.shape.bidi_levels(cps.view_of(), blood_motion.shape.is_rtl_line(cps.view_of())).view_of() { out.push("${l}") }
+    out
+}
+
+test "mixed lines are ordered like FriBidi" {
+    assert order("كتاب Fiqih (12) جديد") == "11111222222222211111"
+    assert order("Hadits صحيح no. 5") == "00000001111000000"
+}
+
+test "only lines with right-to-left text leave the plain layout" {
+    assert !blood_motion.shape.is_complex("Do more, naïve café — 100%")
+    assert blood_motion.shape.is_complex("Hadits صحيح")
+}

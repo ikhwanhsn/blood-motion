@@ -133,6 +133,7 @@ contact sheets: [templates](renders/BLMO-18/templates-sheet.png),
 | [`examples/muse`](examples/muse/main.blood) | Shot-by-shot rebuild of the 34.4 s Meta "Muse" product film (23 shots, reference cuts and transitions) | 34.4 s · 1280×720@60 |
 | [`examples/hello`](examples/hello/main.blood) | The smallest composition: gradient field, rounded card with shadow, per-char title rise | 2.0 s · 1280×720@60 |
 | [`examples/kinetic`](examples/kinetic/main.blood) | Kinetic typography, gradient text, trim-path ring, mask-revealed bar, dip-to-white transition | 4.1 s · 1280×720@60 |
+| [`examples/arabic`](examples/arabic/main.blood) | Arabic title, vowelled line and a mixed Arabic/Latin line arriving word by word | 5.0 s · 1280×720@30 |
 | [`examples/promo`](examples/promo/main.blood) | Three-shot product ad: wipe + zoom transitions, UI card, spring toasts, glow title, audio + reactive scale | 6.85 s · 1280×720@60 |
 | [`examples/mediademo`](examples/mediademo/main.blood) | Graded JPEG hero with scrim, UI card over media, looping mp4 picture-in-picture, video cutaway | 4.15 s · 1280×720@60 |
 | [`examples/templates-gallery`](examples/templates-gallery/main.blood) | 12-template contact sheet, 20 s showreel, or a single template | 20.1 s · 1280×720@30 |

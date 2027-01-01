@@ -1,0 +1,75 @@
+/// Shaping against values printed by HarfBuzz for the bundled Amiri, and a rendered frame.
+namespace examples.arabic_tests
+
+fn amiri() -> Vec<u8> needs { std.sys.Fs } { std.sys.Fs.read("assets/fonts/Amiri-Regular.ttf") ?? Vec.with_capacity<u8>(0) }
+
+fn codes(s: str) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity<u32>(s.len())
+    for ch in s.chars() {
+        let cp: u32 = ch
+        out.push(cp)
+    }
+    out
+}
+
+/// `gid:adv:x:y` per glyph, left to right.
+fn shaped(word: str) -> str needs { std.sys.Fs } fails { text.font.Error } {
+    let bytes = amiri()
+    let face = text.font.Face.from_bytes(bytes.view_of())?
+    let cps = codes(word)
+    let out = ""
+    for g in blood_motion.shape.shape_run(face, cps.view_of(), 0, cps.len(), true).view_of() {
+        if out.len() > 0 { out.push(" ") }
+        out.push("${g.gid}:${g.adv}:${g.x}:${g.y}")
+    }
+    out
+}
+
+test "letters join and harakat land where HarfBuzz puts them" {
+    provide { std.sys.Host } {
+        assert (shaped("كتاب") ?? "") == "56:926:0:0 1543:229:0:0 2490:219:0:0 2450:349:0:0"
+        assert (shaped("لِلَّهِ") ?? "") == "96:0:-75:181 1348:352:0:0 1439:0:65:-164 97:0:-135:-215 1347:230:0:0 96:0:-212:181 1346:155:0:0"
+    }
+}
+
+test "a word of Arabic is one unit and the first word is the rightmost" {
+    provide { std.sys.Host } {
+        let bytes = amiri()
+        let block = blood_motion.text.layout_block(bytes.view_of(), "كتاب الفقه", 40.0, 0.0, 1.2, "left") ?? blood_motion.text.Block { lines: [], width: 0.0, height: 0.0 }
+        assert block.lines.len() == 1
+        let gs = block.lines[0].layout.glyphs
+        assert gs.len() == 2
+        let first: u64 = if gs[0].word == 0 { 0 } else { 1 }
+        assert gs[1 - first].word == 1
+        assert gs[first].x > gs[1 - first].x
+    }
+}
+
+test "an Arabic line paints joined letters, the same on every render" {
+    provide { std.sys.Host } {
+        let fonts = blood_motion.layer.FontBook.new()
+        fonts.add("amiri", amiri())
+        let sc = blood_motion.scene.scene(160, 90, 30, 1.0)
+        sc.background(blood_motion.color.hex("#000000"))
+        let l = blood_motion.layer.text("بيت", 60.0, "amiri")
+        l.move_to(80.0, 45.0)
+        l.fill(blood_motion.color.hex("#ffffff"))
+        sc.add(l)
+        let buf = blood_motion.scene.render_frame(sc, fonts, 0)
+        assert buf == blood_motion.scene.render_frame(sc, fonts, 0)
+        // joined letters leave no empty column between the first and the last painted one
+        let first: u64 = 160
+        let last: u64 = 0
+        let painted: u64 = 0
+        for x in 0..160u64 {
+            let hit = false
+            for y in 0..90u64 { if buf[(y * 160 + x) * 4] > 128u8 { hit = true } }
+            if hit {
+                first = std.num.min(first, x)
+                last = x
+                painted += 1
+            }
+        }
+        assert painted > 30 && last - first + 1 == painted
+    }
+}
