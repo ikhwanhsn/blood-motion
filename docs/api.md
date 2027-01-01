@@ -175,6 +175,18 @@ Fonts are a `FontBook` (`blood_motion.layer.FontBook`): `FontBook.new()`, `fb.ad
 `"regular"` — point them at whatever TrueType files you ship. `assets/fonts` also ships
 `Lato-Italic.ttf` and `Lato-BoldItalic.ttf` for italic faces.
 
+### Arabic
+
+Arabic needs no switch: `blood_motion.layer.text("الرحلة في طلب العلم", 92.0, "amiri")` joins its letters,
+places vowel marks with the font's own OpenType rules, and orders lines that mix Arabic, Latin and digits.
+`assets/fonts` ships `Amiri-Regular.ttf` (OFL); see `examples/arabic`.
+
+- The letters of a word are joined, so the smallest animated unit is a **word**: `.Char` gives one unit
+  per Arabic word and one per Latin letter. The first unit is the rightmost word.
+- `tracking` widens the gaps between Arabic words, not between letters.
+- Builders that cut a string into letters themselves (arc text, scramble, split-flap, explode) are
+  not meant for Arabic.
+
 ### Text measurement and wrapping
 
 The renderer's exact metrics are exposed for word-colour splits, centred layouts and captions:

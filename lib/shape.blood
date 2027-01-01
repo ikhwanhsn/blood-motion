@@ -1,0 +1,1469 @@
+/// Complex text shaping for Arabic-script text, in pure Blood and with no extra dependency.
+///
+/// Letters are joined with the font's own OpenType rules (`GSUB`), harakat are placed with its
+/// anchors (`GPOS`), and right-to-left lines are ordered with the Unicode bidirectional rules.
+/// The passes follow HarfBuzz's Arabic shaper, so output can be compared with `hb-shape`.
+///
+/// `shape_run` works in font units on one run of a single direction. `layout_line` in
+/// `blood_motion.text` calls it for lines where `is_complex` holds.
+namespace blood_motion.shape
+
+// ---------------------------------------------------------------------------------------------
+// Unicode data (Arabic, Arabic Supplement, Arabic Extended-A/B)
+
+priv const DUAL: [(u32, u32); 40] = [
+    (0x620, 0x620), (0x626, 0x626), (0x628, 0x628), (0x62A, 0x62E), (0x633, 0x63F), (0x641, 0x647),
+    (0x649, 0x64A), (0x66E, 0x66F), (0x678, 0x687), (0x69A, 0x6BF), (0x6C1, 0x6C2), (0x6CC, 0x6CC),
+    (0x6CE, 0x6CE), (0x6D0, 0x6D1), (0x6FA, 0x6FC), (0x6FF, 0x6FF), (0x74E, 0x758), (0x75C, 0x76A),
+    (0x76D, 0x770), (0x772, 0x772), (0x775, 0x777), (0x77A, 0x77F), (0x886, 0x886), (0x889, 0x88D),
+    (0x8A0, 0x8A9), (0x8AF, 0x8B0), (0x8B3, 0x8B4), (0x8B6, 0x8B8), (0x8BA, 0x8C8), (0x640, 0x640),
+    (0x200D, 0x200D), (0x7FA, 0x7FA), (0x883, 0x885), (0x712, 0x714), (0x71A, 0x71D), (0x71F, 0x727),
+    (0x729, 0x729), (0x72B, 0x72B), (0x72D, 0x72E), (0x7CA, 0x7EA),
+]
+
+priv const RIGHT: [(u32, u32); 25] = [
+    (0x622, 0x625), (0x627, 0x627), (0x629, 0x629), (0x62F, 0x632), (0x648, 0x648), (0x671, 0x673),
+    (0x675, 0x677), (0x688, 0x699), (0x6C0, 0x6C0), (0x6C3, 0x6CB), (0x6CD, 0x6CD), (0x6CF, 0x6CF),
+    (0x6D2, 0x6D3), (0x6D5, 0x6D5), (0x6EE, 0x6EF), (0x74D, 0x74D), (0x759, 0x75B), (0x76B, 0x76C),
+    (0x771, 0x771), (0x773, 0x774), (0x778, 0x779), (0x870, 0x882), (0x88E, 0x88E), (0x8AA, 0x8AC),
+    (0x8AE, 0x8B2),
+]
+
+/// `(first, last, canonical combining class)` of Arabic marks.
+priv const MARKS: [(u32, u32, u32); 40] = [
+    (0x610, 0x617, 230), (0x618, 0x618, 30), (0x619, 0x619, 31), (0x61A, 0x61A, 32), (0x64B, 0x64B, 27),
+    (0x64C, 0x64C, 28), (0x64D, 0x64D, 29), (0x64E, 0x64E, 30), (0x64F, 0x64F, 31), (0x650, 0x650, 32),
+    (0x651, 0x651, 33), (0x652, 0x652, 34), (0x653, 0x654, 230), (0x655, 0x656, 220), (0x657, 0x65B, 230),
+    (0x65C, 0x65C, 220), (0x65D, 0x65E, 230), (0x65F, 0x65F, 220), (0x670, 0x670, 35), (0x6D6, 0x6DC, 230),
+    (0x6DF, 0x6E2, 230), (0x6E3, 0x6E3, 220), (0x6E4, 0x6E4, 230), (0x6E7, 0x6E8, 230), (0x6EA, 0x6EA, 220),
+    (0x6EB, 0x6EC, 230), (0x6ED, 0x6ED, 220), (0x897, 0x898, 230), (0x899, 0x89B, 220), (0x89C, 0x89F, 230),
+    (0x8CA, 0x8CE, 230), (0x8CF, 0x8D3, 220), (0x8D4, 0x8E1, 230), (0x8E3, 0x8EF, 220), (0x8F0, 0x8F0, 27),
+    (0x8F1, 0x8F1, 28), (0x8F2, 0x8F2, 29), (0x8F3, 0x8F8, 230), (0x8F9, 0x8FA, 220), (0x8FB, 0x8FF, 230),
+]
+
+priv fn in_ranges(rs: [(u32, u32)], cp: u32) -> bool {
+    for r in rs { if cp >= r.0 && cp <= r.1 { return true } }
+    false
+}
+
+priv fn ccc(cp: u32) -> u32 {
+    if cp >= 0x300 && cp <= 0x36F { return 230 }
+    if cp < 0x610 || cp > 0x8FF { return 0 }
+    // the few below-base marks inside the wide ranges of MARKS
+    if cp == 0x8E4 || cp == 0x8E5 || cp == 0x8E7 || cp == 0x8E8 || (cp >= 0x8EA && cp <= 0x8EC) { return 230 }
+    if cp == 0x8F6 { return 220 }
+    for r in MARKS { if cp >= r.0 && cp <= r.1 { return r.2 } }
+    0
+}
+
+/// Sorting class of a mark: shadda goes before the vowels, as fonts expect.
+priv fn sort_class(cp: u32) -> u32 {
+    let c = ccc(cp)
+    if c >= 27 && c <= 32 { c + 1 } else if c == 33 { 27 } else { c }
+}
+
+/// Hamza and small high/low letters that modify the letter itself and so stay next to it.
+priv fn is_modifier_mark(cp: u32) -> bool {
+    match cp {
+        0x654 | 0x655 | 0x658 | 0x6DC | 0x6E3 | 0x6E7 | 0x6E8 | 0x8CA | 0x8CB | 0x8CD | 0x8CE | 0x8CF | 0x8D3 | 0x8F3 => true,
+        _ => false,
+    }
+}
+
+priv fn compose(base: u32, mark: u32) -> u32 {
+    match (base, mark) {
+        (0x627, 0x653) => 0x622,
+        (0x627, 0x654) => 0x623,
+        (0x627, 0x655) => 0x625,
+        (0x648, 0x654) => 0x624,
+        (0x64A, 0x654) => 0x626,
+        (0x6D5, 0x654) => 0x6C0,
+        (0x6C1, 0x654) => 0x6C2,
+        (0x6D2, 0x654) => 0x6D3,
+        _ => 0,
+    }
+}
+
+priv fn mirror(cp: u32) -> u32 {
+    match cp {
+        0x28 => 0x29, 0x29 => 0x28, 0x3C => 0x3E, 0x3E => 0x3C, 0x5B => 0x5D, 0x5D => 0x5B, 0x7B => 0x7D, 0x7D => 0x7B,
+        0xAB => 0xBB, 0xBB => 0xAB, 0x2039 => 0x203A, 0x203A => 0x2039, 0x2045 => 0x2046, 0x2046 => 0x2045,
+        _ => cp,
+    }
+}
+
+/// 0 = ordinary, 1 = ZWNJ, 2 = ZWJ, 3 = any other character that is never drawn.
+priv fn ignorable(cp: u32) -> u32 {
+    if cp == 0x200C { return 1 }
+    if cp == 0x200D { return 2 }
+    if cp == 0xAD || cp == 0x34F || cp == 0x61C || cp == 0x200B || cp == 0x200E || cp == 0x200F || cp == 0xFEFF { return 3 }
+    if (cp >= 0x202A && cp <= 0x202E) || (cp >= 0x2060 && cp <= 0x206F) || (cp >= 0xFE00 && cp <= 0xFE0F) { return 3 }
+    0
+}
+
+/// Whether a character belongs to the Arabic script (letters, marks, digits, presentation forms).
+pub fn is_arabic(cp: u32) -> bool {
+    (cp >= 0x600 && cp <= 0x6FF) || (cp >= 0x750 && cp <= 0x77F) || (cp >= 0x870 && cp <= 0x8FF)
+        || (cp >= 0xFB50 && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFC)
+}
+
+/// Whether a line needs shaping or reordering. Plain Latin lines keep the simple layout path.
+pub fn is_complex(content: str) -> bool {
+    for ch in content.chars() {
+        let cp: u32 = ch
+        if is_arabic(cp) || (cp >= 0x590 && cp <= 0x5FF) || cp == 0x200F || cp == 0x202B || cp == 0x2067 { return true }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bidirectional order
+
+@derive(Copy, Eq)
+priv enum Bc { L, R, AL, EN, ES, ET, AN, CS, NSM, BN, WS, ON }
+
+priv fn bidi_class(cp: u32) -> Bc {
+    if cp < 0x80 {
+        if (cp >= 0x41 && cp <= 0x5A) || (cp >= 0x61 && cp <= 0x7A) { return .L }
+        if cp >= 0x30 && cp <= 0x39 { return .EN }
+        if cp == 0x20 || cp == 9 { return .WS }
+        if cp == 0x2B || cp == 0x2D { return .ES }
+        if cp >= 0x23 && cp <= 0x25 { return .ET }
+        if cp == 0x2C || cp == 0x2E || cp == 0x2F || cp == 0x3A { return .CS }
+        return if cp < 0x20 { .BN } else { .ON }
+    }
+    if cp < 0xC0 {
+        if cp == 0xA0 { return .CS }
+        if (cp >= 0xA2 && cp <= 0xA5) || cp == 0xB0 || cp == 0xB1 { return .ET }
+        if cp == 0xB2 || cp == 0xB3 || cp == 0xB9 { return .EN }
+        if cp == 0xAA || cp == 0xB5 || cp == 0xBA { return .L }
+        return if cp == 0xAD { .BN } else { .ON }
+    }
+    if cp == 0xD7 || cp == 0xF7 { return .ON }
+    if cp >= 0x300 && cp <= 0x36F { return .NSM }
+    if cp >= 0x590 && cp <= 0x5FF { return .R }
+    if cp >= 0x600 && cp <= 0x8FF {
+        if ccc(cp) != 0 { return .NSM }
+        if cp <= 0x605 || (cp >= 0x660 && cp <= 0x669) || cp == 0x66B || cp == 0x66C || cp == 0x6DD || cp == 0x8E2 || cp == 0x890 || cp == 0x891 { return .AN }
+        if cp >= 0x6F0 && cp <= 0x6F9 { return .EN }
+        if cp == 0x606 || cp == 0x607 || cp == 0x60E || cp == 0x60F || cp == 0x6DE || cp == 0x6E9 { return .ON }
+        if cp == 0x609 || cp == 0x60A || cp == 0x66A { return .ET }
+        if cp == 0x60C { return .CS }
+        if cp == 0x61C { return .BN }
+        return .AL
+    }
+    if cp >= 0x2000 && cp <= 0x206F {
+        if cp <= 0x200A || cp == 0x2028 || cp == 0x205F { return .WS }
+        if cp == 0x200E { return .L }
+        if cp == 0x200F { return .R }
+        if cp == 0x202F || cp == 0x2044 { return .CS }
+        if cp >= 0x2030 && cp <= 0x2034 { return .ET }
+        if cp <= 0x200D || (cp >= 0x202A && cp <= 0x202E) || cp >= 0x2060 { return .BN }
+        return .ON
+    }
+    if cp >= 0x20A0 && cp <= 0x20CF { return .ET }
+    if (cp >= 0x2190 && cp <= 0x2BFF) || (cp >= 0x3001 && cp <= 0x3003) || (cp >= 0x3008 && cp <= 0x3020) { return .ON }
+    if (cp >= 0xFB1D && cp <= 0xFB4F) { return .R }
+    if cp == 0xFD3E || cp == 0xFD3F { return .ON }
+    if (cp >= 0xFB50 && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFC) { return .AL }
+    if cp >= 0xFE00 && cp <= 0xFE0F { return .NSM }
+    if cp >= 0x1F000 { return .ON }
+    .L
+}
+
+priv fn is_neutral(c: Bc) -> bool { c is .WS | .ON | .BN }
+
+/// The strong direction a class counts as when resolving neutrals (`.ON` when it has none).
+priv fn strong_of(c: Bc) -> Bc {
+    match c {
+        .L => .L,
+        .R | .AL | .AN | .EN => .R,
+        _ => .ON,
+    }
+}
+
+/// Whether the first strong character of a line reads right to left.
+pub fn is_rtl_line(cps: [u32]) -> bool {
+    for cp in cps {
+        match bidi_class(cp) {
+            .L => return false,
+            .R | .AL => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Embedding level of every character of a line (UAX #9 without explicit embedding controls).
+pub fn bidi_levels(cps: [u32], rtl: bool) -> Vec<u32> {
+    let n = cps.len()
+    let base: u32 = if rtl { 1 } else { 0 }
+    let sor: Bc = if rtl { .R } else { .L }
+    let c: Vec<Bc> = Vec.with_capacity<Bc>(n)
+    for cp in cps { c.push(bidi_class(cp)) }
+    // W1..W3: marks follow their letter; European digits after Arabic letters are Arabic digits
+    let prev = sor
+    let strong = sor
+    for i in 0..n {
+        if c[i] is .NSM { c[i] = prev }
+        prev = c[i]
+        if c[i] is .L | .R | .AL { strong = c[i] }
+        if c[i] is .EN && strong is .AL { c[i] = .AN }
+    }
+    for i in 0..n { if c[i] is .AL { c[i] = .R } }
+    // W4: one separator between two numbers of the same kind joins them
+    let i: u64 = 1
+    while i + 1 < n {
+        if c[i] is .ES && c[i - 1] is .EN && c[i + 1] is .EN { c[i] = .EN }
+        if c[i] is .CS && c[i - 1] is .EN && c[i + 1] is .EN { c[i] = .EN }
+        if c[i] is .CS && c[i - 1] is .AN && c[i + 1] is .AN { c[i] = .AN }
+        i += 1
+    }
+    // W5: terminators next to European digits
+    i = 0
+    while i < n {
+        if c[i] is .ET {
+            let e = i
+            while e < n && c[e] is .ET { e += 1 }
+            let near = (i > 0 && c[i - 1] is .EN) || (e < n && c[e] is .EN)
+            for k in i..e { c[k] = if near { .EN } else { .ON } }
+            i = e
+        } else {
+            i += 1
+        }
+    }
+    // W6, W7
+    strong = sor
+    for k in 0..n {
+        if c[k] is .ES | .CS | .ET { c[k] = .ON }
+        if c[k] is .L | .R { strong = c[k] }
+        if c[k] is .EN && strong is .L { c[k] = .L }
+    }
+    // N0: a bracket pair takes one direction
+    let opens: Vec<u64> = Vec.with_capacity<u64>(4)
+    let pairs: Vec<(u64, u64)> = Vec.with_capacity<(u64, u64)>(4)
+    for k in 0..n {
+        let cp = cps[k]
+        if !(c[k] is .ON) { continue }
+        if cp == 0x28 || cp == 0x5B || cp == 0x7B { opens.push(k) }
+        if cp == 0x29 || cp == 0x5D || cp == 0x7D {
+            let at = opens.len()
+            while at > 0 {
+                at -= 1
+                if mirror(cps[opens[at]]) == cp {
+                    pairs.push((opens[at], k))
+                    opens.truncate(at)
+                    break
+                }
+            }
+        }
+    }
+    pairs.sort()
+    for p in pairs.view_of() {
+        let same = false
+        let other = false
+        for k in (p.0 + 1)..p.1 {
+            let s = strong_of(c[k])
+            if s is .ON { continue }
+            if s == sor { same = true } else { other = true }
+        }
+        if same {
+            c[p.0] = sor
+            c[p.1] = sor
+        } else if other {
+            let before = sor
+            let k = p.0
+            while k > 0 {
+                k -= 1
+                let s = strong_of(c[k])
+                if !(s is .ON) { before = s; break }
+            }
+            c[p.0] = before
+            c[p.1] = before
+        }
+    }
+    // N1, N2: neutrals between two like directions take it, others take the line's
+    i = 0
+    while i < n {
+        if is_neutral(c[i]) {
+            let e = i
+            while e < n && is_neutral(c[e]) { e += 1 }
+            let a = if i > 0 { strong_of(c[i - 1]) } else { sor }
+            let b = if e < n { strong_of(c[e]) } else { sor }
+            let d = if a == b { a } else { sor }
+            for k in i..e { c[k] = d }
+            i = e
+        } else {
+            i += 1
+        }
+    }
+    let out: Vec<u32> = Vec.with_capacity<u32>(n)
+    for k in 0..n {
+        out.push(match c[k] {
+            .L => if rtl { 2 } else { 0 },
+            .R => 1,
+            _ => 2,
+        })
+    }
+    // L1: trailing spaces belong to the line
+    let e = n
+    while e > 0 && bidi_class(cps[e - 1]) is .WS {
+        e -= 1
+        out[e] = base
+    }
+    out
+}
+
+/// A stretch of characters with one level.
+@derive(Copy)
+pub struct Run {
+    pub start: u64,
+    pub end: u64,
+    pub rtl: bool,
+}
+
+/// Runs of a line from left to right as they are drawn.
+pub fn visual_runs(levels: [u32]) -> Vec<Run> {
+    let runs: Vec<Run> = Vec.with_capacity<Run>(4)
+    let lv: Vec<u32> = Vec.with_capacity<u32>(4)
+    let i: u64 = 0
+    while i < levels.len() {
+        let e = i
+        while e < levels.len() && levels[e] == levels[i] { e += 1 }
+        runs.push(Run { start: i, end: e, rtl: levels[i] % 2 == 1 })
+        lv.push(levels[i])
+        i = e
+    }
+    let top: u32 = 0
+    for l in lv.view_of() { top = std.num.max(top, l) }
+    while top > 0 {
+        let a: u64 = 0
+        while a < runs.len() {
+            if lv[a] < top { a += 1; continue }
+            let b = a
+            while b < runs.len() && lv[b] >= top { b += 1 }
+            let lo = a
+            let hi = b - 1
+            while lo < hi {
+                let r = runs[lo]
+                runs[lo] = runs[hi]
+                runs[hi] = r
+                let v = lv[lo]
+                lv[lo] = lv[hi]
+                lv[hi] = v
+                lo += 1
+                hi -= 1
+            }
+            a = b
+        }
+        top -= 1
+    }
+    runs
+}
+
+// ---------------------------------------------------------------------------------------------
+// OpenType tables
+
+priv fn r16(b: [u8], o: u64) -> u64 {
+    if o + 2 > b.len() { return 0 }
+    b[o].to_u64() * 256 + b[o + 1].to_u64()
+}
+
+priv fn s16(b: [u8], o: u64) -> i64 {
+    let v = r16(b, o).to_i64()
+    if v >= 32768 { v - 65536 } else { v }
+}
+
+priv fn r32(b: [u8], o: u64) -> u64 { r16(b, o) * 65536 + r16(b, o + 2) }
+
+/// Index of a glyph in a coverage table, or -1.
+priv fn coverage(b: [u8], o: u64, g: u64) -> i64 {
+    let n = r16(b, o + 2)
+    let lo: u64 = 0
+    let hi = n
+    if r16(b, o) == 1 {
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            let v = r16(b, o + 4 + mid * 2)
+            if v == g { return mid.to_i64() }
+            if v < g { lo = mid + 1 } else { hi = mid }
+        }
+        return -1
+    }
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let at = o + 4 + mid * 6
+        if g < r16(b, at) {
+            hi = mid
+        } else if g > r16(b, at + 2) {
+            lo = mid + 1
+        } else {
+            return (r16(b, at + 4) + g - r16(b, at)).to_i64()
+        }
+    }
+    -1
+}
+
+priv fn class_of(b: [u8], o: u64, g: u64) -> u64 {
+    if r16(b, o) == 1 {
+        let first = r16(b, o + 2)
+        if g < first || g >= first + r16(b, o + 4) { return 0 }
+        return r16(b, o + 6 + (g - first) * 2)
+    }
+    let lo: u64 = 0
+    let hi = r16(b, o + 2)
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let at = o + 4 + mid * 6
+        if g < r16(b, at) {
+            hi = mid
+        } else if g > r16(b, at + 2) {
+            lo = mid + 1
+        } else {
+            return r16(b, at + 4)
+        }
+    }
+    0
+}
+
+priv const P_BASE: u32 = 2
+priv const P_LIG: u32 = 4
+priv const P_MARK: u32 = 8
+
+/// One glyph while it is being shaped. Positions are in font units.
+@derive(Copy)
+pub struct Item {
+    pub gid: u64,
+    /// Index of the character this glyph came from.
+    pub cluster: u64,
+    pub adv: i64,
+    pub x: i64,
+    pub y: i64,
+    cp: u32,
+    form: u32,
+    mirrored: bool,
+    ign: u32,
+    cc: u32,
+    props: u32,
+    multiplied: bool,
+    lig_id: u64,
+    lig_comp: u64,
+    lig_size: u64,
+    chain: i64,
+    cursive: bool,
+}
+
+priv struct Tables {
+    gsub: [u8],
+    gpos: [u8],
+    gdef: [u8],
+}
+
+/// Glyph class bits from `GDEF`, with the mark attachment class in the high byte.
+priv fn gdef_props(gdef: [u8], g: u64) -> u32 {
+    let o = r16(gdef, 4)
+    if o == 0 { return 0 }
+    match class_of(gdef, o, g) {
+        1 => P_BASE,
+        2 => P_LIG,
+        3 => {
+            let m = r16(gdef, 10)
+            if m == 0 { P_MARK } else { P_MARK + class_of(gdef, m, g).to_u32() * 256 }
+        }
+        _ => 0,
+    }
+}
+
+priv fn has_classes(gdef: [u8]) -> bool { gdef.len() > 12 && r16(gdef, 4) != 0 }
+
+/// What a lookup may touch: its flags, its mark filtering set, and the joining form it is for.
+@derive(Copy)
+priv struct Scope {
+    flags: u64,
+    set: u64,
+    form: u32,
+    pos: bool,
+}
+
+/// Whether a lookup with this scope sees the glyph at all.
+priv fn visible(gdef: [u8], it: Item, s: Scope) -> bool {
+    let p = it.props.to_u64()
+    if (p & s.flags & 0x0E) != 0 { return false }
+    if (p & P_MARK.to_u64()) != 0 {
+        if (s.flags & 0x10) != 0 {
+            let sets = r16(gdef, 12)
+            if sets == 0 || r16(gdef, 2) < 2 || s.set >= r16(gdef, sets + 2) { return false }
+            return coverage(gdef, sets + r32(gdef, sets + 4 + s.set * 4), it.gid) >= 0
+        }
+        if (s.flags & 0xFF00) != 0 { return (s.flags & 0xFF00) == (p & 0xFF00) }
+    }
+    true
+}
+
+priv fn form_ok(it: Item, form: u32) -> bool {
+    form == 0 || it.form == form || (form == 5 && it.mirrored)
+}
+
+/// How a rule names glyphs: by id, by class, or by coverage table.
+@derive(Copy, Eq)
+priv enum By { Glyph, Class, Cover }
+
+/// `n` values at `at`; `base` is the class table, or what coverage offsets count from.
+@derive(Copy)
+priv struct Seq {
+    by: By,
+    at: u64,
+    n: u64,
+    base: u64,
+}
+
+priv fn hits(b: [u8], q: Seq, k: u64, g: u64) -> bool {
+    let v = r16(b, q.at + k * 2)
+    match q.by {
+        .Glyph => v == g,
+        .Class => class_of(b, q.base, g) == v,
+        .Cover => coverage(b, q.base + v, g) >= 0,
+    }
+}
+
+/// Next glyph after (or before) `i` that a lookup sees, or -1 when it isn't the wanted one.
+priv fn step(b: [u8], gdef: [u8], buf: [Item], i: u64, ahead: bool, s: Scope, context: bool, q: Seq, k: u64) -> i64 {
+    let j = i
+    while true {
+        if ahead {
+            j += 1
+            if j >= buf.len() { return -1 }
+        } else {
+            if j == 0 { return -1 }
+            j -= 1
+        }
+        let it = buf[j]
+        if !visible(gdef, it, s) { continue }
+        let maybe = it.ign != 0 && (it.ign != 1 || s.pos || context) && (it.ign != 2 || s.pos || context)
+        if (context || form_ok(it, s.form)) && hits(b, q, k, it.gid) { return j.to_i64() }
+        if !maybe { return -1 }
+    }
+    -1
+}
+
+/// Nearest earlier glyph a lookup sees, or -1.
+priv fn before(gdef: [u8], buf: [Item], i: u64, s: Scope) -> i64 {
+    let j = i
+    while j > 0 {
+        j -= 1
+        if visible(gdef, buf[j], s) && buf[j].ign == 0 { return j.to_i64() }
+    }
+    -1
+}
+
+/// Positions of a rule's input glyphs, empty when it doesn't match at `i`.
+priv fn match_input(b: [u8], gdef: [u8], buf: [Item], i: u64, s: Scope, q: Seq) -> Vec<u64> {
+    let at: Vec<u64> = Vec.with_capacity<u64>(q.n + 1)
+    at.push(i)
+    let first = buf[i]
+    let j = i
+    for k in 0..q.n {
+        let nx = step(b, gdef, buf, j, true, s, false, q, k)
+        if nx < 0 { return [] }
+        j = nx.to_u64()
+        let it = buf[j]
+        if first.lig_id != 0 && first.lig_comp != 0 {
+            // marks of different ligature components never join, unless their base is ignored too
+            if it.lig_id != first.lig_id || it.lig_comp != first.lig_comp {
+                let free = false
+                let p = i
+                while p > 0 && buf[p - 1].lig_id == first.lig_id {
+                    p -= 1
+                    if buf[p].lig_comp == 0 {
+                        free = !visible(gdef, buf[p], s)
+                        break
+                    }
+                }
+                if !free { return [] }
+            }
+        } else if it.lig_id != 0 && it.lig_comp != 0 && it.lig_id != first.lig_id {
+            return []
+        }
+        at.push(j)
+    }
+    at
+}
+
+/// Mutable state of one shaping call.
+priv struct Work {
+    next_lig: u64,
+    /// Lookup applications left, so that a hostile font cannot loop for long.
+    left: u64,
+}
+
+priv fn put_glyph(gdef: [u8], mut it: Item, g: u64, guess: u32, split: bool, merged: bool) {
+    it.gid = g
+    it.ign = 0
+    if merged { it.multiplied = false }
+    if split { it.multiplied = true }
+    if has_classes(gdef) { it.props = gdef_props(gdef, g) } else if guess != 0 { it.props = guess }
+}
+
+priv fn comps(it: Item) -> u64 { if (it.props & P_LIG) != 0 && it.lig_size > 0 { it.lig_size } else { 1 } }
+
+priv fn is_mark(it: Item) -> bool { (it.props & P_MARK) != 0 }
+
+/// Replaces the glyphs at `at` with one ligature; returns the index after it.
+priv fn ligate(gdef: [u8], mut buf: Vec<Item>, mut w: Work, at: [u64], g: u64) -> u64 {
+    let base_lig = (buf[at[0]].props & P_BASE) != 0
+    let mark_lig = is_mark(buf[at[0]])
+    let total: u64 = 0
+    for k in 0..at.len() {
+        total += comps(buf[at[k]])
+        if k > 0 && !is_mark(buf[at[k]]) {
+            base_lig = false
+            mark_lig = false
+        }
+    }
+    let real = !base_lig && !mark_lig
+    let id: u64 = 0
+    if real {
+        id = w.next_lig
+        w.next_lig += 1
+    }
+    let last_id = buf[at[0]].lig_id
+    let last_n = comps(buf[at[0]])
+    let so_far = last_n
+    if real {
+        buf[at[0]].lig_id = id
+        buf[at[0]].lig_comp = 0
+        buf[at[0]].lig_size = total
+    }
+    let head = buf[at[0]]
+    put_glyph(gdef, mut head, g, if real { P_LIG } else { 0 }, false, true)
+    buf[at[0]] = head
+    for k in 1..at.len() {
+        if real {
+            for m in (at[k - 1] + 1)..at[k] {
+                let c = if buf[m].lig_comp == 0 { last_n } else { buf[m].lig_comp }
+                buf[m].lig_id = id
+                buf[m].lig_comp = so_far - last_n + std.num.min(c, last_n)
+                buf[m].lig_size = 0
+            }
+        }
+        last_id = buf[at[k]].lig_id
+        last_n = comps(buf[at[k]])
+        so_far += last_n
+    }
+    let end = at[at.len() - 1] + 1
+    if !mark_lig && last_id != 0 {
+        let m = end
+        while m < buf.len() && buf[m].lig_id == last_id && buf[m].lig_comp != 0 {
+            buf[m].lig_id = id
+            buf[m].lig_comp = so_far - last_n + std.num.min(buf[m].lig_comp, last_n)
+            m += 1
+        }
+    }
+    let k = at.len()
+    while k > 1 {
+        k -= 1
+        remove_at(mut buf, at[k])
+    }
+    end - (at.len() - 1)
+}
+
+priv fn remove_at(mut buf: Vec<Item>, i: u64) {
+    let k = i
+    while k + 1 < buf.len() {
+        buf[k] = buf[k + 1]
+        k += 1
+    }
+    buf.truncate(buf.len() - 1)
+}
+
+priv fn insert_at(mut buf: Vec<Item>, i: u64, it: Item) {
+    buf.push(it)
+    let k = buf.len() - 1
+    while k > i {
+        buf[k] = buf[k - 1]
+        k -= 1
+    }
+    buf[i] = it
+}
+
+/// Applies a matched rule's nested lookups; returns the index after the matched glyphs.
+priv fn run_records(t: Tables, mut buf: Vec<Item>, mut w: Work, move at: Vec<u64>, recs: u64, n: u64, s: Scope, depth: u64) -> u64 {
+    let b = if s.pos { t.gpos } else { t.gsub }
+    let end = at[at.len() - 1] + 1
+    for r in 0..n {
+        let k = r16(b, recs + r * 4)
+        if k >= at.len() || at[k] >= buf.len() { continue }
+        let was = buf.len()
+        if apply(t, mut buf, mut w, at[k], r16(b, recs + r * 4 + 2), s, depth + 1) < 0 { continue }
+        let d = buf.len().to_i64() - was.to_i64()
+        if d == 0 { continue }
+        let e = end.to_i64() + d
+        let here = at[k].to_i64()
+        if e < here {
+            d += here - e
+            e = here
+        }
+        end = e.to_u64()
+        if d > 0 {
+            for q in 0..d.to_u64() { insert_pos(mut at, k + 1 + q, at[k] + 1 + q) }
+            for q in (k + 1 + d.to_u64())..at.len() { at[q] += d.to_u64() }
+        } else {
+            let gone = std.num.min((0 - d).to_u64(), at.len() - k - 1)
+            for q in (k + 1)..(at.len() - gone) { at[q] = (at[q + gone].to_i64() - gone.to_i64()).to_u64() }
+            at.truncate(at.len() - gone)
+        }
+    }
+    end
+}
+
+priv fn insert_pos(mut v: Vec<u64>, i: u64, x: u64) {
+    v.push(x)
+    let k = v.len() - 1
+    while k > i {
+        v[k] = v[k - 1]
+        k -= 1
+    }
+    v[i] = x
+}
+
+/// Whether the glyphs before `first` and after `last` are the ones a rule asks for.
+priv fn around(b: [u8], gdef: [u8], buf: [Item], first: u64, last: u64, s: Scope, back: Seq, look: Seq) -> bool {
+    let j = first
+    for k in 0..back.n {
+        let nx = step(b, gdef, buf, j, false, s, true, back, k)
+        if nx < 0 { return false }
+        j = nx.to_u64()
+    }
+    j = last
+    for k in 0..look.n {
+        let nx = step(b, gdef, buf, j, true, s, true, look, k)
+        if nx < 0 { return false }
+        j = nx.to_u64()
+    }
+    true
+}
+
+/// Tries one contextual rule at `i`; returns the index after it, or -1.
+priv fn rule(t: Tables, mut buf: Vec<Item>, mut w: Work, i: u64, s: Scope, back: Seq, input: Seq, look: Seq, recs: u64, n: u64, depth: u64) -> i64 {
+    let b = if s.pos { t.gpos } else { t.gsub }
+    let at = match_input(b, t.gdef, buf.view_of(), i, s, input)
+    if at.len() == 0 { return -1 }
+    if !around(b, t.gdef, buf.view_of(), i, at[at.len() - 1], s, back, look) { return -1 }
+    run_records(t, mut buf, mut w, move at, recs, n, s, depth).to_i64()
+}
+
+priv const NOTHING: Seq = Seq { by: By.Glyph, at: 0, n: 0, base: 0 }
+
+/// Contextual subtable (`GSUB` 5, `GPOS` 7).
+priv fn context(t: Tables, mut buf: Vec<Item>, mut w: Work, i: u64, o: u64, s: Scope, depth: u64) -> i64 {
+    let b = if s.pos { t.gpos } else { t.gsub }
+    let g = buf[i].gid
+    let format = r16(b, o)
+    if format == 3 {
+        let n = r16(b, o + 2)
+        if n == 0 || coverage(b, o + r16(b, o + 6), g) < 0 { return -1 }
+        let input = Seq { by: .Cover, at: o + 8, n: n - 1, base: o }
+        return rule(t, mut buf, mut w, i, s, NOTHING, input, NOTHING, o + 6 + n * 2, r16(b, o + 4), depth)
+    }
+    let c = coverage(b, o + r16(b, o + 2), g)
+    if c < 0 { return -1 }
+    let by: By = if format == 1 { .Glyph } else { .Class }
+    let classes = o + r16(b, o + 4)
+    let list = if format == 1 { o + 4 } else { o + 6 }
+    let which = if format == 1 { c.to_u64() } else { class_of(b, classes, g) }
+    if which >= r16(b, list) || r16(b, list + 2 + which * 2) == 0 { return -1 }
+    let set = o + r16(b, list + 2 + which * 2)
+    for k in 0..r16(b, set) {
+        let r = set + r16(b, set + 2 + k * 2)
+        let n = r16(b, r)
+        if n == 0 { continue }
+        let input = Seq { by, at: r + 4, n: n - 1, base: classes }
+        let e = rule(t, mut buf, mut w, i, s, NOTHING, input, NOTHING, r + 4 + (n - 1) * 2, r16(b, r + 2), depth)
+        if e >= 0 { return e }
+    }
+    -1
+}
+
+/// Chained contextual subtable (`GSUB` 6, `GPOS` 8).
+priv fn chained(t: Tables, mut buf: Vec<Item>, mut w: Work, i: u64, o: u64, s: Scope, depth: u64) -> i64 {
+    let b = if s.pos { t.gpos } else { t.gsub }
+    let g = buf[i].gid
+    let format = r16(b, o)
+    if format == 3 {
+        let nb = r16(b, o + 2)
+        let p = o + 4 + nb * 2
+        let ni = r16(b, p)
+        if ni == 0 || coverage(b, o + r16(b, p + 2), g) < 0 { return -1 }
+        let q = p + 2 + ni * 2
+        let nl = r16(b, q)
+        let back = Seq { by: .Cover, at: o + 4, n: nb, base: o }
+        let input = Seq { by: .Cover, at: p + 4, n: ni - 1, base: o }
+        let look = Seq { by: .Cover, at: q + 2, n: nl, base: o }
+        let r = q + 2 + nl * 2
+        return rule(t, mut buf, mut w, i, s, back, input, look, r + 2, r16(b, r), depth)
+    }
+    let c = coverage(b, o + r16(b, o + 2), g)
+    if c < 0 { return -1 }
+    let by: By = if format == 1 { .Glyph } else { .Class }
+    let input_classes = o + r16(b, o + 6)
+    let list = if format == 1 { o + 4 } else { o + 10 }
+    let which = if format == 1 { c.to_u64() } else { class_of(b, input_classes, g) }
+    if which >= r16(b, list) || r16(b, list + 2 + which * 2) == 0 { return -1 }
+    let set = o + r16(b, list + 2 + which * 2)
+    for k in 0..r16(b, set) {
+        let r = set + r16(b, set + 2 + k * 2)
+        let nb = r16(b, r)
+        let p = r + 2 + nb * 2
+        let ni = r16(b, p)
+        if ni == 0 { continue }
+        let q = p + 2 + (ni - 1) * 2
+        let nl = r16(b, q)
+        let z = q + 2 + nl * 2
+        let back = Seq { by, at: r + 2, n: nb, base: o + r16(b, o + 4) }
+        let input = Seq { by, at: p + 2, n: ni - 1, base: input_classes }
+        let look = Seq { by, at: q + 2, n: nl, base: o + r16(b, o + 8) }
+        let e = rule(t, mut buf, mut w, i, s, back, input, look, z + 2, r16(b, z), depth)
+        if e >= 0 { return e }
+    }
+    -1
+}
+
+/// Applies lookup `li` at glyph `i`. Returns the index to go on from, or -1 when nothing matched.
+priv fn apply(t: Tables, mut buf: Vec<Item>, mut w: Work, i: u64, li: u64, outer: Scope, depth: u64) -> i64 {
+    if depth > 8 || w.left == 0 { return -1 }
+    w.left -= 1
+    let b = if outer.pos { t.gpos } else { t.gsub }
+    let lists = r16(b, 8)
+    if li >= r16(b, lists) { return -1 }
+    let l = lists + r16(b, lists + 2 + li * 2)
+    let n = r16(b, l + 4)
+    let flags = r16(b, l + 2)
+    let s = Scope { flags, set: if (flags & 0x10) != 0 { r16(b, l + 6 + n * 2) } else { 0 }, form: outer.form, pos: outer.pos }
+    for k in 0..n {
+        let kind = r16(b, l)
+        let o = l + r16(b, l + 6 + k * 2)
+        if (outer.pos && kind == 9) || (!outer.pos && kind == 7) {
+            kind = r16(b, o + 2)
+            o += r32(b, o + 4)
+        }
+        let e = if outer.pos { place(t, mut buf, mut w, i, kind, o, s, depth) } else { swap(t, mut buf, mut w, i, kind, o, s, depth) }
+        if e >= 0 { return e }
+    }
+    -1
+}
+
+/// Reverse chaining substitution (`GSUB` 8), which Nastaliq fonts use from the last letter back.
+priv fn reversed(t: Tables, mut buf: Vec<Item>, i: u64, o: u64, s: Scope, depth: u64) -> i64 {
+    if depth > 0 { return -1 }
+    let b = t.gsub
+    let c = coverage(b, o + r16(b, o + 2), buf[i].gid)
+    if c < 0 { return -1 }
+    let nb = r16(b, o + 4)
+    let p = o + 6 + nb * 2
+    let nl = r16(b, p)
+    let subs = p + 2 + nl * 2
+    if c.to_u64() >= r16(b, subs) { return -1 }
+    let back = Seq { by: .Cover, at: o + 6, n: nb, base: o }
+    let look = Seq { by: .Cover, at: p + 2, n: nl, base: o }
+    if !around(b, t.gdef, buf.view_of(), i, i, s, back, look) { return -1 }
+    let it = buf[i]
+    put_glyph(t.gdef, mut it, r16(b, subs + 2 + c.to_u64() * 2), 0, false, false)
+    buf[i] = it
+    i.to_i64()
+}
+
+/// Whether a lookup is of the reverse kind, seen through extension subtables.
+priv fn is_reversed(b: [u8], l: u64) -> bool {
+    if r16(b, l) == 8 { return true }
+    r16(b, l) == 7 && r16(b, l + 4) > 0 && r16(b, l + r16(b, l + 6) + 2) == 8
+}
+
+/// One `GSUB` subtable.
+priv fn swap(t: Tables, mut buf: Vec<Item>, mut w: Work, i: u64, kind: u64, o: u64, s: Scope, depth: u64) -> i64 {
+    let b = t.gsub
+    if kind == 5 { return context(t, mut buf, mut w, i, o, s, depth) }
+    if kind == 6 { return chained(t, mut buf, mut w, i, o, s, depth) }
+    if kind == 8 { return reversed(t, mut buf, i, o, s, depth) }
+    let g = buf[i].gid
+    let c = coverage(b, o + r16(b, o + 2), g)
+    if c < 0 { return -1 }
+    let ci = c.to_u64()
+    if kind == 1 {
+        if r16(b, o) == 2 && ci >= r16(b, o + 4) { return -1 }
+        let to = if r16(b, o) == 1 { (g + r16(b, o + 4)) % 65536 } else { r16(b, o + 6 + ci * 2) }
+        let it = buf[i]
+        put_glyph(t.gdef, mut it, to, 0, false, false)
+        buf[i] = it
+        return (i + 1).to_i64()
+    }
+    if ci >= r16(b, o + 4) { return -1 }
+    let set = o + r16(b, o + 6 + ci * 2)
+    let n = r16(b, set)
+    if kind == 2 {
+        if n == 0 {
+            remove_at(mut buf, i)
+            return i.to_i64()
+        }
+        let from = buf[i]
+        let guess: u32 = if (from.props & P_LIG) != 0 { P_BASE } else { 0 }
+        for k in 0..n {
+            let it = from
+            if n > 1 && from.lig_id == 0 {
+                it.lig_comp = k
+                it.lig_size = 0
+            }
+            put_glyph(t.gdef, mut it, r16(b, set + 2 + k * 2), guess, n > 1, false)
+            if k == 0 { buf[i] = it } else { insert_at(mut buf, i + k, it) }
+        }
+        return (i + n).to_i64()
+    }
+    if kind == 3 {
+        if n == 0 { return -1 }
+        let it = buf[i]
+        put_glyph(t.gdef, mut it, r16(b, set + 2), 0, false, false)
+        buf[i] = it
+        return (i + 1).to_i64()
+    }
+    if kind == 4 {
+        for k in 0..n {
+            let r = set + r16(b, set + 2 + k * 2)
+            let cn = r16(b, r + 2)
+            if cn == 0 { continue }
+            if cn == 1 {
+                let it = buf[i]
+                put_glyph(t.gdef, mut it, r16(b, r), 0, false, false)
+                buf[i] = it
+                return (i + 1).to_i64()
+            }
+            let at = match_input(b, t.gdef, buf.view_of(), i, s, Seq { by: .Glyph, at: r + 4, n: cn - 1, base: 0 })
+            if at.len() == 0 { continue }
+            return ligate(t.gdef, mut buf, mut w, at.view_of(), r16(b, r)).to_i64()
+        }
+    }
+    -1
+}
+
+priv fn value_size(format: u64) -> u64 {
+    let n: u64 = 0
+    let f = format
+    while f > 0 {
+        n += (f & 1) * 2
+        f = f / 2
+    }
+    n
+}
+
+priv fn add_value(b: [u8], at: u64, format: u64, mut it: Item) {
+    let o = at
+    if (format & 1) != 0 { it.x += s16(b, o); o += 2 }
+    if (format & 2) != 0 { it.y += s16(b, o); o += 2 }
+    if (format & 4) != 0 { it.adv += s16(b, o) }
+}
+
+/// Hangs mark `i` on glyph `j`: the two anchors meet.
+priv fn hang(b: [u8], mut buf: Vec<Item>, i: u64, j: u64, mark_anchor: u64, base_anchor: u64) -> i64 {
+    buf[i].x = s16(b, base_anchor + 2) - s16(b, mark_anchor + 2)
+    buf[i].y = s16(b, base_anchor + 4) - s16(b, mark_anchor + 4)
+    buf[i].chain = j.to_i64() - i.to_i64()
+    buf[i].cursive = false
+    (i + 1).to_i64()
+}
+
+/// Marks hang on the first part of a letter that a rule split up, not on its dots.
+priv fn takes_marks(buf: [Item], j: u64) -> bool {
+    let it = buf[j]
+    if !it.multiplied || it.lig_comp == 0 || j == 0 { return true }
+    let p = buf[j - 1]
+    is_mark(p) || !p.multiplied || it.lig_id != p.lig_id || it.lig_comp != p.lig_comp + 1
+}
+
+/// One `GPOS` subtable.
+priv fn place(t: Tables, mut buf: Vec<Item>, mut w: Work, i: u64, kind: u64, o: u64, s: Scope, depth: u64) -> i64 {
+    let b = t.gpos
+    if kind == 7 { return context(t, mut buf, mut w, i, o, s, depth) }
+    if kind == 8 { return chained(t, mut buf, mut w, i, o, s, depth) }
+    let g = buf[i].gid
+    let c = coverage(b, o + r16(b, o + 2), g)
+    if c < 0 { return -1 }
+    let ci = c.to_u64()
+    let any = Seq { by: .Class, at: 0, n: 0, base: 0 }
+    if kind == 1 {
+        let f = r16(b, o + 4)
+        let at = if r16(b, o) == 1 { o + 6 } else { o + 8 + ci * value_size(f) }
+        let it = buf[i]
+        add_value(b, at, f, mut it)
+        buf[i] = it
+        return (i + 1).to_i64()
+    }
+    if kind == 2 {
+        let j = after(t.gdef, buf.view_of(), i, s)
+        if j < 0 { return -1 }
+        let ju = j.to_u64()
+        let f1 = r16(b, o + 4)
+        let f2 = r16(b, o + 6)
+        let z1 = value_size(f1)
+        let z2 = value_size(f2)
+        let g2 = buf[ju].gid
+        let at: u64 = 0
+        if r16(b, o) == 1 {
+            let set = o + r16(b, o + 10 + ci * 2)
+            let lo: u64 = 0
+            let hi = r16(b, set)
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                let r = set + 2 + mid * (2 + z1 + z2)
+                let v = r16(b, r)
+                if v == g2 { at = r + 2; break }
+                if v < g2 { lo = mid + 1 } else { hi = mid }
+            }
+        } else {
+            let c1 = class_of(b, o + r16(b, o + 8), g)
+            let c2 = class_of(b, o + r16(b, o + 10), g2)
+            if c2 != 0 && c1 < r16(b, o + 12) && c2 < r16(b, o + 14) {
+                at = o + 16 + (c1 * r16(b, o + 14) + c2) * (z1 + z2)
+            }
+        }
+        if at == 0 { return -1 }
+        let a = buf[i]
+        add_value(b, at, f1, mut a)
+        buf[i] = a
+        let d = buf[ju]
+        add_value(b, at + z1, f2, mut d)
+        buf[ju] = d
+        return if f2 != 0 { j + 1 } else { j }
+    }
+    if kind == 3 {
+        let entry = r16(b, o + 6 + ci * 4)
+        if entry == 0 { return -1 }
+        let j = before(t.gdef, buf.view_of(), i, s)
+        if j < 0 { return -1 }
+        let p = j.to_u64()
+        let pc = coverage(b, o + r16(b, o + 2), buf[p].gid)
+        if pc < 0 { return -1 }
+        let exit = r16(b, o + 8 + pc.to_u64() * 4)
+        if exit == 0 { return -1 }
+        let ex = s16(b, o + exit + 2)
+        let ey = s16(b, o + exit + 4)
+        let nx = s16(b, o + entry + 2)
+        let ny = s16(b, o + entry + 4)
+        // right to left: the previous letter ends where this one starts
+        let d = ex + buf[p].x
+        buf[p].adv -= d
+        buf[p].x -= d
+        buf[i].adv = nx + buf[i].x
+        let child = p
+        let parent = i
+        let dy = ny - ey
+        if (s.flags & 1) == 0 {
+            child = i
+            parent = p
+            dy = ey - ny
+        }
+        turn_chain(mut buf, child, parent, 0)
+        buf[child].cursive = true
+        buf[child].chain = parent.to_i64() - child.to_i64()
+        buf[child].y = dy
+        if buf[parent].chain == 0 - buf[child].chain {
+            buf[parent].chain = 0
+            buf[parent].y = 0
+        }
+        return (i + 1).to_i64()
+    }
+    let marks = Scope { flags: 8, set: 0, form: 0, pos: true }
+    let rec = o + r16(b, o + 8) + 2 + ci * 4
+    let cls = r16(b, rec)
+    let mark_anchor = o + r16(b, o + 8) + r16(b, rec + 2)
+    let classes = r16(b, o + 6)
+    let bases = o + r16(b, o + 4)
+    let arr = o + r16(b, o + 10)
+    if cls >= classes { return -1 }
+    if kind == 4 {
+        let j = i.to_i64()
+        while true {
+            j = before(t.gdef, buf.view_of(), j.to_u64(), marks)
+            if j < 0 { return -1 }
+            if takes_marks(buf.view_of(), j.to_u64()) || coverage(b, bases, buf[j.to_u64()].gid) >= 0 { break }
+        }
+        let bc = coverage(b, bases, buf[j.to_u64()].gid)
+        if bc < 0 { return -1 }
+        let a = r16(b, arr + 2 + (bc.to_u64() * classes + cls) * 2)
+        if a == 0 { return -1 }
+        return hang(b, mut buf, i, j.to_u64(), mark_anchor, arr + a)
+    }
+    if kind == 5 {
+        let j = before(t.gdef, buf.view_of(), i, marks)
+        if j < 0 { return -1 }
+        let lig = buf[j.to_u64()]
+        let lc = coverage(b, bases, lig.gid)
+        if lc < 0 { return -1 }
+        let att = arr + r16(b, arr + 2 + lc.to_u64() * 2)
+        let n = r16(b, att)
+        if n == 0 { return -1 }
+        let m = buf[i]
+        let comp = if lig.lig_id != 0 && lig.lig_id == m.lig_id && m.lig_comp > 0 { std.num.min(n, m.lig_comp) - 1 } else { n - 1 }
+        let a = r16(b, att + 2 + (comp * classes + cls) * 2)
+        if a == 0 { return -1 }
+        return hang(b, mut buf, i, j.to_u64(), mark_anchor, att + a)
+    }
+    if kind == 6 {
+        let j = before(t.gdef, buf.view_of(), i, Scope { flags: s.flags & 0xFFF1, set: s.set, form: 0, pos: true })
+        if j < 0 || !is_mark(buf[j.to_u64()]) { return -1 }
+        let m1 = buf[i]
+        let m2 = buf[j.to_u64()]
+        let good = if m1.lig_id == m2.lig_id { m1.lig_id == 0 || m1.lig_comp == m2.lig_comp } else { (m1.lig_id > 0 && m1.lig_comp == 0) || (m2.lig_id > 0 && m2.lig_comp == 0) }
+        if !good { return -1 }
+        let bc = coverage(b, bases, m2.gid)
+        if bc < 0 { return -1 }
+        let a = r16(b, arr + 2 + (bc.to_u64() * classes + cls) * 2)
+        if a == 0 { return -1 }
+        return hang(b, mut buf, i, j.to_u64(), mark_anchor, arr + a)
+    }
+    -1
+}
+
+/// Next glyph a positioning lookup sees, or -1.
+priv fn after(gdef: [u8], buf: [Item], i: u64, s: Scope) -> i64 {
+    let j = i + 1
+    while j < buf.len() {
+        if visible(gdef, buf[j], s) && buf[j].ign == 0 { return j.to_i64() }
+        j += 1
+    }
+    -1
+}
+
+/// Turns round a chain of joined letters so that `child` can follow a new parent.
+priv fn turn_chain(mut buf: Vec<Item>, child: u64, new_parent: u64, depth: u64) {
+    let c = buf[child].chain
+    if c == 0 || !buf[child].cursive || depth > 64 { return }
+    buf[child].chain = 0
+    let p = (child.to_i64() + c).to_u64()
+    if p == new_parent { return }
+    turn_chain(mut buf, p, new_parent, depth + 1)
+    buf[p].y = 0 - buf[child].y
+    buf[p].chain = 0 - c
+    buf[p].cursive = true
+}
+
+/// Moves a glyph along with the one it hangs on.
+priv fn follow(mut buf: Vec<Item>, i: u64, rtl: bool, depth: u64) {
+    let c = buf[i].chain
+    if c == 0 || depth > 64 { return }
+    buf[i].chain = 0
+    let j = (i.to_i64() + c).to_u64()
+    if j >= buf.len() { return }
+    follow(mut buf, j, rtl, depth + 1)
+    buf[i].y += buf[j].y
+    if buf[i].cursive { return }
+    buf[i].x += buf[j].x
+    if j >= i { return }
+    if rtl {
+        for k in (j + 1)..(i + 1) { buf[i].x += buf[k].adv }
+    } else {
+        for k in j..i { buf[i].x -= buf[k].adv }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Features
+
+priv fn tag_is(b: [u8], o: u64, t: str) -> bool {
+    if o + 4 > b.len() { return false }
+    b[o] == t.byte(0) && b[o + 1] == t.byte(1) && b[o + 2] == t.byte(2) && b[o + 3] == t.byte(3)
+}
+
+/// Offset of the language system for the first script of `order` the font has; 0 when there is none.
+priv fn lang_sys(b: [u8], order: [str]) -> u64 {
+    if b.len() < 10 { return 0 }
+    let list = r16(b, 4)
+    for want in order {
+        for k in 0..r16(b, list) {
+            let r = list + 2 + k * 6
+            if tag_is(b, r, want) {
+                let s = list + r16(b, r + 4)
+                let d = r16(b, s)
+                return if d == 0 { 0 } else { s + d }
+            }
+        }
+    }
+    0
+}
+
+/// Adds the lookups of feature `name` to `out`.
+priv fn feature_lookups(b: [u8], sys: u64, name: str, mut out: Vec<u64>) {
+    if sys == 0 { return }
+    let list = r16(b, 6)
+    let add_from = r16(b, sys + 4)
+    for k in 0..add_from {
+        let r = list + 2 + r16(b, sys + 6 + k * 2) * 6
+        if tag_is(b, r, name) {
+            let f = list + r16(b, r + 4)
+            for q in 0..r16(b, f + 2) { out.push(r16(b, f + 4 + q * 2)) }
+        }
+    }
+}
+
+priv fn run_lookups(t: Tables, mut buf: Vec<Item>, mut w: Work, move ls: Vec<u64>, form: u32, pos: bool) {
+    ls.sort()
+    let b = if pos { t.gpos } else { t.gsub }
+    let lists = r16(b, 8)
+    for k in 0..ls.len() {
+        if k > 0 && ls[k] == ls[k - 1] { continue }
+        let li = ls[k]
+        if li >= r16(b, lists) { continue }
+        let l = lists + r16(b, lists + 2 + li * 2)
+        let flags = r16(b, l + 2)
+        let s = Scope { flags, set: if (flags & 0x10) != 0 { r16(b, l + 6 + r16(b, l + 4) * 2) } else { 0 }, form, pos }
+        if !pos && is_reversed(b, l) {
+            let q = buf.len()
+            while q > 0 && w.left > 0 {
+                q -= 1
+                if form_ok(buf[q], form) && visible(t.gdef, buf[q], s) { let _e = apply(t, mut buf, mut w, q, li, s, 0) }
+            }
+            continue
+        }
+        let i: u64 = 0
+        while i < buf.len() && buf.len() < 65536 {
+            let e: i64 = -1
+            if form_ok(buf[i], form) && visible(t.gdef, buf[i], s) { e = apply(t, mut buf, mut w, i, li, s, 0) }
+            i = if e >= 0 { std.num.max(e.to_u64(), i) } else { i + 1 }
+            if e >= 0 && e.to_u64() == i && w.left == 0 { return }
+        }
+    }
+}
+
+priv fn stage(t: Tables, sys: u64, mut buf: Vec<Item>, mut w: Work, names: [str], form: u32, pos: bool) {
+    let ls: Vec<u64> = Vec.with_capacity<u64>(32)
+    let b = if pos { t.gpos } else { t.gsub }
+    for n in names { feature_lookups(b, sys, n, mut ls) }
+    if ls.len() > 0 { run_lookups(t, mut buf, mut w, move ls, form, pos) }
+}
+
+priv const TAG_GSUB: u32 = 0x4753_5542
+priv const TAG_GPOS: u32 = 0x4750_4F53
+priv const TAG_GDEF: u32 = 0x4744_4546
+
+priv fn table(face: text.font.Face, tag: u32) -> [u8] from { face } {
+    face.table_bytes(text.font.Tag.from_u32(tag)) ?? []
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shaping
+
+/// Puts each letter's marks in the order fonts expect and joins hamza and madda to their letter.
+priv fn tidy_marks(face: text.font.Face, mut buf: Vec<Item>) {
+    let i: u64 = 0
+    while i < buf.len() {
+        if buf[i].cc == 0 { i += 1; continue }
+        let e = i
+        while e < buf.len() && buf[e].cc != 0 { e += 1 }
+        for k in (i + 1)..e {
+            let q = k
+            while q > i && buf[q - 1].cc > buf[q].cc {
+                let it = buf[q]
+                buf[q] = buf[q - 1]
+                buf[q - 1] = it
+                q -= 1
+            }
+        }
+        let start = i
+        let p = i
+        for want in [220u32, 230u32] {
+            while p < e && buf[p].cc < want { p += 1 }
+            if p == e { break }
+            if buf[p].cc > want { continue }
+            let q = p
+            while q < e && buf[q].cc == want && is_modifier_mark(buf[q].cp) { q += 1 }
+            for m in p..q {
+                let it = buf[m]
+                it.cc = if want == 220 { 25 } else { 26 }
+                let z = m
+                while z > start {
+                    buf[z] = buf[z - 1]
+                    z -= 1
+                }
+                buf[start] = it
+                start += 1
+            }
+            p = q
+        }
+        i = e
+    }
+    // compose
+    let base: i64 = -1
+    let last: u32 = 0
+    i = 0
+    while i < buf.len() {
+        let it = buf[i]
+        if it.cc == 0 {
+            base = i.to_i64()
+            last = 0
+            i += 1
+            continue
+        }
+        if base >= 0 && last < it.cc {
+            let c = compose(buf[base.to_u64()].cp, it.cp)
+            if c != 0 && face.glyph_id(c) is .Some(g) {
+                buf[base.to_u64()].cp = c
+                buf[base.to_u64()].gid = g.to_u32().to_u64()
+                remove_at(mut buf, i)
+                continue
+            }
+        }
+        last = it.cc
+        i += 1
+    }
+}
+
+/// 0 = does not join, 1 = joins the letter before it only, 2 = joins on both sides, 3 = skipped.
+priv fn joining(cp: u32) -> u32 {
+    if ccc(cp) != 0 || (ignorable(cp) != 0 && cp != 0x200C && cp != 0x200D) { return 3 }
+    if in_ranges(DUAL, cp) { return 2 }
+    if in_ranges(RIGHT, cp) { return 1 }
+    0
+}
+
+/// Chooses the joining form of each letter: 1 isolated, 2 initial, 3 medial, 4 final.
+priv fn join_letters(mut buf: Vec<Item>) {
+    let prev: i64 = -1
+    let prev_kind: u32 = 0
+    for i in 0..buf.len() {
+        let k = joining(buf[i].cp)
+        if k == 3 { continue }
+        let joined = prev >= 0 && prev_kind == 2 && k != 0
+        if joined {
+            let p = prev.to_u64()
+            buf[p].form = if buf[p].form == 4 { 3 } else { 2 }
+        }
+        buf[i].form = if k == 0 { 0 } else if joined { 4 } else { 1 }
+        prev = i.to_i64()
+        prev_kind = k
+    }
+}
+
+/// Centres marks over or under their letter, for fonts with no anchors.
+priv fn place_marks_plainly(face: text.font.Face, mut buf: Vec<Item>, rtl: bool) {
+    let gap = face.metrics().units_per_em.to_i64() / 16
+    let i: u64 = 0
+    while i < buf.len() {
+        if buf[i].cc != 0 { i += 1; continue }
+        let e = i + 1
+        while e < buf.len() && buf[e].cc != 0 { e += 1 }
+        if e > i + 1 && bounds_of(face, buf[i].gid) is .Some(bb) {
+            let top = bb.y_max.to_i64()
+            let low = bb.y_min.to_i64()
+            let top_now = top
+            let low_now = low
+            let last: u32 = 0
+            for k in (i + 1)..e {
+                let cc = buf[k].cc
+                let under = cc == 220 || cc == 25 || cc == 30 || cc == 33
+                let side: u32 = if under { 1 } else { 2 }
+                if side != last {
+                    top_now = top
+                    low_now = low
+                    last = side
+                }
+                if bounds_of(face, buf[k].gid) is .Some(mb) {
+                    let mx = mb.x_min.to_i64()
+                    let mw = mb.x_max.to_i64() - mx
+                    buf[k].x = (buf[i].adv - mw) / 2 - mx
+                    if under {
+                        low_now -= gap
+                        let y = low_now - mb.y_max.to_i64()
+                        if y > 0 { low_now -= y; y = 0 }
+                        buf[k].y = y
+                        low_now -= mb.y_max.to_i64() - mb.y_min.to_i64()
+                    } else {
+                        top_now += gap
+                        let y = top_now - mb.y_min.to_i64()
+                        if y < 0 { top_now -= y / 2; y -= y / 2 }
+                        buf[k].y = y
+                        top_now += mb.y_max.to_i64() - mb.y_min.to_i64()
+                    }
+                    if !rtl { buf[k].x -= buf[i].adv }
+                }
+                buf[k].adv = 0
+            }
+        }
+        i = e
+    }
+}
+
+priv fn bounds_of(face: text.font.Face, g: u64) -> Option<text.font.Bounds> {
+    let .Some(id) = text.font.GlyphId.from_u32(g.to_u32()) else { return .None }
+    face.glyph_bounds(id) ?? .None
+}
+
+priv fn glyph_advance(face: text.font.Face, g: u64) -> i64 {
+    match text.font.GlyphId.from_u32(g.to_u32()) {
+        .Some(id) => face.advance_width(id).to_i64(),
+        .None => 0,
+    }
+}
+
+/// Shapes characters `start..end` of a line as one run of a single direction. The glyphs come
+/// back from left to right; a glyph's `x`/`y` move it from the pen, `adv` moves the pen.
+pub fn shape_run(face: text.font.Face, cps: [u32], start: u64, end: u64, rtl: bool) -> Vec<Item> {
+    let t = Tables { gsub: table(face, TAG_GSUB), gpos: table(face, TAG_GPOS), gdef: table(face, TAG_GDEF) }
+    let buf: Vec<Item> = Vec.with_capacity<Item>((end - start) * 2)
+    for i in start..end {
+        let cp = cps[i]
+        let mirrored = false
+        if rtl {
+            let m = mirror(cp)
+            if m != cp && face.glyph_id(m) is .Some(_) { cp = m } else { mirrored = true }
+        }
+        let g: u64 = match face.glyph_id(cp) { .Some(id) => id.to_u32().to_u64(), .None => 0 }
+        buf.push(Item {
+            gid: g, cluster: i, adv: 0, x: 0, y: 0, cp, form: 0, mirrored, ign: ignorable(cp), cc: sort_class(cp), props: 0,
+            multiplied: false, lig_id: 0, lig_comp: 0, lig_size: 0, chain: 0, cursive: false,
+        })
+    }
+    tidy_marks(face, mut buf)
+    join_letters(mut buf)
+    let classes = has_classes(t.gdef)
+    for i in 0..buf.len() { buf[i].props = if classes { gdef_props(t.gdef, buf[i].gid) } else if buf[i].cc != 0 { P_MARK } else { P_BASE } }
+
+    let w = Work { next_lig: 1, left: 2_000_000 }
+    let sys = lang_sys(t.gsub, ["arab", "DFLT", "dflt", "latn"])
+    if rtl { stage(t, sys, mut buf, mut w, ["rtlm"], 5, false) }
+    stage(t, sys, mut buf, mut w, ["ccmp", "locl"], 0, false)
+    stage(t, sys, mut buf, mut w, ["isol"], 1, false)
+    stage(t, sys, mut buf, mut w, ["fina"], 4, false)
+    stage(t, sys, mut buf, mut w, ["medi"], 3, false)
+    stage(t, sys, mut buf, mut w, ["init"], 2, false)
+    stage(t, sys, mut buf, mut w, ["rlig"], 0, false)
+    stage(t, sys, mut buf, mut w, ["calt"], 0, false)
+    stage(t, sys, mut buf, mut w, ["rclt", "liga", "clig", "mset", "mark", "mkmk", "curs", "kern"], 0, false)
+
+    for i in 0..buf.len() { buf[i].adv = glyph_advance(face, buf[i].gid) }
+    let psys = lang_sys(t.gpos, ["arab", "DFLT", "dflt", "latn"])
+    stage(t, psys, mut buf, mut w, ["abvm", "blwm", "ccmp", "locl", "mark", "mkmk", "rlig", "calt", "clig", "curs", "dist", "kern", "liga", "rclt"], 0, true)
+    let kerns: Vec<u64> = Vec.with_capacity<u64>(8)
+    feature_lookups(t.gpos, psys, "kern", mut kerns)
+    if kerns.len() == 0 { old_kerning(face, t.gdef, mut buf) }
+    for i in 0..buf.len() { if is_mark(buf[i]) || buf[i].ign != 0 { buf[i].adv = 0 } }
+    if t.gpos.len() == 0 { place_marks_plainly(face, mut buf, rtl) }
+    for i in 0..buf.len() { follow(mut buf, i, rtl, 0) }
+
+    let out: Vec<Item> = Vec.with_capacity<Item>(buf.len())
+    for i in 0..buf.len() {
+        let it = buf[if rtl { buf.len() - 1 - i } else { i }]
+        if it.ign == 0 { out.push(it) }
+    }
+    out
+}
+
+/// Pairs from the old `kern` table, for fonts with no `GPOS` kerning.
+priv fn old_kerning(face: text.font.Face, gdef: [u8], mut buf: Vec<Item>) {
+    let s = Scope { flags: 8, set: 0, form: 0, pos: true }
+    for i in 0..buf.len() {
+        if is_mark(buf[i]) { continue }
+        let j = after(gdef, buf.view_of(), i, s)
+        if j < 0 { return }
+        match (text.font.GlyphId.from_u32(buf[i].gid.to_u32()), text.font.GlyphId.from_u32(buf[j.to_u64()].gid.to_u32())) {
+            (.Some(a), .Some(b)) => buf[i].adv += face.kern_advance(a, b).to_i64(),
+            _ => {}
+        }
+    }
+}

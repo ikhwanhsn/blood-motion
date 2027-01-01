@@ -57,8 +57,10 @@ runtime, distributed/cloud rendering, motion blur and supersampling, colour mana
 
 - **Radial gradients** — the rasteriser only supports linear gradients; paint with layered circles.
 - **Clip-path in SVG** — masks are done as separate raster passes, not SVG `clipPath`.
-- **Text shaping (GSUB/GPOS), CFF/OTF, variable fonts** — the vendored `text.font` handles TrueType
-  `glyf` only; each weight is a separate face in the `FontBook`.
+- **CFF/OTF, variable fonts** — the vendored `text.font` handles TrueType `glyf` only; each weight is
+  a separate face in the `FontBook`.
+- **Text shaping** — Arabic script only (`lib/shape.blood`); other complex scripts and Latin ligatures
+  are not shaped.
 - **True motion blur / supersampling** — deferred (dot-count limits in the rasteriser).
 - **Per-effect animated parameters** — keyframes exist for layer properties; effect parameters are
   static per layer (pixel effects do have `PostFx.PixelTrack` for keyframed strength).

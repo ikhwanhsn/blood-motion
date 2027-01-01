@@ -21,23 +21,26 @@ pub struct Layout {
 struct PathSink {
     d: str
     scale: f32
+    /// Offset of the outline in font units (used when several glyphs share one path).
+    ox: f32 = 0.0
+    oy: f32 = 0.0
 }
 
 impl text.font.OutlineSink for PathSink {
     fn move_to(mut sink: PathSink, x: f32, y: f32) {
-        sink.d.push("M ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+        sink.d.push("M ${blood_motion.doc.fmt((x + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(y + sink.oy) * sink.scale)}")
     }
 
     fn line_to(mut sink: PathSink, x: f32, y: f32) {
-        sink.d.push("L ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+        sink.d.push("L ${blood_motion.doc.fmt((x + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(y + sink.oy) * sink.scale)}")
     }
 
     fn quad_to(mut sink: PathSink, cx: f32, cy: f32, x: f32, y: f32) {
-        sink.d.push("Q ${blood_motion.doc.fmt(cx * sink.scale)} ${blood_motion.doc.fmt(-cy * sink.scale)} ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+        sink.d.push("Q ${blood_motion.doc.fmt((cx + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(cy + sink.oy) * sink.scale)} ${blood_motion.doc.fmt((x + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(y + sink.oy) * sink.scale)}")
     }
 
     fn cubic_to(mut sink: PathSink, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
-        sink.d.push("C ${blood_motion.doc.fmt(c1x * sink.scale)} ${blood_motion.doc.fmt(-c1y * sink.scale)} ${blood_motion.doc.fmt(c2x * sink.scale)} ${blood_motion.doc.fmt(-c2y * sink.scale)} ${blood_motion.doc.fmt(x * sink.scale)} ${blood_motion.doc.fmt(-y * sink.scale)}")
+        sink.d.push("C ${blood_motion.doc.fmt((c1x + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(c1y + sink.oy) * sink.scale)} ${blood_motion.doc.fmt((c2x + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(c2y + sink.oy) * sink.scale)} ${blood_motion.doc.fmt((x + sink.ox) * sink.scale)} ${blood_motion.doc.fmt(-(y + sink.oy) * sink.scale)}")
     }
 
     fn close(mut sink: PathSink) {
@@ -49,6 +52,7 @@ impl text.font.OutlineSink for PathSink {
 /// system with the origin at the line's start on the baseline, y down, sized in pixels.
 pub fn layout_line(font_data: [u8], content: str, px: f32, tracking: f32) -> Layout fails { text.font.Error } {
     let face = text.font.Face.from_bytes(font_data)?
+    if blood_motion.shape.is_complex(content) { return layout_shaped(face, content, px, tracking)? }
     let m = face.metrics()
     let scale = px / m.units_per_em.to_f32()
     let glyphs: Vec<Glyph> = Vec.with_capacity<Glyph>(content.len())
@@ -84,6 +88,92 @@ pub fn layout_line(font_data: [u8], content: str, px: f32, tracking: f32) -> Lay
         }
     }
     let width: f32 = if glyphs.len() > 0u64 { cursor - tracking } else { 0.0 }
+    Layout { glyphs, width, height: px, px }
+}
+
+/// Lays out a line that holds Arabic-script text: letters are joined, harakat placed, and the line
+/// ordered right to left where it should be. Latin parts keep the per-character layout.
+///
+/// Joined letters overlap, so a whole word is one `Glyph`: it stays in one piece in every text
+/// animation and has no seams when it fades. Its origin is the middle of the word, so it scales
+/// and turns around itself. `word` and `index` count in reading order, and `tracking` only
+/// widens the gaps between words, because spacing out joined letters would break them.
+fn layout_shaped(face: text.font.Face, content: str, px: f32, tracking: f32) -> Layout fails { text.font.Error } {
+    let scale = px / face.metrics().units_per_em.to_f32()
+    let cps: Vec<u32> = Vec.with_capacity<u32>(content.len())
+    let words: Vec<u64> = Vec.with_capacity<u64>(content.len())
+    let word: u64 = 0u64
+    for ch in content.chars() {
+        let cp: u32 = ch
+        cps.push(cp)
+        words.push(word)
+        if cp == 32u32 { word += 1u64 }
+    }
+    let levels = blood_motion.shape.bidi_levels(cps.view_of(), blood_motion.shape.is_rtl_line(cps.view_of()))
+    let glyphs: Vec<Glyph> = Vec.with_capacity<Glyph>(cps.len())
+    let order: Vec<u64> = Vec.with_capacity<u64>(cps.len())
+    let scratch = text.font.Scratch.new()
+    let cursor: f32 = 0.0
+    for r in blood_motion.shape.visual_runs(levels.view_of()).view_of() {
+        let arabic = r.rtl
+        for i in r.start..r.end { if blood_motion.shape.is_arabic(cps[i]) { arabic = true } }
+        if !arabic {
+            let prev: Option<text.font.GlyphId> = .None
+            for i in r.start..r.end {
+                let gid = face.glyph_id(cps[i]) ?? text.font.GlyphId.NOTDEF
+                let adv = face.advance_width(gid).to_f32() * scale
+                if cps[i] == 32u32 || cps[i] == 160u32 {
+                    prev = .None
+                } else {
+                    if prev is .Some(pg) { cursor += face.kern_advance(pg, gid).to_f32() * scale }
+                    let sink = PathSink { d: "", scale }
+                    face.outline_into(gid, mut scratch, mut sink)?
+                    glyphs.push(Glyph { d: sink.d, x: cursor, advance: adv, index: 0u64, word: words[i], line: 0u64 })
+                    order.push(i)
+                    prev = .Some(gid)
+                }
+                cursor += adv + tracking
+            }
+            continue
+        }
+        let items = blood_motion.shape.shape_run(face, cps.view_of(), r.start, r.end, r.rtl)
+        let i: u64 = 0u64
+        while i < items.len() {
+            if cps[items[i].cluster] == 32u32 || cps[items[i].cluster] == 160u32 {
+                cursor += items[i].adv.to_f32() * scale + tracking
+                i += 1u64
+                continue
+            }
+            let w = words[items[i].cluster]
+            let e = i
+            let total: i64 = 0
+            let first = items[i].cluster
+            while e < items.len() && words[items[e].cluster] == w && cps[items[e].cluster] != 32u32 && cps[items[e].cluster] != 160u32 {
+                total += items[e].adv
+                first = std.num.min(first, items[e].cluster)
+                e += 1u64
+            }
+            let half = total.to_f32() * 0.5
+            let sink = PathSink { d: "", scale }
+            let pen: i64 = 0
+            for k in i..e {
+                sink.ox = (pen + items[k].x).to_f32() - half
+                sink.oy = items[k].y.to_f32()
+                if text.font.GlyphId.from_u32(items[k].gid.to_u32()) is .Some(gid) { face.outline_into(gid, mut scratch, mut sink)? }
+                pen += items[k].adv
+            }
+            glyphs.push(Glyph { d: sink.d, x: cursor + half * scale, advance: total.to_f32() * scale, index: 0u64, word: w, line: 0u64 })
+            order.push(first)
+            cursor += total.to_f32() * scale
+            i = e
+        }
+    }
+    for i in 0..glyphs.len() {
+        let rank: u64 = 0u64
+        for o in order.view_of() { if o < order[i] { rank += 1u64 } }
+        glyphs[i].index = rank
+    }
+    let width = if glyphs.len() > 0u64 { cursor } else { 0.0 }
     Layout { glyphs, width, height: px, px }
 }
 
